@@ -1,0 +1,40 @@
+name: AddisReel one-time obsolete visual artifact cleanup
+on:
+  push:
+    branches: [maintenance/obsolete-visual-artifacts-20261206]
+    paths: ['.github/workflows/obsolete-visual-artifact-cleanup.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete only six superseded visual smoke artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = "MahirG/AddisReel"
+          count=0
+          total=0
+          for id in 14917116610 14917056882 14915204850 14917440821 14916857300 14916397075; do
+            if ! info=$(gh api "repos/$GH_REPO/actions/artifacts/$id"); then
+              echo "Artifact $id unavailable; skipping"
+              continue
+            fi
+            if ! jq -e '(.name == "premium-v170-normal-no-1.0" or .name == "premium-v170-compact-yes-2.0") and (.created_at < "2026-11-25") and (.expired == false)' <<< "$info" >/dev/null; then
+              echo "Artifact $id does not match cleanup criteria; skipping"
+              continue
+            fi
+            bytes=$(jq -r '.size_in_bytes' <<< "$info")
+            gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$id"
+            count=$((count + 1))
+            total=$((total + bytes))
+            echo "Deleted superseded visual report $id ($bytes bytes)"
+          done
+          echo "Deleted $count visual reports totaling $total bytes."
+          test "$count" -gt 0
