@@ -282,6 +282,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     var prefetchedEpisode by remember { mutableStateOf<Triple<String, Int, String>?>(null) }
     // Signed playback URLs may expire. Never reuse a prefetched URL indefinitely.
     var prefetchedAtMs by remember { mutableLongStateOf(0L) }
+    var prefetchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // Open on the cinematic drama storefront; playback is a deliberate viewer action.
     var tab by remember { mutableIntStateOf(1) }
     var showEpisodes by remember { mutableStateOf(false) }
@@ -431,7 +432,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             }
         }
     }
-    var streamRefresh by remember { mutableIntStateOf(0) }
+    var streamRefresh by remember(selected.id,episode) { mutableIntStateOf(0) }
     var streamLoading by remember { mutableStateOf(false) }
     // Launch playback requests only while the Watch surface is actually shown.
     // Opening the app, searching, viewing details, or entering Library costs
@@ -453,11 +454,10 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         val currentEpisode = episode
         val warm = prefetchedEpisode
         val resolved = if (
-            streamRefresh == 0 && warm?.first == seriesId && warm.second == currentEpisode &&
-            PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(), prefetchedAtMs, 60_000L)
+            EpisodeTransitionPolicy.reusableLink(seriesId,currentEpisode,warm?.first,warm?.second,android.os.SystemClock.elapsedRealtime(),prefetchedAtMs,streamRefresh!=0)
         ) {
             prefetchedEpisode = null
-            warm.third
+            warm!!.third
         } else {
             runCatching {
                 withContext(Dispatchers.IO) { fetchEpisodeStream(seriesId, currentEpisode) }
@@ -474,27 +474,26 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         // for it only near the final 35 seconds, conserving requests and
         // avoiding tokens that expire before viewers finish a long episode.
     }
-    // Refresh expiring playback credentials near the episode ending; a URL
-    // fetched at the start can be stale by the time a longer episode finishes.
+    // Cancel resolution on route or episode changes; do not retain in-flight jobs from an older story.
+    DisposableEffect(selected.id,episode,tab){
+        onDispose{prefetchJob?.cancel();prefetchJob=null}
+    }
     fun prepareNextEpisode() {
-        val seriesId = selected.id
-        val currentEpisode = episode
-        val currentPrefetch = prefetchedEpisode
-        if (seriesId.isNotBlank() && currentEpisode < selected.episodes &&
-            !(currentPrefetch?.first == seriesId && currentPrefetch.second == currentEpisode + 1 &&
-                PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(), prefetchedAtMs, 35_000L))) {
-            appScope.launch {
-                val refreshed = runCatching {
-                    withContext(Dispatchers.IO) { fetchEpisodeStream(seriesId, currentEpisode + 1) }
-                }.getOrNull()
-                // Ignore slow responses after the viewer changes episodes or series.
-                if (refreshed != null && selected.id == seriesId && episode == currentEpisode) {
-                    nextEpisodeUrl = refreshed
-                    nextEpisodeFetchedAtMs = android.os.SystemClock.elapsedRealtime()
-                    prefetchedEpisode = Triple(seriesId, currentEpisode + 1, refreshed)
-                    prefetchedAtMs = android.os.SystemClock.elapsedRealtime()
+        val seriesId=selected.id
+        val currentEpisode=episode
+        val existing=prefetchedEpisode
+        if(tab!=0||seriesId.isBlank()||currentEpisode>=selected.episodes||prefetchJob?.isActive==true)return
+        if(EpisodeTransitionPolicy.reusableLink(seriesId,currentEpisode+1,existing?.first,existing?.second,android.os.SystemClock.elapsedRealtime(),prefetchedAtMs,false))return
+        prefetchJob=appScope.launch{
+            try{
+                val refreshed=withContext(Dispatchers.IO){fetchEpisodeStream(seriesId,currentEpisode+1)}
+                if(refreshed!=null&&selected.id==seriesId&&episode==currentEpisode&&tab==0){
+                    nextEpisodeUrl=refreshed
+                    nextEpisodeFetchedAtMs=android.os.SystemClock.elapsedRealtime()
+                    prefetchedEpisode=Triple(seriesId,currentEpisode+1,refreshed)
+                    prefetchedAtMs=nextEpisodeFetchedAtMs
                 }
-            }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
@@ -758,7 +757,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 episodeUrl.takeIf { resolvedStreamKey == (selected.id to episode) }
                             } else selected.url
                             if (videoUrl != null) {
-                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = episode < selected.episodes, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
+                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = episode < selected.episodes, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
                                     autoNextEnabled = !autoNextEnabled
                                     preferences.edit().putBoolean("cinema_auto_next", autoNextEnabled).apply()
                                 }, onPlaybackUrlExpired = { status ->
@@ -1409,7 +1408,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -1498,6 +1497,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     // React to Wi-Fi/mobile handover without replacing the player or losing
     // the current position. Unmetered connections regain unrestricted ABR.
+    var firstFrameRendered by remember(url,episodeKey){mutableStateOf(false)}
     var buffering by remember(url, episodeKey) { mutableStateOf(true) }
     var warming by remember(url, episodeKey) { mutableStateOf(true) }
     var recovering by remember(url, episodeKey) { mutableStateOf(false) }
@@ -1604,35 +1604,28 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             }
         }
     }
-    // Bring a short-lived next-episode token up to date at the last 35 seconds.
-    // Download at most the first 256 KiB of the next MP4 near its start window,
-    // on validated unmetered networks only. HLS is URL-prefetched, not downloaded.
+    // A near-end link can expire while the viewer pauses or rewinds. Recheck at
+    // bounded intervals, and do not start network work while playback is starved.
     val latestPrepareNext by rememberUpdatedState(onPrepareNext)
-    LaunchedEffect(player, hasNextEpisode, episodeKey) {
-        if (hasNextEpisode) {
-            while (true) {
-                delay(1_000L)
-                val duration = player.duration
-                val remaining = duration - player.currentPosition
-                if (player.isPlaying && duration > 0L && remaining in 1L..35_000L) {
-                    latestPrepareNext()
-                    break
-                }
+    LaunchedEffect(player,hasNextEpisode,episodeKey,isOnline,inForeground) {
+        if(hasNextEpisode&&isOnline&&inForeground){
+            while(true){
+                delay(5_000L)
+                val remaining=player.duration-player.currentPosition
+                if(EpisodeTransitionPolicy.shouldResolve(player.isPlaying,isOnline,inForeground,remaining,player.bufferedPosition-player.currentPosition,hasNextEpisode))latestPrepareNext()
             }
         }
     }
-    LaunchedEffect(player, nextEpisodeUrl, nextEpisodeFetchedAtMs, isOnline, isMetered, inForeground) {
-        val upcoming = nextEpisodeUrl
-        if (upcoming != null && hasNextEpisode && isOnline && (!isMetered || PlaybackPolicy.canWarmHlsManifest(upcoming)) && inForeground) {
-            while (true) {
+    LaunchedEffect(player,nextEpisodeUrl,nextEpisodeFetchedAtMs,isOnline,isMetered,inForeground,hasNextEpisode){
+        val upcoming=nextEpisodeUrl
+        if(upcoming!=null&&hasNextEpisode&&isOnline&&inForeground){
+            val manifest=PlaybackPolicy.canWarmHlsManifest(upcoming)
+            while(true){
                 delay(1_000L)
-                val duration = player.duration
-                val remaining = duration - player.currentPosition
-                if (player.isPlaying && duration > 0L && remaining in 1L..25_000L && player.bufferedPosition - player.currentPosition >= minOf(remaining, 8_000L)) {
-                    // Do not spend bandwidth warming a link that may have expired.
-                    if (PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(), nextEpisodeFetchedAtMs, 45_000L)) {
-                        NextEpisodePreloader.warmNextEpisodeOnUnmeteredNetwork(context, upcoming, StreamCache.get(context))
-                    }
+                if(!PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(),nextEpisodeFetchedAtMs,EpisodeTransitionPolicy.LINK_AGE_MS))break
+                val remaining=player.duration-player.currentPosition
+                if(EpisodeTransitionPolicy.shouldWarm(player.isPlaying,isOnline,inForeground,remaining,player.bufferedPosition-player.currentPosition,hasNextEpisode,isMetered,manifest)){
+                    NextEpisodePreloader.warmNextEpisodeOnUnmeteredNetwork(context,upcoming,StreamCache.get(context))
                     break
                 }
             }
@@ -1681,6 +1674,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         var completed = false
         var wasPlayingBeforeBackground = false
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame(){firstFrameRendered=true}
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
                 playbackEnded = state == Player.STATE_ENDED
@@ -1767,7 +1761,17 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             },
             modifier = Modifier.fillMaxSize()
         )
-        if (!playbackError && inForeground) onControls(player,buffering,playbackEnded,nextCountdown,{
+        // Hold real series artwork until the new decoder renders a frame. Never
+        // display the previous episode as though it were the selected episode.
+        val holdPoster=EpisodeTransitionPolicy.shouldHoldPoster(firstFrameRendered,playbackEnded,playbackError)
+        val reducedMotion=AddisMotion.isReduced()
+        androidx.compose.animation.AnimatedVisibility(visible=holdPoster,enter=androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(if(reducedMotion)0 else 140)),exit=androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if(reducedMotion)0 else 220)),modifier=Modifier.matchParentSize()){
+            Box(Modifier.fillMaxSize().background(AddisCinema.playerBackground)){
+                if(posterUrl!=null)AsyncImage(model=posterModel(posterUrl,640,960),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.72f)))
+            }
+        }
+        if (!playbackError && inForeground) onControls(player,buffering||holdPoster,playbackEnded,nextCountdown,{
             playbackEnded=false;nextRequested=false;nextCountdown=3;player.seekTo(0);player.play()
         },{socialOverlayOpen=it},{subtitleBottomInset=it})
         if (cinemaMode && playbackError) {
@@ -1775,7 +1779,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 Icon(Icons.Default.FullscreenExit,"Exit cinema",tint=AddisCinema.accent)
             }
         }
-        if (showBuffering && buffering && !playbackError && inForeground) {
+        if ((showBuffering && buffering || holdPoster) && !playbackError && inForeground) {
             if (isOnline) {
                 TitaniumMovieLoading()
             } else {
