@@ -350,7 +350,7 @@ private fun timeLabel(ms:Long):String {
                     onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
                     onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
                 Spacer(Modifier.height(4.dp))
-                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.30f),Color.Black.copy(alpha=.80f))))
+                Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.05f))
                     .padding(start=edge,end=edge,bottom=4.dp)){
                     val titleInteraction=if(controlVisible&&!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier.clearAndSetSemantics{}
                     Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=4.dp,bottom=5.dp),
