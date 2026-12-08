@@ -912,8 +912,9 @@ private fun AddisReelApp() {
                             }
 
                                 Text("${selected.genre.uppercase()}  ·  EPISODE $episode / ${selected.episodes}", color=AddisCinema.accent, fontWeight=AddisTypeWeight.strong,fontSize = AddisTypeSize.caption)
-                                Text(selected.title,style=AddisScript.style(selected.title,AddisType.headline),color=AddisCinema.text)
+                                Text(selected.title,style=AddisScript.style(selected.title,AddisType.headline),color=AddisCinema.text,maxLines=2,overflow=TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(8.dp))
+                                @Suppress("UNUSED_VARIABLE") val completionRevision=libraryCompletionRevision
                                 val completedEpisodes=preferences.getStringSet("watched_"+selected.title,emptySet())?.toSet().orEmpty()
                                 val completedCount=(1..selected.episodes).count{it.toString() in completedEpisodes}
                                 LinearProgressIndicator(progress = { completedCount.toFloat() / selected.episodes.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth().height(4.dp), color = AddisCinema.accent, trackColor = Color(0xFF333A45))
@@ -1485,18 +1486,12 @@ private fun AddisReelApp() {
                 Text("${drama.episodes} short episodes", fontSize = AddisTypeSize.caption, color = AddisColors.textSecondary)
                 if (resumeEpisode != null) {
                     Text("Continue · Episode $resumeEpisode of ${drama.episodes}", fontSize = AddisTypeSize.micro, color = Gold)
-                    LinearProgressIndicator(
-                        progress = { (resumeEpisode - 1).toFloat() / drama.episodes.coerceAtLeast(1) },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = Gold,
-                        trackColor = AddisColors.border
-                    )
                 }
                 Text(drama.description, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = AddisTypeSize.caption, color = AddisColors.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = Gold)
                     Spacer(Modifier.width(5.dp))
-                    Text("View series details", fontSize = AddisTypeSize.micro, color = Gold)
+                    Text(if(resumeEpisode!=null) "Continue watching" else "Watch series", fontSize = AddisTypeSize.micro, color = Gold)
                 }
             }
         }
