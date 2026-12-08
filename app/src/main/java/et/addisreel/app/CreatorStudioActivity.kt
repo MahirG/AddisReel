@@ -86,12 +86,12 @@ class CreatorStudioActivity : ComponentActivity() {
         text = getString(label)
         isAllCaps = false
         textSize = 12f
-        setTextColor(Color.rgb(255, 211, 133))
+        setTextColor(Color.rgb(214, 226, 244))
         minHeight = px(48)
         background = GradientDrawable().apply {
-            setColor(Color.rgb(38, 34, 43))
+            setColor(Color.rgb(35, 41, 51))
             cornerRadius = px(12).toFloat()
-            setStroke(px(1), Color.rgb(89, 68, 49))
+            setStroke(px(1), Color.rgb(57, 69, 85))
         }
         setOnClickListener { onClick() }
     }
@@ -110,7 +110,7 @@ class CreatorStudioActivity : ComponentActivity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
             setPadding(px(9), px(6), px(9), px(6))
-            setBackgroundColor(Color.rgb(23, 20, 27))
+            setBackgroundColor(Color.rgb(26, 31, 39))
         }
         toolbar.addView(control(R.string.studio_back) { back() },
             LinearLayout.LayoutParams(px(62), px(48)))
@@ -118,7 +118,9 @@ class CreatorStudioActivity : ComponentActivity() {
             text = getString(R.string.studio_title)
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(255, 209, 122))
+            setTextColor(Color.rgb(214, 226, 244))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(px(11), 0, 0, 0)
         }
@@ -133,7 +135,7 @@ class CreatorStudioActivity : ComponentActivity() {
         frame.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 209, 122))
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(214, 226, 244))
         }
         frame.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(3), android.view.Gravity.TOP))
         layout.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
