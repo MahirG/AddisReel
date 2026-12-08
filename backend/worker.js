@@ -159,7 +159,17 @@ export default {
         } catch {
           return reply({status:"degraded",service:"addisreel-catalog"},503);
         }
-        return reply({status:"ok",service:"addisreel-catalog",phase:6,checks:["catalog-db","processing-jobs","media-binding","exclusive-rights-registry","premiere-schedules"]});
+        const checks=["catalog-db","processing-jobs","media-binding","exclusive-rights-registry","premiere-schedules"];
+        // Readiness of the new publication gate is reported separately from
+        // public playback availability. A missing processor must not stop viewers.
+        try{
+          await env.DB.prepare("SELECT request_id FROM upload_draft_requests LIMIT 1").first();
+          await env.DB.prepare("SELECT title_key FROM publication_series_keys LIMIT 1").first();
+          const pending=await env.DB.prepare("SELECT COUNT(*) AS count FROM episodes e WHERE e.status='published' AND e.licensed=1 AND NOT EXISTS(SELECT 1 FROM publication_video_keys k WHERE k.series_id=e.series_id AND k.episode_number=e.number)").first();
+          if(pending && Number(pending.count)===0)checks.push("publication-identities");
+        }catch{/* Old database remains readable; publication release is not ready. */}
+        if(typeof env.PROCESSOR_TOKEN==="string"&&env.PROCESSOR_TOKEN.length>=32)checks.push("processor-configured");
+        return reply({status:"ok",service:"addisreel-catalog",phase:6,checks});
       }
       if (path.startsWith("/v1/auth/")) return handleAuth(request,env,url);
       if (request.method === "GET" && path === "/admin/password-client.js")
