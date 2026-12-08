@@ -106,7 +106,7 @@ private fun timeLabel(ms:Long):String {
                 Column(Modifier.background(Color(0xDD101318),RoundedCornerShape(20.dp)).padding(if(compact)8.dp else 14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 6.dp)){
                     if(episode<episodes&&posterUrl!=null&&!compact){
                         Row(Modifier.widthIn(max=224.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                            AsyncImage(model=posterUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(width=44.dp,height=62.dp).clip(RoundedCornerShape(8.dp)))
+                            AsyncImage(model=posterModel(posterUrl,160,240),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(width=44.dp,height=62.dp).clip(RoundedCornerShape(8.dp)))
                             Column(Modifier.weight(1f)){Text("UP NEXT",style=AddisType.caption,color=AddisCinema.muted);Text(title,style=AddisScript.style(title,AddisType.action),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis);Text("Episode "+(episode+1),style=AddisType.caption,color=silver)}
                         }
                     }else Text(if(episode<episodes)"Episode complete" else "Series complete",style=AddisType.subtitle,color=Color.White)
