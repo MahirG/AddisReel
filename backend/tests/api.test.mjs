@@ -180,3 +180,9 @@ test("Studio serves dedicated browser-side password stretching script without ca
  const html=await (await worker.fetch(request("/admin"),{DB:emptyDB})).text();
  assert.match(html,/admin\/password-client\.js/);
 });
+
+test("Titanium readiness reports identity coverage separately from playback and never exposes token",async()=>{
+ const env={DB:{prepare(sql){return {async first(){return sql.includes("COUNT(*) AS count")?{count:0}:null;}}}},MEDIA:{},PROCESSOR_TOKEN:"synthetic-test-processor-secret-123456789"};
+ const ready=await worker.fetch(request("/health/ready"),env);
+ const body=await ready.json();assert.equal(ready.status,200);assert.ok(body.checks.includes("publication-identities"));assert.ok(body.checks.includes("processor-configured"));assert.ok(!JSON.stringify(body).includes(env.PROCESSOR_TOKEN));
+});
