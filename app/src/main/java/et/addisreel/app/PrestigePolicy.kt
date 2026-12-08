@@ -20,5 +20,9 @@ internal object PrestigePolicy {
     }
     fun shouldAutoAdvance(ended:Boolean,hasNext:Boolean,enabled:Boolean,requested:Boolean,internalOverlay:Boolean,externalOverlay:Boolean,foreground:Boolean):Boolean =
         ended&&hasNext&&enabled&&!requested&&!internalOverlay&&!externalOverlay&&foreground
+    fun canTogglePlayback(modal:Boolean,dragging:Boolean,loading:Boolean,ended:Boolean,available:Boolean):Boolean =
+        available&&!modal&&!dragging&&!loading&&!ended
+    fun acceptDoubleTap(modal:Boolean,dragging:Boolean,loading:Boolean,ended:Boolean,hasSeries:Boolean,busy:Boolean,liked:Boolean):Boolean =
+        hasSeries&&!modal&&!dragging&&!loading&&!ended&&!busy&&!liked
     fun shouldBurst(liked:Boolean,busy:Boolean,reduced:Boolean,clean:Boolean):Boolean = !liked&&!busy&&!reduced&&!clean
 }
