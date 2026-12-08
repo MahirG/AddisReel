@@ -14,6 +14,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -63,6 +66,9 @@ private fun timeLabel(ms:Long):String {
     var visible by remember(player){mutableStateOf(true)}
     var interaction by remember(player){mutableIntStateOf(0)}
     var playing by remember(player){mutableStateOf(player.isPlaying)}
+    var wantsPlayback by remember(player){mutableStateOf(player.playWhenReady)}
+    var canSeek by remember(player){mutableStateOf(player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))}
+    var resolution by remember(player){mutableIntStateOf(player.videoFormat?.let{minOf(it.width,it.height)}?:0)}
     var dragging by remember(player){mutableStateOf(false)}
     var settings by remember(player){mutableStateOf(false)}
     var clean by remember(player){mutableStateOf(false)}
@@ -70,7 +76,8 @@ private fun timeLabel(ms:Long):String {
     val reduced=AddisMotion.isReduced()
     val social=rememberCinemaSocial(seriesId,episode,loading)
     val action=rememberSocialAction(social,seriesId,episode,onSave)
-    val overlayOpen=social.commentsOpen||social.shareOpen||settings||social.busy||savePending
+    val modalOpen=social.commentsOpen||social.shareOpen||settings
+    val overlayOpen=modalOpen||social.busy||savePending
     val silver=AddisCinema.accent
     // Independent motion planes: no player recreation, geometry animation or video relayout.
     val fade=if(reduced)0 else 180
@@ -91,7 +98,16 @@ private fun timeLabel(ms:Long):String {
         }
     })
     DisposableEffect(player){
-        val listener=object:Player.Listener{override fun onIsPlayingChanged(isPlaying:Boolean){playing=isPlaying}}
+        val listener=object:Player.Listener{
+            override fun onEvents(player:Player,events:Player.Events){
+                playing=player.isPlaying
+                wantsPlayback=player.playWhenReady
+                canSeek=player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            }
+            override fun onVideoSizeChanged(videoSize:androidx.media3.common.VideoSize){
+                resolution=minOf(videoSize.width,videoSize.height)
+            }
+        }
         player.addListener(listener)
         onDispose{player.removeListener(listener)}
     }
@@ -136,14 +152,14 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick=onReplay){Icon(Icons.Default.Replay,null,tint=silver);Spacer(Modifier.width(6.dp));Text("Replay",color=silver)}
                 }
             }
-        }else AnimatedVisibility(controlVisible&&!overlayOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
+        }else AnimatedVisibility(controlVisible&&!modalOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
             Row(Modifier.background(Color(0x80101318),RoundedCornerShape(28.dp)).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-                IconButton(onClick={interact();player.seekTo((player.currentPosition-10_000).coerceAtLeast(0))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
-                IconButton(onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
-                IconButton(onClick={interact();val duration=player.duration;if(duration>0)player.seekTo((player.currentPosition+10_000).coerceAtMost(duration))}){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
+                IconButton(enabled=canSeek,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,-10_000))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
+                IconButton(onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
+                IconButton(enabled=canSeek,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,10_000))}){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
             }
         }
-        AnimatedVisibility((visible||ended)&&!overlayOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
+        AnimatedVisibility((visible||ended)&&!modalOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick=onCinema){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White)}
                 Spacer(Modifier.weight(1f))
@@ -171,7 +187,7 @@ private fun timeLabel(ms:Long):String {
             CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
-            PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!overlayOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
+            PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
         }
         if(burst>0&&!reduced&&!clean){
             key(burst){PrestigeHeartBurst(Modifier.align(Alignment.Center))}
@@ -182,8 +198,7 @@ private fun timeLabel(ms:Long):String {
         ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 CinemaSheetHeading("Playback","Make the cinema yours",onClose={settings=false;interact()})
-                val edge=player.videoFormat?.let{minOf(it.width,it.height)}?:0
-                Text(if(edge>0)"Quality · ${edge}p" else "Quality",color=AddisCinema.muted)
+                Text(if(resolution>0)"Quality · ${resolution}p" else "Quality",color=AddisCinema.muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)})}}
                 HorizontalDivider(color=Color(0xFF394555));Text("Speed",style=AddisType.metadata,color=AddisCinema.muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")})}}
@@ -222,8 +237,16 @@ private fun timeLabel(ms:Long):String {
     LaunchedEffect(player){
         while(true){position=player.currentPosition.coerceAtLeast(0);duration=player.duration.coerceAtLeast(0);buffered=player.bufferedPosition.coerceAtLeast(0);delay(250)}
     }
+    val latestDragCallback by rememberUpdatedState(onDragging)
+    LaunchedEffect(expanded){if(!expanded&&dragging){dragging=false;latestDragCallback(false)}}
+    DisposableEffect(player){onDispose{if(dragging)latestDragCallback(false)}}
     val max=duration.coerceAtLeast(1).toFloat()
+    val canSeek=duration>0&&player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
     val current=if(dragging)draft.coerceIn(0f,max) else position.toFloat().coerceIn(0f,max)
+    val fraction=PremiumPlayerPolicy.fraction(position,duration)
+    val reduced=AddisMotion.isReduced()
+    // Smooth the passive meter only; seeking and slider input stay immediate and accurate.
+    val shownFraction by animateFloatAsState(targetValue=fraction,animationSpec=if(reduced||expanded||dragging)snap() else tween(180,easing=LinearEasing),label="passive playback progress")
     val silver=AddisCinema.accent
     Column(modifier){
         if(expanded){
@@ -234,12 +257,12 @@ private fun timeLabel(ms:Long):String {
             }
             Box(Modifier.fillMaxWidth().height(44.dp)){
                 LinearProgressIndicator(progress={(buffered/max).coerceIn(0f,1f)},modifier=Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=12.dp).height(2.dp),color=silver.copy(alpha=.4f),trackColor=Color.White.copy(alpha=.15f))
-            Slider(value=current,onValueChange={dragging=true;draft=it;onDragging(true)},onValueChangeFinished={if(dragging)player.seekTo(draft.toLong());dragging=false;onDragging(false)},enabled=duration>0,valueRange=0f..max,modifier=Modifier.fillMaxWidth().height(44.dp),colors=SliderDefaults.colors(thumbColor=silver,activeTrackColor=silver,inactiveTrackColor=Color.Transparent))
+            Slider(value=current,onValueChange={if(canSeek){if(!dragging)onDragging(true);dragging=true;draft=it}},onValueChangeFinished={if(dragging&&canSeek){val target=draft.toLong().coerceIn(0,duration);player.seekTo(target);position=target};dragging=false;onDragging(false)},enabled=canSeek,valueRange=0f..max,modifier=Modifier.fillMaxWidth().height(44.dp),colors=SliderDefaults.colors(thumbColor=silver,activeTrackColor=silver,inactiveTrackColor=Color.Transparent))
             }
         }else{
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha=.2f))){
                 Box(Modifier.fillMaxHeight().fillMaxWidth((buffered/max).coerceIn(0f,1f)).background(Color.White.copy(alpha=.35f)))
-                Box(Modifier.fillMaxHeight().fillMaxWidth((current/max).coerceIn(0f,1f)).background(silver))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(shownFraction.coerceIn(0f,1f)).background(silver))
             }
         }
     }
