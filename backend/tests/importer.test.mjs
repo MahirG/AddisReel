@@ -72,3 +72,29 @@ test("rejects very long or invalid numeric input", () => {
   assert.throws(() => parseMovieFields(block.replace("Episode number: 1","Episode number: 0")), /must start at 1/);
   assert.throws(() => parseMovieFields("x".repeat(20001)), /too long/);
 });
+
+
+test("Amharic four-field Smart Paste preserves text and creates a stable ASCII draft ID", () => {
+  const block = [
+    "ርዕስ፦ የመጨረሻው ተስፋ",
+    "ዘውግ: ድራማ",
+    "መግለጫ: አንድ ወጣት አዲስ ሕይወት ለመጀመር ይሞክራል።",
+    "**የክፍል ርዕስ:** መመለስ"
+  ].join("\n");
+  const draft = parseMovieFields(block);
+  assert.equal(draft.title, "የመጨረሻው ተስፋ");
+  assert.equal(draft.genre, "ድራማ");
+  assert.equal(draft.episodeTitle, "መመለስ");
+  assert.equal(draft.episodeNumber, 1);
+  assert.match(draft.slug, /^movie-[a-f0-9]{16}$/);
+  assert.equal(parseMovieFields(block).slug, draft.slug);
+  assert.notEqual(parseMovieFields(block.replace("የመጨረሻው ተስፋ", "አዲስ ሕይወት")).slug, draft.slug);
+  assert.equal(draft.status, "draft");
+  assert.equal(draft.licensed, false);
+});
+test("Amharic titles work with English labels and retain explicit existing IDs", () => {
+  const block = "Title: ተስፋ\nGenre: Drama\nDescription: An original story.";
+  assert.match(parseMovieFields(block).slug, /^movie-[a-f0-9]{16}$/);
+  assert.equal(parseMovieFields("Series slug: existing-title\n"+block).slug, "existing-title");
+  assert.throws(() => parseMovieFields("Series slug: ../unsafe\n"+block), /slug/);
+});
