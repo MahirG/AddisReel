@@ -45,8 +45,8 @@ export async function handleAdminOptimization(request,env,url){
     if(!idOK(d?.seriesId)||!numOK(d?.episodeNumber))return bad("Invalid episode");
     const ep=await env.DB.prepare("SELECT media_prefix FROM episodes WHERE series_id=? AND number=?").bind(d.seriesId,d.episodeNumber).first();
     if(!ep)return bad("Episode not found",404);
-    const object=await env.MEDIA.head(ep.media_prefix+"/video.mp4");
-    if(!object)return bad("Original MP4 is missing",409);
+    const object=await env.MEDIA.head(ep.media_prefix+"/video.mp4") || await env.MEDIA.head(`ingest/${d.seriesId}/${d.episodeNumber}/source.bin`);
+    if(!object)return bad("Original video is missing",409);
     await queueOptimization(env,d.seriesId,d.episodeNumber,object.size);
     return json({queued:true});
   }
@@ -69,7 +69,10 @@ async function claim(env){
       "message='Encoding on Windows',updated_at=datetime('now') WHERE series_id=? AND episode_number=? "+
       "AND (status='queued' OR (status='processing' AND lease_expires<? AND attempts<5))")
       .bind(leaseHash,clock()+TTL,j.series_id,j.episode_number,clock()).run();
-    if(result.meta?.changes===1)return {seriesId:j.series_id,episodeNumber:j.episode_number,originalBytes:j.original_bytes,lease,partBytes:PART};
+    if(result.meta?.changes===1){
+      const source=await env.MEDIA.head(`ingest/${j.series_id}/${j.episode_number}/source.bin`);
+      return {seriesId:j.series_id,episodeNumber:j.episode_number,originalBytes:j.original_bytes,lease,partBytes:PART,...(source?{requiresConversion:true}:{})};
+    }
   }
   return null;
 }
@@ -91,10 +94,12 @@ export async function handleProcessor(request,env,url){
   const kind=match[1],id=match[2],n=Number(match[3]),job=await jobWithLease(request,env,id,n);
   if(!job)return bad("Processor lease expired; reclaim this job",403);
   const prefix=job.media_prefix;
+  const privateSource=`ingest/${id}/${n}/source.bin`;
+  const requiresConversion=!!await env.MEDIA.head(privateSource);
   if(kind==="source"&&request.method==="GET"){
-    const file=await env.MEDIA.get(prefix+"/video.mp4");
+    const file=await env.MEDIA.get(requiresConversion?privateSource:prefix+"/video.mp4");
     if(!file)return bad("Original video not found",404);
-    return new Response(file.body,{headers:{"Content-Type":"video/mp4","Content-Length":String(file.size),
+    return new Response(file.body,{headers:{"Content-Type":requiresConversion?"application/octet-stream":"video/mp4","Content-Length":String(file.size),
       "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
   if(kind!=="output")return bad("Unsupported method",405);
@@ -106,6 +111,7 @@ export async function handleProcessor(request,env,url){
   }
   if(request.method==="POST"&&(action==="skip"||action==="failed")){
     const data=await request.json().catch(()=>({}));
+    if(action==="skip"&&requiresConversion)return bad("This source requires MP4 conversion",409);
     const status=action==="skip"?"original":"failed";
     const message=typeof data?.reason==="string"?data.reason.slice(0,180):(status==="original"?"Original retained":"Encoding failed");
     await env.DB.prepare("UPDATE video_jobs SET status=?,message=?,lease_hash=NULL,lease_expires=NULL,updated_at=datetime('now') "+
@@ -115,7 +121,7 @@ export async function handleProcessor(request,env,url){
   if(request.method==="POST"&&action==="complete"){
     const data=await request.json().catch(()=>null);
     const file=await env.MEDIA.head(prefix+"/optimized.mp4");
-    if(!file||!Number.isSafeInteger(data?.size)||data.size!==file.size||file.size<1||file.size>=job.original_bytes)
+    if(!file||!Number.isSafeInteger(data?.size)||data.size!==file.size||file.size<1||file.size>MAX||(!requiresConversion&&file.size>=job.original_bytes))
       return bad("Optimized video failed size verification",409);
     await env.DB.prepare("UPDATE video_jobs SET status='ready',optimized_bytes=?,message='Quality checked, optimized MP4 ready', "+
       "lease_hash=NULL,lease_expires=NULL,updated_at=datetime('now') WHERE series_id=? AND episode_number=? AND lease_hash=?")
@@ -125,7 +131,7 @@ export async function handleProcessor(request,env,url){
   const key=prefix+"/optimized.mp4";
   if(request.method==="POST"&&action==="start"){
     const d=await request.json().catch(()=>null);
-    if(!Number.isSafeInteger(d?.size)||d.size<1||d.size>MAX||d.size>=job.original_bytes)return bad("Output must be a smaller MP4 under 1 GB",413);
+    if(!Number.isSafeInteger(d?.size)||d.size<1||d.size>MAX||(!requiresConversion&&d.size>=job.original_bytes))return bad("Output must be a valid MP4 under 1 GB (and smaller when optimizing MP4)",413);
     const upload=await env.MEDIA.createMultipartUpload(key,{httpMetadata:{contentType:"video/mp4"}});
     return json({uploadId:upload.uploadId,partSize:PART,totalParts:Math.ceil(d.size/PART)});
   }
@@ -142,7 +148,7 @@ export async function handleProcessor(request,env,url){
   }
   if(request.method==="POST"&&action==="finish"){
     const d=await request.json().catch(()=>null);
-    if(!Number.isSafeInteger(d?.size)||d.size<1||d.size>MAX||d.size>=job.original_bytes)return bad("Invalid output size");
+    if(!Number.isSafeInteger(d?.size)||d.size<1||d.size>MAX||(!requiresConversion&&d.size>=job.original_bytes))return bad("Invalid output size");
     const expected=Math.ceil(d.size/PART);
     if(!Array.isArray(d.parts)||d.parts.length!==expected||!d.parts.every((x,i)=>
        x&&x.partNumber===i+1&&typeof x.etag==="string"&&x.etag.length>=8&&x.etag.length<=180))return bad("Incomplete video upload");
