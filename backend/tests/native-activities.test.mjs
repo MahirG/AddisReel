@@ -47,8 +47,8 @@ test("Real native multipart encoder journals independent stages and confirmed by
 test("New APK retains Studio package, signature compatibility and increments version",()=>{
   const gradle=readFileSync("studio/build.gradle.kts","utf8");
   assert.match(gradle,/applicationId = "et\.addisreel\.studio"/);
-  assert.match(gradle,/versionCode = 5/);
-  assert.match(gradle,/versionName = "2\.1\.0"/);
+  assert.match(gradle,/versionCode = 6/);
+  assert.match(gradle,/versionName = "2\.2\.0"/);
   assert.match(gradle,/signingConfigs/);
 });
 
@@ -86,3 +86,5 @@ test("Native uploader negotiates advanced protocol without switching existing se
  assert.match(store,/"protocol","requestId","episodeNumber"/);
  assert.match(engine,/\/v1\/admin\/processing-jobs/);
 });
+
+test("Studio update menu preserves updater access without a permanent extra row",()=>{const activity=java("StudioActivity");assert.match(activity,/PopupMenu/);assert.match(activity,/updater\.open\(\)/);assert.match(activity,/transferStrip\.setVisibility\(View\.GONE\)/);});
