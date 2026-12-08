@@ -35,8 +35,9 @@ internal object PrestigePolicy {
     // The measured stack includes the actual rail, scaled typography and seek target.
     fun measuredVolumeBottom(height:Float,occupiedBottom:Float):Float =
         (height-occupiedBottom.coerceAtLeast(0f)).coerceIn(0f,height.coerceAtLeast(0f))
-    const val watermarkOpacity=.05f
-    const val watermarkHeight=22f
+    const val watermarkOpacity=.18f
+    const val watermarkShadowOpacity=.26f
+    const val watermarkHeight=28f
     const val watermarkGap=8f
     data class WatermarkPlacement(val top:Float,val bottom:Float,val showLower:Boolean)
     fun watermarkPlacement(height:Float,header:Float,footer:Float):WatermarkPlacement {
