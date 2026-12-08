@@ -362,6 +362,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             .putString("recently_watched", title)
             .putInt("episode_" + title, chapter)
             .apply()
+        libraryCompletionRevision += 1
     }
     fun selectDrama(drama: Drama) {
         selected = drama
@@ -984,6 +985,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                             if(selectedTab=="Rankings")Text("Ranked by episode count",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp))
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 3
                             val discoveryRows=remember(filtered,gridColumns){filtered.chunked(gridColumns)}
+                            val resumeByTitle=remember(viewingHistory,catalogByTitle,libraryCompletionRevision){viewingHistory.mapNotNull{title->catalogByTitle[title]?.let{title to savedResumeEpisode(it)}}.toMap()}
                             LazyColumn(
                                 modifier = Modifier.weight(1f).nestedScroll(dockScroll),
                                 contentPadding = PaddingValues(horizontal=10.dp,vertical=8.dp),
@@ -1035,7 +1037,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 items(discoveryRows, key={ row -> row.joinToString("|") { it.id.ifBlank { it.title } } },contentType={"poster-row"}) { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         row.forEach { drama ->
-                                            SignaturePosterTile(drama, if(drama.title in viewingHistory) savedResumeEpisode(drama) else null, Modifier.weight(1f),compact=true) { detailDrama=drama }
+                                            SignaturePosterTile(drama, resumeByTitle[drama.title], Modifier.weight(1f),compact=true) { detailDrama=drama }
                                         }
                                         repeat(gridColumns-row.size){Spacer(Modifier.weight(1f))}
                                     }
