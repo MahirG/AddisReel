@@ -65,9 +65,15 @@ class PrestigePolicyTest {
         val w=400f;val h=800f;val bottom=PrestigePolicy.volumeBottom(h,false,64f)
         assertEquals(452f,bottom,0f)
         fun gesture(dx:Float,dy:Float,x:Float,y:Float)=PrestigePolicy.adjustment(dx,dy,x,y,w,h,bottom)
-        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,gesture(40f,4f,20f,50f))
+        assertEquals(PrestigePolicy.Adjustment.NONE,gesture(40f,4f,20f,50f))
+        assertEquals(PrestigePolicy.Adjustment.NONE,gesture(-40f,4f,390f,599f))
         assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,gesture(-40f,4f,390f,600f))
-        assertEquals(PrestigePolicy.Adjustment.NONE,gesture(40f,4f,20f,601f))
+        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,gesture(40f,4f,20f,601f))
+        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,gesture(-40f,4f,200f,790f))
+        for(y in listOf(0f,100f,300f,599f))for(x in listOf(10f,200f,390f)){
+            assertEquals(PrestigePolicy.Adjustment.NONE,gesture(40f,0f,x,y))
+            assertEquals(PrestigePolicy.Adjustment.NONE,gesture(-40f,0f,x,y))
+        }
         assertEquals(PrestigePolicy.Adjustment.VOLUME,gesture(3f,-40f,390f,20f))
         assertEquals(PrestigePolicy.Adjustment.VOLUME,gesture(3f,40f,300f,bottom))
         assertEquals(PrestigePolicy.Adjustment.EPISODE,gesture(3f,-40f,150f,100f))
