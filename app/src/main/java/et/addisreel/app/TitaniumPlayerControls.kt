@@ -26,6 +26,7 @@ private fun timeLabel(ms:Long):String {
 /** One Compose control surface. PlayerView's own controls are permanently disabled. */
 @Composable internal fun TitaniumPlayerControls(
     player:ExoPlayer, episode:Int, episodes:Int, cinema:Boolean,
+    title:String, genre:String, saved:Boolean, onSave:()->Unit,onDetails:()->Unit,
     quality:String, speed:Float, subtitles:Boolean, fill:Boolean, autoNext:Boolean,
     onCinema:()->Unit, onPrevious:()->Unit,onNext:()->Unit,onEpisodes:()->Unit,
     onQuality:(String)->Unit,onSpeed:(Float)->Unit,onSubtitles:()->Unit,
@@ -59,9 +60,9 @@ private fun timeLabel(ms:Long):String {
     Box(modifier.fillMaxSize()){
         Box(Modifier.matchParentSize().clickable {visible=!visible;interaction++})
         if(visible){
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xB8101318),RoundedCornerShape(18.dp))){
+            Box(Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xB8101318),RoundedCornerShape(18.dp))){
                 IconButton(onClick={interact();onCinema()}){
-                    Icon(if(cinema) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(cinema)"Exit cinema" else "Cinema mode",tint=silver)
+                    Icon(if(cinema) Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=silver)
                 }
             }
             Row(Modifier.align(Alignment.Center).background(Color(0xA0101318),RoundedCornerShape(32.dp)).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -72,6 +73,14 @@ private fun timeLabel(ms:Long):String {
                 IconButton(onClick={interact();player.seekTo((player.currentPosition+10_000).coerceAtMost(duration))},enabled=duration>0){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xF0101318)))).padding(horizontal=14.dp,vertical=8.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(title,color=Color.White,style=AddisScript.style(title,AddisType.title),maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text("$genre · Episode $episode of $episodes",color=silver,style=MaterialTheme.typography.labelSmall)
+                    }
+                    IconButton(onClick={interact();onSave()}){Icon(if(saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(saved)"Remove saved story" else "Save story",tint=silver)}
+                    IconButton(onClick={interact();onDetails()}){Icon(Icons.Default.Info,"Story details",tint=silver)}
+                }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(timeLabel(if(dragging)dragPosition.toLong() else position),color=Color.White,style=MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.width(8.dp))
