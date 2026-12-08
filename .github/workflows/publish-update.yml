@@ -186,6 +186,9 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Require green API and Android unit tests before upload
         shell: bash
         run: |
@@ -216,7 +219,7 @@ jobs:
           if not re.fullmatch(r'\d+\.\d+\.\d+', version): raise SystemExit('Invalid semantic version')
           apk = pathlib.Path('app/build/outputs/apk/release/app-release.apk')
           digest = hashlib.sha256(apk.read_bytes()).hexdigest()
-          manifest = {'version':version,'versionCode':int(code),'notes':os.environ['RELEASE_NOTES'][:1000], 'objectKey':f'releases/{version}/AddisReel.apk','sha256':digest}
+          manifest = {'version':version,'versionCode':int(code),'notes':('Titanium Premiere: Lunar Titanium design, fluid navigation, cinematic motion, immersive viewing, improved movie discovery and library.' if version=='2.0.0' else os.environ['RELEASE_NOTES'][:1000]), 'objectKey':f'releases/{version}/AddisReel.apk','sha256':digest}
           pathlib.Path('latest.json').write_text(json.dumps(manifest, separators=(',',':'))+'\n')
           print('Verified:', package, version, code, digest)
           PY
