@@ -24,3 +24,8 @@ Run existing Android regression/contrast and backend tests; measure real-device 
 - Artwork-first movie detail sheet with genuine completion status, bookmark, share and direct episode selection. Compact Library rows and accurate player completion indicators.
 - Preserve all original network, signed playback and rights gates. No fake free/premium entitlements or new payment paths.
 - Device visual QA, extended intro/haptics, all-surface localization and playback performance benchmarks remain gates. Studio integration and final release still outstanding.
+
+## 1.9.4 — Studio Titanium integration candidate
+- Advanced Studio quick-upload and publication-identity source integrated; exact Lunar Titanium tokens, responsive dock, optional advanced fields and reduced-motion CSS. Short MP4 uploads use existing single-object endpoint; large MP4 uploads retain resumable multipart. Processing queue requested after storage confirmation.
+- Independent native Studio 2.1.0 Build 5 candidate in feature/studio-v210-titanium, based on published 2.0.2 updater. Native shell restyled; native advanced-catalog protocol compatibility remains a release gate.
+- No live D1 migration, publication identity backfill, Cloudflare catalog promotion or new APK publication in this milestone. Non-MP4 private ingestion and perceptual duplicate detection still require integration with the advanced HLS pipeline. Do not deploy before rights/premiere, concurrency, retry, processor and catalog-backfill validation.
