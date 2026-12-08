@@ -5,6 +5,14 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -108,8 +116,11 @@ internal data class SocialSummary(val likes:Long,val comments:Long,val liked:Boo
 }
 internal class CinemaSocialState {
     var summary by mutableStateOf<SocialSummary?>(null)
-    var busy by mutableStateOf(false)
+    var likeBusy by mutableStateOf(false)
+    var saveBusy by mutableStateOf(false)
+    val busy:Boolean get()=likeBusy||saveBusy
     var commentsOpen by mutableStateOf(false)
+    var shareOpen by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
 }
 @Composable internal fun rememberCinemaSocial(series:String,episode:Int,loading:Boolean):CinemaSocialState{
@@ -137,9 +148,9 @@ internal class CinemaSocialState {
     val latestSave by rememberUpdatedState(onSave)
     val haptics=LocalHapticFeedback.current
     return {action,active->
-        if(series.isNotBlank()&&!state.busy){
+        if(series.isNotBlank()&&!(if(action=="like")state.likeBusy else state.saveBusy)){
             val previous=state.summary
-            state.busy=true
+            if(action=="like")state.likeBusy=true else state.saveBusy=true
             state.revision++
             if(action=="like"&&previous!=null)state.summary=previous.copy(liked=active,likes=(previous.likes+(if(active&&!previous.liked)1 else if(!active&&previous.liked)-1 else 0)).coerceAtLeast(0))
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -153,46 +164,77 @@ internal class CinemaSocialState {
                     val reconciled=try{SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(series,episode)))}catch(e:CancellationException){throw e}catch(_:Exception){null}
                     if(reconciled!=null){state.summary=reconciled;if(action=="save")latestSave(reconciled.saved)}
                     if(reconciled==null||(if(action=="like")reconciled.liked else reconciled.saved)!=active)Toast.makeText(context,"Action not confirmed. Try again.",Toast.LENGTH_SHORT).show()
-                }finally{state.busy=false}
+                }finally{if(action=="like")state.likeBusy=false else state.saveBusy=false}
             }
         }
     }
 }
-@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false){
-    val context=LocalContext.current
-    val accent=Color(0xFFD6E2F4)
-    var shareOpen by remember(series,episode){mutableStateOf(false)}
-    fun share(link:String,subject:String){
-        val intent=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,"$subject\n$link")}
-        context.startActivity(Intent.createChooser(intent,"Share AddisReel"))
-    }
+@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false){
     val actions:@Composable ()->Unit={
         val liked=state.summary?.liked==true
-        RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.toString()?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.busy,onLike)
-        RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.toString()?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true})
-        RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{shareOpen=true})
-        RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,"Save",if(saved)"Remove saved story" else "Save story",if(saved)accent else Color.White,!state.busy,onSave)
+        RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike)
+        RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.let(::shortCount)?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true})
+        RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{state.shareOpen=true})
+        RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave)
     }
     if(compact)Row(modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions()}
-    else Column(modifier.width(64.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){actions()}
-    if(shareOpen)AlertDialog(onDismissRequest={shareOpen=false},title={Text("Share story")},text={Column{
-        TextButton(onClick={shareOpen=false;share(CinemaSocialApi.watchLink(series,episode),"$title · Episode $episode")}){Text("Share this episode")}
-        TextButton(onClick={shareOpen=false;share(CinemaSocialApi.seriesLink(series),title)}){Text("Share the series")}
-        TextButton(onClick={shareOpen=false;val clip=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clip.setPrimaryClip(android.content.ClipData.newPlainText("AddisReel episode",CinemaSocialApi.watchLink(series,episode)));Toast.makeText(context,"Episode link copied",Toast.LENGTH_SHORT).show()}){Text("Copy episode link")}
-    }},confirmButton={TextButton(onClick={shareOpen=false}){Text("Close")}})
+    else Column(modifier.width(60.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){actions()}
+}
+internal fun shortCount(n:Long):String=when{
+    n<1000->n.toString()
+    n<1_000_000->String.format(java.util.Locale.ROOT,"%.1fK",n/1000.0).replace(".0K","K")
+    else->String.format(java.util.Locale.ROOT,"%.1fM",n/1_000_000.0).replace(".0M","M")
 }
 @Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit){
     Column(horizontalAlignment=Alignment.CenterHorizontally){
         val selected=icon==Icons.Filled.Favorite||icon==Icons.Filled.Bookmark
         val scale by animateFloatAsState(if(selected&&!AddisMotion.isReduced())1.10f else 1f,animationSpec=spring(),label="reaction scale")
         IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(48.dp)){
-            Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(27.dp).graphicsLayer{scaleX=scale;scaleY=scale})
+            Box(contentAlignment=Alignment.Center){
+                Icon(icon,null,tint=Color.Black.copy(alpha=.52f),modifier=Modifier.offset(y=1.dp).size(27.dp))
+                Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(25.dp).graphicsLayer{scaleX=scale;scaleY=scale})
+            }
         }
-        Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,maxLines=1)
+        Text(label,color=Color.White,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
-private data class SocialComment(val id:String,val parent:String,val author:String,val body:String,val status:String,val own:Boolean,val likes:Int,val liked:Boolean){
-    companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1)}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun CinemaShareSheet(state:CinemaSocialState,series:String,episode:Int,title:String){
+    if(!state.shareOpen||series.isBlank())return
+    val context=LocalContext.current
+    fun share(link:String,subject:String){
+        state.shareOpen=false
+        val intent=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,"$subject\n$link")}
+        context.startActivity(Intent.createChooser(intent,"Share AddisReel"))
+    }
+    MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text),typography=AddisType.material){
+        ModalBottomSheet(onDismissRequest={state.shareOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text){
+            Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Share the story",style=AddisType.headline)
+                Text(title,style=AddisScript.style(title,AddisType.subtitle),maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text("Episode $episode",style=AddisType.caption,color=AddisCinema.muted)
+                HorizontalDivider(color=Color(0xFF394555))
+                ShareRow(Icons.Filled.PlayCircle,"This episode","Open directly at episode $episode"){share(CinemaSocialApi.watchLink(series,episode),"$title · Episode $episode")}
+                ShareRow(Icons.Filled.VideoLibrary,"Full series","Share the complete story"){share(CinemaSocialApi.seriesLink(series),title)}
+                ShareRow(Icons.Filled.ContentCopy,"Copy link","Copy the episode link"){
+                    val clip=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("AddisReel episode",CinemaSocialApi.watchLink(series,episode)))
+                    state.shareOpen=false
+                    Toast.makeText(context,"Episode link copied",Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
+@Composable private fun ShareRow(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,subtitle:String,onClick:()->Unit){
+    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).heightIn(min=56.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+        Box(Modifier.size(42.dp).background(Color(0xFF232933),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=AddisCinema.accent,modifier=Modifier.size(22.dp))}
+        Column(Modifier.weight(1f)){Text(title,style=AddisType.action);Text(subtitle,style=AddisType.caption,color=AddisCinema.muted)}
+        Icon(Icons.Filled.ChevronRight,null,tint=AddisCinema.muted)
+    }
+}
+private data class SocialComment(val id:String,val parent:String,val author:String,val body:String,val status:String,val own:Boolean,val likes:Int,val liked:Boolean,val createdAt:Long){
+    companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1,j.optLong("created_at",0))}
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CinemaCommentsSheet(state:CinemaSocialState,player:ExoPlayer,series:String,episode:Int){
@@ -203,7 +245,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     var rows by remember{mutableStateOf<List<SocialComment>>(emptyList())}
     var sort by remember{mutableStateOf("new")}
     var next by remember{mutableIntStateOf(-1)}
-    var draft by remember{mutableStateOf("")}
+    var draft by rememberSaveable(series,episode){mutableStateOf("")}
     var reply by remember{mutableStateOf<SocialComment?>(null)}
     var edit by remember{mutableStateOf<SocialComment?>(null)}
     var loading by remember{mutableStateOf(true)}
@@ -212,7 +254,8 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     var refresh by remember{mutableIntStateOf(0)}
     var report by remember{mutableStateOf<SocialComment?>(null)}
     var delete by remember{mutableStateOf<SocialComment?>(null)}
-    var pendingId by remember{mutableStateOf(UUID.randomUUID().toString())}
+    var pendingId by rememberSaveable(series,episode){mutableStateOf(UUID.randomUUID().toString())}
+    var expandedThreads by remember{mutableStateOf(setOf<String>())}
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(player){
         val wasPlaying=player.playWhenReady
@@ -241,50 +284,111 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
             finally{sending=false}
         }
     }
-    ModalBottomSheet(onDismissRequest={state.commentsOpen=false},containerColor=Color(0xFF1A1F27),contentColor=Color(0xFFF6F2EA),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=false)){
-        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal=16.dp).padding(bottom=12.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text("Comments",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-                FilterChip(selected=sort=="new",onClick={sort="new"},label={Text("Newest")})
-                Spacer(Modifier.width(6.dp))
-                FilterChip(selected=sort=="top",onClick={sort="top"},label={Text("Top")})
-            }
-            if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(notice.isNotBlank())Text(notice,color=Color(0xFFD6E2F4),style=MaterialTheme.typography.bodySmall)
-            LazyColumn(Modifier.fillMaxWidth().heightIn(min=100.dp,max=280.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                if(rows.isEmpty()&&!loading)item{Text("Start the conversation.",modifier=Modifier.padding(vertical=16.dp))}
-                items(rows,key={it.id}){c->
-                    Column(Modifier.fillMaxWidth().padding(start=if(c.parent.isNotBlank())16.dp else 0.dp).background(Color(0xFF232933),RoundedCornerShape(14.dp)).padding(10.dp)){
-                        Text(c.author+(if(c.status=="pending")" · Awaiting review" else ""),style=MaterialTheme.typography.labelMedium,color=Color(0xFFD6E2F4))
-                        if(c.parent.isNotBlank())Text("Reply",style=MaterialTheme.typography.labelSmall)
-                        Text(c.body,style=MaterialTheme.typography.bodyMedium)
-                        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-                            if(c.status=="visible"){
-                                TextButton(onClick={mutate("/comments/${c.id}/like","PUT",JSONObject().put("active",!c.liked))},enabled=!sending){Text((if(c.liked)"♥ " else "♡ ")+c.likes)}
-                                TextButton(onClick={reply=c;edit=null;draft="";pendingId=UUID.randomUUID().toString()}){Text("Reply")}
+    MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
+        ModalBottomSheet(onDismissRequest={state.commentsOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=false)){
+            BoxWithConstraints(Modifier.fillMaxWidth().imePadding().padding(horizontal=18.dp).padding(bottom=12.dp)){
+                val listHeight=(maxHeight-186.dp).coerceIn(76.dp,520.dp)
+                Column(Modifier.fillMaxWidth()){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Conversation",style=AddisType.headline,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text("Episode $episode"+(state.summary?.comments?.let{" · $it comments"}?:""),style=AddisType.caption,color=AddisCinema.muted)
+                        }
+                        IconButton(onClick={state.commentsOpen=false}){Icon(Icons.Filled.Close,"Close comments")}
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        FilterChip(selected=sort=="new",onClick={sort="new"},label={Text("Newest")})
+                        FilterChip(selected=sort=="top",onClick={sort="top"},label={Text("Top comments")})
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Filled.Refresh,"Refresh comments",tint=AddisCinema.accent)}
+                    }
+                    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp),color=AddisCinema.accent)
+                    if(notice.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){Text(notice,Modifier.weight(1f),style=AddisType.caption,color=AddisCinema.muted);TextButton(onClick={refresh++},enabled=!loading){Text("Retry")}}
+                    val byParent=remember(rows){rows.groupBy{it.parent}}
+                    val ids=remember(rows){rows.map{it.id}.toSet()}
+                    val roots=remember(rows){rows.filter{it.parent.isBlank()||it.parent !in ids}}
+                    LazyColumn(Modifier.fillMaxWidth().height(listHeight),contentPadding=PaddingValues(vertical=8.dp)){
+                        if(rows.isEmpty()&&!loading&&notice.isBlank())item{
+                            Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                Icon(Icons.Filled.ChatBubbleOutline,null,tint=AddisCinema.muted,modifier=Modifier.size(32.dp))
+                                Text("Be the first to share a thought.",style=AddisType.description)
                             }
-                            if(c.own){
-                                TextButton(onClick={edit=c;reply=null;draft=c.body}){Text("Edit")}
-                                TextButton(onClick={delete=c}){Text("Delete")}
-                            }else if(c.status=="visible")TextButton(onClick={report=c}){Text("Report")}
+                        }
+                        items(roots,key={it.id}){root->
+                            val children=remember(rows,root.id){val found=mutableListOf<SocialComment>();val seen=mutableSetOf(root.id);val queue=ArrayDeque<SocialComment>();byParent[root.id].orEmpty().forEach{queue.add(it)};while(queue.isNotEmpty()){val child=queue.removeFirst();if(seen.add(child.id)){found.add(child);byParent[child.id].orEmpty().forEach{queue.add(it)}}};found}
+                            Column{
+                                PrestigeCommentRow(root,false,sending,onLike={mutate("/comments/${root.id}/like","PUT",JSONObject().put("active",!root.liked))},onReply={reply=root;edit=null;draft="";pendingId=UUID.randomUUID().toString()},onEdit={edit=root;reply=null;draft=root.body},onDelete={delete=root},onReport={report=root})
+                                if(children.isNotEmpty()){
+                                    TextButton(onClick={expandedThreads=if(root.id in expandedThreads)expandedThreads-root.id else expandedThreads+root.id},modifier=Modifier.padding(start=44.dp)){
+                                        Icon(if(root.id in expandedThreads)Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,null,modifier=Modifier.size(16.dp))
+                                        Text(if(root.id in expandedThreads)"Hide replies" else "View ${children.size} loaded replies")
+                                    }
+                                    if(root.id in expandedThreads)children.forEach{c->
+                                        PrestigeCommentRow(c,true,sending,onLike={mutate("/comments/${c.id}/like","PUT",JSONObject().put("active",!c.liked))},onReply={reply=c;edit=null;draft="";pendingId=UUID.randomUUID().toString()},onEdit={edit=c;reply=null;draft=c.body},onDelete={delete=c},onReport={report=c})
+                                    }
+                                }
+                                HorizontalDivider(color=Color(0xFF394555).copy(alpha=.6f))
+                            }
+                        }
+                        if(next>=0)item{TextButton(enabled=!loading,onClick={scope.launch{loading=true;try{load(next)}catch(e:CancellationException){throw e}catch(_:Exception){notice="Could not load more comments."}finally{loading=false}}}){Text("Load more comments")}}
+                    }
+                    HorizontalDivider(color=Color(0xFF394555))
+                    if(reply!=null||edit!=null)Row(verticalAlignment=Alignment.CenterVertically){Text(if(edit!=null)"Editing comment" else "Replying to "+reply?.author,Modifier.weight(1f),style=AddisType.caption);IconButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()}){Icon(Icons.Filled.Close,"Cancel edit or reply")}}
+                    fun submit(){
+                        if(draft.isBlank()||sending)return
+                        val editing=edit
+                        val payload=JSONObject().put("body",draft.trim())
+                        if(editing==null){payload.put("id",pendingId);reply?.let{payload.put("parentId",it.id)}}
+                        mutate(if(editing==null)"/comments" else "/comments/${editing.id}","POST",payload){draft="";reply=null;edit=null;pendingId=UUID.randomUUID().toString()}
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        OutlinedTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f),placeholder={Text("Join the conversation…",style=AddisType.caption)},shape=RoundedCornerShape(24.dp),maxLines=3,enabled=!sending,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}))
+                        FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},modifier=Modifier.size(48.dp)){
+                            if(sending)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.Send,"Send comment")
                         }
                     }
+                    Text("Comments are reviewed before appearing publicly.",style=AddisType.caption,color=AddisCinema.muted,modifier=Modifier.padding(top=4.dp))
                 }
-                if(next>=0)item{TextButton(enabled=!loading,onClick={scope.launch{loading=true;try{load(next)}catch(e:CancellationException){throw e}catch(_:Exception){notice="Could not load more comments."}finally{loading=false}}}){Text("Load more")}}
             }
-            if(reply!=null||edit!=null)Row(verticalAlignment=Alignment.CenterVertically){Text(if(edit!=null)"Editing comment" else "Reply to "+reply?.author,modifier=Modifier.weight(1f));TextButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()}){Text("Cancel")}}
-            Row(verticalAlignment=Alignment.CenterVertically){
-                OutlinedTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f),placeholder={Text("Add a comment…")},maxLines=3,enabled=!sending)
-                IconButton(enabled=draft.isNotBlank()&&!sending,onClick={
-                    val editing=edit
-                    val payload=JSONObject().put("body",draft.trim())
-                    if(editing==null){payload.put("id",pendingId);reply?.let{payload.put("parentId",it.id)}}
-                    mutate(if(editing==null)"/comments" else "/comments/${editing.id}","POST",payload){draft="";reply=null;edit=null;pendingId=UUID.randomUUID().toString()}
-                }){Icon(Icons.Filled.Send,"Send comment")}
-            }
-            Text("Comments are reviewed before appearing publicly.",style=MaterialTheme.typography.labelSmall,color=Color(0xFFB6C3D5))
         }
     }
     report?.let{c->AlertDialog(onDismissRequest={report=null},title={Text("Report comment?")},text={Text("Send this comment to Studio for moderation.")},confirmButton={TextButton(onClick={report=null;mutate("/comments/${c.id}/report","POST",JSONObject().put("reason","Inappropriate content"))}){Text("Report")}},dismissButton={TextButton(onClick={report=null}){Text("Cancel")}})}
     delete?.let{c->AlertDialog(onDismissRequest={delete=null},title={Text("Delete your comment?")},confirmButton={TextButton(onClick={delete=null;mutate("/comments/${c.id}","DELETE")}){Text("Delete")}},dismissButton={TextButton(onClick={delete=null}){Text("Cancel")}})}
+}
+
+private fun commentAge(seconds:Long):String{
+    if(seconds<=0)return ""
+    val age=(System.currentTimeMillis()/1000-seconds).coerceAtLeast(0)
+    return when{age<60->"Just now";age<3600->"${age/60}m";age<86400->"${age/3600}h";else->"${age/86400}d"}
+}
+@Composable private fun PrestigeCommentRow(c:SocialComment,nested:Boolean,busy:Boolean,onLike:()->Unit,onReply:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onReport:()->Unit){
+    var menu by remember(c.id){mutableStateOf(false)}
+    Row(Modifier.fillMaxWidth().padding(start=if(nested)22.dp else 0.dp,top=10.dp,bottom=8.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        Box(Modifier.size(if(nested)30.dp else 38.dp).background(Color(0xFF394555),CircleShape),contentAlignment=Alignment.Center){
+            Text(if(c.own)"Y" else c.author.takeLast(2).uppercase(),style=AddisType.caption,color=AddisCinema.accent)
+        }
+        Column(Modifier.weight(1f)){
+            Text((if(c.own)"You" else c.author)+(if(c.status=="pending")" · Awaiting review" else ""),style=AddisType.metadata,color=AddisCinema.accent,maxLines=2)
+            if(c.parent.isNotBlank()&&!nested)Text("Reply · earlier comment",style=AddisType.caption,color=AddisCinema.muted)
+            Text(c.body,style=AddisScript.style(c.body,AddisType.description),color=AddisCinema.text)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                val age=commentAge(c.createdAt)
+                if(age.isNotBlank())Text(age,style=AddisType.caption,color=AddisCinema.muted)
+                if(c.status=="visible")TextButton(onClick=onReply,enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp)){Text("Reply",style=AddisType.caption)}
+                Box{
+                    IconButton(onClick={menu=true},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.MoreHoriz,"Comment options",tint=AddisCinema.muted,modifier=Modifier.size(20.dp))}
+                    DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                        if(c.own){
+                            DropdownMenuItem(text={Text("Edit")},onClick={menu=false;onEdit()})
+                            DropdownMenuItem(text={Text("Delete")},onClick={menu=false;onDelete()})
+                        }else if(c.status=="visible")DropdownMenuItem(text={Text("Report")},onClick={menu=false;onReport()})
+                    }
+                }
+            }
+        }
+        if(c.status=="visible")Column(horizontalAlignment=Alignment.CenterHorizontally){
+            IconButton(onClick=onLike,enabled=!busy,modifier=Modifier.size(48.dp)){Icon(if(c.liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,if(c.liked)"Unlike comment" else "Like comment",tint=if(c.liked)Color(0xFFFF667E) else AddisCinema.muted,modifier=Modifier.size(21.dp))}
+            Text(shortCount(c.likes.toLong()),style=AddisType.caption,color=AddisCinema.muted)
+        }
+    }
 }
