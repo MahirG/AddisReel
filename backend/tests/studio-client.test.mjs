@@ -102,7 +102,16 @@ test("Smart Paste reuses already-saved titles rather than overwriting on the new
 
 test("Cinema Elite keeps primary upload and processing controls unique and advanced tools collapsed",()=>{
  for(const id of ["quickVideo","quickStart","processingJobs","refreshProcessing","processingState","uploadHls","queueProcessing","mediaNotice"]){assert.equal((studioHtml.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);}
- assert.match(studioHtml,/<details class="studioTools"><summary>Artwork &amp; advanced media tools/);
+ assert.match(studioHtml,/<details class="studioTools"><summary>Cover artwork &amp; advanced video tools/);
  assert.match(clientScript,/Waiting for a processing slot/);
  assert.match(clientScript,/Ready to review/);
+});
+
+test("Studio publishing guide preserves navigation and hides technical metrics",()=>{
+ assert.match(studioHtml,/class="guideSteps"/);
+ const guide=studioHtml.split('class="guideSteps"')[1].split('</div></div></div>')[0];
+ for(const label of ["Upload video","Movie details","Prepare video","Verify distribution rights","Publish your movie"])assert.ok(guide.includes(label),label);
+ for(const tab of ["create","library","media"])assert.ok(guide.includes('data-go="'+tab+'"'),tab);
+ assert.ok(guide.includes('href="/admin/rights"'));
+ assert.match(studioHtml,/<details class="studioTools"><summary>Technical preparation statistics/);
 });
