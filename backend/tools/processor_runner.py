@@ -25,7 +25,7 @@ MAX_HLS_FILE = 16 * 1024 * 1024
 
 
 def call(path, method="GET", body=None, binary=False, sha256=None):
-    headers = {"Authorization": "Bearer " + TOKEN, "Accept": "application/json"}
+    headers = {"Authorization": "Bearer " + TOKEN, "Accept": "application/json", "User-Agent": "curl/8.14.1"}
     if sha256:
         headers["X-Upload-SHA256"] = sha256
         headers["Content-Type"] = "application/octet-stream"
@@ -112,7 +112,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--poll", type=int, default=0,
                         help="Poll every N seconds; omit to process one job and exit")
+    parser.add_argument("--max-jobs", type=int, default=1, help="Maximum jobs per finite run")
     args = parser.parse_args()
+    processed = 0
     if len(TOKEN) < 32:
         raise SystemExit("PROCESSOR_TOKEN secret is missing (minimum 32 characters)")
     if not all(shutil.which(p) for p in ("ffmpeg", "ffprobe")):
@@ -120,6 +122,7 @@ def main():
     while True:
         job = call("/v1/processor/claim", method="POST").get("job")
         if job:
+            processed += 1
             try:
                 identifier = process(job)
                 print(f"Processed job {identifier}", flush=True)
@@ -133,9 +136,10 @@ def main():
                     raise
         elif not args.poll:
             print("No queued processing jobs")
-        if not args.poll:
+        if not args.poll and (not job or processed >= max(1, args.max_jobs)):
             return
-        time.sleep(max(10, args.poll))
+        if args.poll:
+            time.sleep(max(10, args.poll))
 
 
 if __name__ == "__main__":
