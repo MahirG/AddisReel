@@ -83,6 +83,7 @@ internal object CinemaSocialApi {
         path(series,episode)
         return "$origin/watch/$series/$episode"
     }
+    fun seriesLink(series:String):String {path(series,1);return "$origin/watch/$series"}
     suspend fun request(context:Context,path:String,method:String="GET",payload:JSONObject?=null):JSONObject=withContext(Dispatchers.IO){
         require(path.startsWith("/v1/social/"))
         val connection=URL(origin+path).openConnection() as HttpURLConnection
@@ -158,19 +159,25 @@ internal class CinemaSocialState {
 @Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false){
     val context=LocalContext.current
     val accent=Color(0xFFD6E2F4)
+    var shareOpen by remember(series,episode){mutableStateOf(false)}
+    fun share(link:String,subject:String){
+        val intent=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,"$subject\n$link")}
+        context.startActivity(Intent.createChooser(intent,"Share AddisReel"))
+    }
     val actions:@Composable ()->Unit={
         val liked=state.summary?.liked==true
         RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.toString()?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.busy,onLike)
         RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.toString()?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true})
-        RailAction(Icons.Filled.Share,"Share","Share episode",Color.White,series.isNotBlank(),{
-            val link=CinemaSocialApi.watchLink(series,episode)
-            val intent=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,title);putExtra(Intent.EXTRA_TEXT,"$title · Episode $episode\n$link")}
-            context.startActivity(Intent.createChooser(intent,"Share AddisReel"))
-        })
+        RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{shareOpen=true})
         RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,"Save",if(saved)"Remove saved story" else "Save story",if(saved)accent else Color.White,!state.busy,onSave)
     }
     if(compact)Row(modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions()}
     else Column(modifier.width(64.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){actions()}
+    if(shareOpen)AlertDialog(onDismissRequest={shareOpen=false},title={Text("Share story")},text={Column{
+        TextButton(onClick={shareOpen=false;share(CinemaSocialApi.watchLink(series,episode),"$title · Episode $episode")}){Text("Share this episode")}
+        TextButton(onClick={shareOpen=false;share(CinemaSocialApi.seriesLink(series),title)}){Text("Share the series")}
+        TextButton(onClick={shareOpen=false;val clip=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clip.setPrimaryClip(android.content.ClipData.newPlainText("AddisReel episode",CinemaSocialApi.watchLink(series,episode)));Toast.makeText(context,"Episode link copied",Toast.LENGTH_SHORT).show()}){Text("Copy episode link")}
+    }},confirmButton={TextButton(onClick={shareOpen=false}){Text("Close")}})
 }
 @Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit){
     Column(horizontalAlignment=Alignment.CenterHorizontally){
