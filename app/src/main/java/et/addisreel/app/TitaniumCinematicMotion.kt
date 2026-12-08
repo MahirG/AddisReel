@@ -1,6 +1,5 @@
 package et.addisreel.app
 
-import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -15,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +21,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -44,7 +41,7 @@ internal object TitaniumMotionSpec {
     val reduced=AddisMotion.isReduced()
     val first=remember{!prefs.getBoolean("titanium_arrived",false)}
     val played=remember{mutableStateOf(false)}
-    val reveal=remember{Animatable(1f)}
+    val reveal=remember{Animatable(if(reduced)1f else .68f)}
     LaunchedEffect(Unit){
         if(!played.value){
             played.value=true
