@@ -21,7 +21,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.AnimatedVisibility
@@ -44,8 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -158,14 +161,14 @@ internal class CinemaSocialState {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val latestSave by rememberUpdatedState(onSave)
-    val haptics=LocalHapticFeedback.current
+    val view=LocalView.current
     return {action,active->
         if(series.isNotBlank()&&!(if(action=="like")state.likeBusy else state.saveBusy)){
             val previous=state.summary
             if(action=="like")state.likeBusy=true else state.saveBusy=true
             state.revision++
             if(action=="like"&&previous!=null)state.summary=previous.copy(liked=active,likes=(previous.likes+(if(active&&!previous.liked)1 else if(!active&&previous.liked)-1 else 0)).coerceAtLeast(0))
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             scope.launch{
                 try{
                     val confirmed=SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(series,episode)+"/"+action,"PUT",JSONObject().put("active",active)))
@@ -197,14 +200,32 @@ internal fun shortCount(n:Long):String=when{
     n<1_000_000->String.format(java.util.Locale.ROOT,"%.1fK",n/1000.0).replace(".0K","K")
     else->String.format(java.util.Locale.ROOT,"%.1fM",n/1_000_000.0).replace(".0M","M")
 }
+/** Animates only icon content so the native touch target, ripple and semantics stay stable. */
+@Composable internal fun SignatureIconButton(
+    onClick:()->Unit,
+    modifier:Modifier=Modifier,
+    enabled:Boolean=true,
+    selected:Boolean=false,
+    haptic:Boolean=false,
+    content:@Composable ()->Unit
+){
+    val source=remember{MutableInteractionSource()}
+    val pressed by source.collectIsPressedAsState()
+    val reduced=AddisMotion.isReduced()
+    val view=LocalView.current
+    val target=when{reduced->1f;pressed&&enabled->.90f;selected->1.07f;else->1f}
+    val scale by animateFloatAsState(target,animationSpec=if(reduced)snap() else tween(if(pressed)90 else 160,easing=FastOutSlowInEasing),label="Signature icon feedback")
+    IconButton(onClick={if(haptic)view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onClick()},modifier=modifier,enabled=enabled,interactionSource=source){
+        Box(Modifier.graphicsLayer{scaleX=scale;scaleY=scale},contentAlignment=Alignment.Center){content()}
+    }
+}
 @Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit){
     Column(horizontalAlignment=Alignment.CenterHorizontally){
         val selected=icon==Icons.Filled.Favorite||icon==Icons.Filled.Bookmark
-        val scale by animateFloatAsState(if(selected&&!AddisMotion.isReduced())1.10f else 1f,animationSpec=spring(),label="reaction scale")
-        IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(48.dp)){
+        SignatureIconButton(onClick=onClick,enabled=enabled,selected=selected,haptic=icon!=Icons.Filled.Favorite&&icon!=Icons.Filled.FavoriteBorder,modifier=Modifier.size(48.dp)){
             Box(contentAlignment=Alignment.Center){
                 Icon(icon,null,tint=Color.Black.copy(alpha=.52f),modifier=Modifier.offset(y=1.dp).size(27.dp))
-                Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(25.dp).graphicsLayer{scaleX=scale;scaleY=scale})
+                Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(25.dp))
             }
         }
         Text(label,color=Color.White,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -273,6 +294,9 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     var expandedThreads by remember{mutableStateOf(setOf<String>())}
     val composerFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
+    val view=LocalView.current
+    val sendInteraction=remember{MutableInteractionSource()}
+    val sendPressed by sendInteraction.collectIsPressedAsState()
     val listState=rememberLazyListState()
     var focusRequest by remember{mutableIntStateOf(0)}
     LaunchedEffect(focusRequest){if(focusRequest>0){composerFocus.requestFocus();keyboard?.show()}}
@@ -302,6 +326,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
         val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
         val reducedMotion=AddisMotion.isReduced()
+        val sendScale by animateFloatAsState(if(sendPressed&&!reducedMotion).90f else 1f,animationSpec=if(reducedMotion)snap() else tween(if(sendPressed)90 else 160,easing=FastOutSlowInEasing),label="Send comment feedback")
         var closing by remember{mutableStateOf(false)}
         var sortMenu by remember{mutableStateOf(false)}
         fun closeSheet(){
@@ -387,6 +412,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                 mutate(if(editing==null)"/comments" else "/comments/${editing.id}","POST",payload){
                                     if(target!=null)expandedThreads=expandedThreads+target.id
                                     draft="";reply=null;edit=null;pendingId=UUID.randomUUID().toString()
+                                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                     keyboard?.hide()
                                     scope.launch{listState.scrollToItem(0)}
                                 }
@@ -400,8 +426,12 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                         inner()
                                     }
                                 })
-                                FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=AddisCinema.accent,contentColor=Color(0xFF101318))){
-                                    if(sending)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
+                                FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},interactionSource=sendInteraction,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=AddisCinema.accent,contentColor=Color(0xFF101318))){
+                                    Crossfade(targetState=sending,animationSpec=if(reducedMotion)snap() else tween(150),label="Comment send state"){busy->
+                                        Box(Modifier.size(24.dp).graphicsLayer{scaleX=sendScale;scaleY=sendScale},contentAlignment=Alignment.Center){
+                                            if(busy)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
+                                        }
+                                    }
                                 }
                             }
                             if(draft.length>=450&&!tiny)Text("${draft.length}/500",style=AddisType.caption,color=AddisCinema.muted,modifier=Modifier.align(Alignment.End))
@@ -446,7 +476,7 @@ private fun commentAge(seconds:Long):String{
             }
         }
         if(c.status=="visible")Column(horizontalAlignment=Alignment.CenterHorizontally){
-            IconButton(onClick=onLike,enabled=!busy,modifier=Modifier.size(48.dp)){Icon(if(c.liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,if(c.liked)"Unlike comment" else "Like comment",tint=if(c.liked)Color(0xFFFF667E) else AddisCinema.muted,modifier=Modifier.size(21.dp))}
+            SignatureIconButton(onClick=onLike,enabled=!busy,selected=c.liked,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(c.liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,if(c.liked)"Unlike comment" else "Like comment",tint=if(c.liked)Color(0xFFFF667E) else AddisCinema.muted,modifier=Modifier.size(21.dp))}
             Text(shortCount(c.likes.toLong()),style=AddisType.caption,color=AddisCinema.muted)
         }
     }
