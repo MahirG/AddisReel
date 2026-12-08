@@ -191,15 +191,15 @@ internal class CinemaSocialState {
     }
 }
 @Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false){
-    val actions:@Composable ()->Unit={
+    val actions:@Composable (androidx.compose.ui.unit.Dp)->Unit={width->
         val liked=state.summary?.liked==true
-        RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike)
-        RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.let(::shortCount)?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true})
-        RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{state.shareOpen=true})
-        RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave)
+        RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike,width)
+        RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.let(::shortCount)?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true},width)
+        RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{state.shareOpen=true},width)
+        RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave,width)
     }
-    if(compact)Row(modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions()}
-    else Column(modifier.width(PrestigePolicy.railWidth.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(PrestigePolicy.railGap.dp)){actions()}
+    if(compact)BoxWithConstraints(modifier.fillMaxWidth()){val width=minOf(PrestigePolicy.railWidth.dp,maxWidth/4);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions(width)}}
+    else Column(modifier.width(PrestigePolicy.railWidth.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(PrestigePolicy.railGap.dp)){actions(PrestigePolicy.railWidth.dp)}
 }
 internal fun shortCount(n:Long):String=when{
     n<1000->n.toString()
@@ -225,14 +225,14 @@ internal fun shortCount(n:Long):String=when{
         Box(Modifier.graphicsLayer{scaleX=scale;scaleY=scale},contentAlignment=Alignment.Center){content()}
     }
 }
-@Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit){
+@Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit,width:androidx.compose.ui.unit.Dp){
     val active=icon==Icons.Filled.Favorite||icon==Icons.Filled.Bookmark
     val source=remember{MutableInteractionSource()}
     val pressed by source.collectIsPressedAsState()
     val reduced=AddisMotion.isReduced()
     val view=LocalView.current
     val scale by animateFloatAsState(if(!reduced&&pressed&&enabled).90f else 1f,animationSpec=if(reduced)snap() else tween(if(pressed)90 else 160),label="Rail touch")
-    Column(Modifier.width(PrestigePolicy.railWidth.dp).heightIn(min=PrestigePolicy.railActionHeight.dp)
+    Column(Modifier.width(width).heightIn(min=PrestigePolicy.railActionHeight.dp)
         .semantics(mergeDescendants=true){contentDescription=description;selected=active}
         .clickable(interactionSource=source,indication=null,enabled=enabled,role=Role.Button){
             if(icon!=Icons.Filled.Favorite&&icon!=Icons.Filled.FavoriteBorder)view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
