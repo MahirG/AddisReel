@@ -121,17 +121,18 @@ import androidx.compose.ui.unit.sp
         Box{
             AddisIconAction(onClick={menu=true}){Icon(Icons.Outlined.Menu,stringResource(R.string.studio_menu),tint=p.accent)}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                @Composable fun Entry(res:Int,icon:ImageVector,action:()->Unit){
-                    DropdownMenuItem(text={Text(stringResource(res))},leadingIcon={Icon(icon,null)},onClick={menu=false;action()})
-                }
-                Entry(R.string.nav_home,Icons.Outlined.Home,onHome)
-                Entry(R.string.nav_library,Icons.Outlined.BookmarkBorder,onLibrary)
-                Entry(R.string.premium_section_premieres,Icons.Outlined.NotificationsNone,onPremieres)
+                TitaniumMenuEntry(R.string.nav_home,Icons.Outlined.Home){menu=false;onHome()}
+                TitaniumMenuEntry(R.string.nav_library,Icons.Outlined.BookmarkBorder){menu=false;onLibrary()}
+                TitaniumMenuEntry(R.string.premium_section_premieres,Icons.Outlined.NotificationsNone){menu=false;onPremieres()}
                 HorizontalDivider()
-                Entry(R.string.app_updates,Icons.Outlined.SystemUpdate,onUpdates)
-                Entry(R.string.premium_section_settings,Icons.Outlined.Settings,onSettings)
-                Entry(R.string.studio_title,Icons.Outlined.Movie,onStudio)
+                TitaniumMenuEntry(R.string.app_updates,Icons.Outlined.SystemUpdate){menu=false;onUpdates()}
+                TitaniumMenuEntry(R.string.premium_section_settings,Icons.Outlined.Settings){menu=false;onSettings()}
+                TitaniumMenuEntry(R.string.studio_title,Icons.Outlined.Movie){menu=false;onStudio()}
             }
         }
     }
+}
+
+@Composable private fun TitaniumMenuEntry(res:Int,icon:ImageVector,action:()->Unit){
+    DropdownMenuItem(text={Text(stringResource(res))},leadingIcon={Icon(icon,null)},onClick=action)
 }
