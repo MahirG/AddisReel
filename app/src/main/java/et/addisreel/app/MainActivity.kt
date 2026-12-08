@@ -1077,9 +1077,10 @@ private fun AddisReelApp() {
                                 verticalArrangement = Arrangement.spacedBy(AddisSpacing.compact)
                             ) {
                                 if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && catalog.isNotEmpty()) {
-                                val featured = personalized.firstOrNull { it.id.isNotBlank() }
-                                    ?: personalized.first()
-                                    item {
+                                val featuredTitles = personalized.filter { it.id.isNotBlank() }.ifEmpty { personalized }.take(5)
+                                    item(key="featured-hero") {
+                                var featuredIndex by remember(featuredTitles) { mutableIntStateOf(0) }
+                                val featured = featuredTitles[featuredIndex.coerceIn(0,featuredTitles.lastIndex)]
                                 ElevatedCard(
                                     onClick = { selectDrama(featured); tab = 0 },
                                     modifier = Modifier.fillMaxWidth().padding(vertical = AddisSpacing.micro),
@@ -1087,7 +1088,8 @@ private fun AddisReelApp() {
                                     colors = CardDefaults.elevatedCardColors(containerColor = AddisColors.elevated)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
-                                        Box(Modifier.fillMaxWidth().height(310.dp).background(AddisColors.posterPlaceholder)) {
+                                        Box(Modifier.fillMaxWidth().heightIn(min=240.dp,max=360.dp).aspectRatio(1.12f).background(AddisColors.posterPlaceholder)) {
+                                            if (featured.posterUrl == null) Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.align(Alignment.Center).size(48.dp))
                                             if (featured.posterUrl != null) {
                                                 AsyncImage(model = posterModel(featured.posterUrl, 960, 1080), contentDescription = "Featured drama poster", contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
                                                 placeholder = ColorPainter(AddisColors.posterPlaceholder),
@@ -1097,6 +1099,13 @@ private fun AddisReelApp() {
                                             Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                                 Text(if(featured.id.isNotBlank()) "YOUR FEATURED STORY" else "CATALOG PREVIEW", color = AddisCinema.accent, fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.caption, letterSpacing = 1.sp)
                                                 Text(featured.title, style=AddisScript.style(featured.title, AddisType.display), color=AddisCinema.text, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                            }
+                                            if(featuredTitles.size>1) Surface(color=Color(0xCC101318),shape=RoundedCornerShape(24.dp),modifier=Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                                                Row(verticalAlignment=Alignment.CenterVertically){
+                                                    AddisIconAction(onClick={featuredIndex=(featuredIndex-1+featuredTitles.size)%featuredTitles.size}){Icon(Icons.Default.ChevronLeft,"Previous featured movie",tint=AddisCinema.accent)}
+                                                    Text("${featuredIndex+1}/${featuredTitles.size}",color=AddisCinema.text,style=MaterialTheme.typography.labelSmall)
+                                                    AddisIconAction(onClick={featuredIndex=(featuredIndex+1)%featuredTitles.size}){Icon(Icons.Default.ChevronRight,"Next featured movie",tint=AddisCinema.accent)}
+                                                }
                                             }
                                         }
                                         Column(Modifier.padding(horizontal = 18.dp, vertical = AddisSpacing.compact), verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
@@ -1138,11 +1147,10 @@ private fun AddisReelApp() {
                                                 Text("Continue Watching", fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong, lineHeight = AddisLineHeight.headline)
                                                 AddisTextButton(onClick = { tab = 2; libraryFilter = "History" }) { Text("See all") }
                                             }
-                                            Row(
-                                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            LazyRow(
                                                 horizontalArrangement = Arrangement.spacedBy(AddisSpacing.small)
                                             ) {
-                                                unfinishedHistory.forEach { drama ->
+                                                items(unfinishedHistory,key={it.id.ifBlank{it.title}}) { drama ->
                                                         val resume = PlaybackPolicy.resumeEpisode(
                                                             preferences.getInt("episode_" + drama.title, 1),
                                                             drama.episodes,
@@ -1211,104 +1219,31 @@ private fun AddisReelApp() {
                                     }
                                 }
                                 if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && catalog.isNotEmpty()) {
-                                    item {
-                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text("Picked for You", fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong, lineHeight = AddisLineHeight.headline)
-                                            Text(if (viewingHistory.isEmpty()) "Discover stories made for your next binge" else "Inspired by your viewing history", fontSize = AddisTypeSize.label, color = AddisColors.textSecondary, lineHeight = AddisLineHeight.description)
-                                            Row(
-                                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(AddisSpacing.compact)
-                                            ) {
-                                                personalized.take(10).forEach { drama ->
-                                                    Card(
-                                                        onClick = { selectDrama(drama); tab = 0 },
-                                                        modifier = Modifier.width(142.dp),
-                                                        shape = RoundedCornerShape(16.dp),
-                                                        colors = CardDefaults.cardColors(containerColor = AddisColors.surface)
-                                                    ) {
-                                                        Column {
-                                                            Box(Modifier.fillMaxWidth().height(198.dp).background(AddisColors.posterPlaceholder)) {
-                                                                if (drama.posterUrl != null) {
-                                                                    AsyncImage(
-                                                                        model = posterModel(drama.posterUrl),
-                                                                        contentDescription = "Poster for " + drama.title,
-                                                                        contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.fillMaxSize(),
-                                                                        placeholder = ColorPainter(AddisColors.posterPlaceholder),
-                                                                        error = ColorPainter(AddisColors.posterPlaceholder)
-                                                                    )
-                                                                } else {
-                                                                    Icon(Icons.Default.Movie, contentDescription = null, tint = Gold, modifier = Modifier.align(Alignment.Center).size(48.dp))
-                                                                }
-                                                                Text(
-                                                                    "${drama.episodes} EP",
-                                                                    modifier = Modifier.align(Alignment.TopEnd).padding(AddisSpacing.small)
-                                                                        .background(Color(0xCC141018), RoundedCornerShape(AddisRadius.small)).padding(horizontal = 7.dp, vertical = 3.dp),
-                                                                    fontSize = AddisTypeSize.micro, color = Color.White
-                                                                )
-                                                            }
-                                                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                                Text(drama.title, fontWeight = AddisTypeWeight.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                                Text(drama.genre, fontSize = AddisTypeSize.micro, color = Gold)
-                                                            }
-                                                        }
-                                                    }
+                                    item(key="recommended-rail") {
+                                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                            Row(verticalAlignment=Alignment.CenterVertically){
+                                                AddisSectionTitle("Picked for You",Modifier.weight(1f))
+                                                AddisTextButton(onClick={homeSearchExpanded=true;discoverSort="For You"}){Text("See all")}
+                                            }
+                                            Text(if(viewingHistory.isEmpty())"Discover your next story" else "Inspired by your viewing history",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)
+                                            LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                                items(personalized.take(10),key={it.id.ifBlank{it.title}}){drama->
+                                                    SignaturePosterTile(drama,null,Modifier.width(144.dp)){detailDrama=drama}
                                                 }
                                             }
                                         }
                                     }
-                                }
-                                if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && catalog.size > 1) {
-                                    item {
-                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text("More Stories to Love", fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong, lineHeight = AddisLineHeight.headline)
-                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(AddisSpacing.compact)) {
-                                                catalog.asReversed().take(10).forEach { drama ->
-                                                    Card(
-                                                        onClick = { detailDrama = drama },
-                                                        modifier = Modifier.width(130.dp),
-                                                        colors = CardDefaults.cardColors(containerColor = AddisColors.surface),
-                                                        shape = RoundedCornerShape(AddisRadius.medium)
-                                                    ) {
-                                                        Column {
-                                                            Box(Modifier.fillMaxWidth().height(178.dp).background(AddisColors.posterPlaceholder)) {
-                                                                if (drama.posterUrl != null) {
-                                                                    AsyncImage(model = posterModel(drama.posterUrl), contentDescription = "Poster for " + drama.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                                                                    placeholder = ColorPainter(AddisColors.posterPlaceholder),
-                                                                    error = ColorPainter(AddisColors.posterPlaceholder))
-                                                                } else {
-                                                                    Icon(Icons.Default.Movie, contentDescription = null, tint = Gold, modifier = Modifier.align(Alignment.Center).size(42.dp))
-                                                                }
-                                                            }
-                                                            Text(drama.title, modifier = Modifier.padding(10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = AddisTypeWeight.strong)
-                                                        }
-                                                    }
-                                                }
+                                    item(key="premiere-link"){
+                                        Surface(onClick={navigatePremium(0)},shape=RoundedCornerShape(AddisRadius.card),color=AddisColors.surface,modifier=Modifier.fillMaxWidth()){
+                                            Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                                Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.size(28.dp))
+                                                Column(Modifier.weight(1f)){Text("Exclusive premieres",style=MaterialTheme.typography.titleLarge);Text("Explore the official premiere calendar",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)}
+                                                Icon(Icons.Default.ChevronRight,null,tint=Gold)
                                             }
                                         }
                                     }
                                 }
-                                if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && catalog.isNotEmpty()) {
-                                    item {
-                                        Card(
-                                            onClick = { detailDrama = catalog.first() },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(AddisRadius.card),
-                                            colors = CardDefaults.cardColors(containerColor = AddisColors.elevated)
-                                        ) {
-                                            Column(Modifier.padding(AddisSpacing.comfortable), verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
-                                                Text("ADDISREEL ORIGINAL STORIES", color = Gold, fontSize = AddisTypeSize.micro, fontWeight = AddisTypeWeight.strong)
-                                                Text("Discover your next story", fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong)
-                                                Text("Explore short Ethiopian drama previews. New episodes are coming soon.", color = AddisColors.textSecondary, fontSize = AddisTypeSize.label)
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Gold)
-                                                    Text("Explore featured series", color = Gold, fontWeight = AddisTypeWeight.strong)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                item { Text((if (homeSearchExpanded) "Search results · " else "All dramas · ") + "${filtered.size} titles" + if (discoverSort == "For You") " · Personalized on this device" else "", color = AddisColors.textSecondary) }
+                                item { AddisSectionTitle(if(homeSearchExpanded)"Search results" else "Explore all movies"); Text("${filtered.size} titles" + if(discoverSort=="For You")" · Personalized on this device" else "",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary) }
                                 if (filtered.isEmpty()) {
                                     item {
                                         Column(Modifier.fillMaxWidth().padding(AddisSpacing.section), horizontalAlignment = Alignment.CenterHorizontally) {
