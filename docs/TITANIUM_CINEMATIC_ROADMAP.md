@@ -1,0 +1,16 @@
+# Titanium Cinematic Signature — implementation roadmap
+Source reference: Sakinah release/5.3.0-salawat-journey, AppearanceStudio.kt (blob 7b0e2f16cc50f019882da8c928e7fbc68c25ef71), SignatureDesign.kt, CelestialDesign.kt and TitaniumMotion.kt.
+## 1.9.0 / build 28 — Foundation
+- Exact Lunar Titanium dark background #101318, surface #232933, accent #D6E2F4, ink #F6F2EA; light base #F2F4F7 and accent #44546C.
+- Semantic elevated, navigation, outline and muted roles adapted for WCAG contrast. Black playback canvas preserved.
+- Serif headings, sans body 17/26 and 15/23 sp, 12/18/26/32 dp rounded shape system, Ethiopic fallback. No new font binaries.
+- Ambient gradient derived from Sakina, fixed accent tint for consistent cinematic surfaces. First-launch dark theme; existing explicit preference remains.
+- Existing AddisReel brand mark, playback, catalog, subscriptions, updates, rights and premiere code retained.
+## Remaining prompt milestones (not delivered by this commit)
+- 1.9.1 Fluid Navigation: compact header, hamburger, floating dock, scroll behavior, accessible vector icons and keyboard/system insets.
+- 1.9.2 Cinematic Motion: brand reveal, transitions, haptic and reduced-motion behavior, authentic activity feedback.
+- 1.9.3 Immersive Experience: editorial homepage, discovery, details, playback, episode selection, history and all settings/auth/payment surfaces as available.
+- 1.9.4 Studio Titanium: integrate independent Studio updater, file-first uploads, processor conversion and duplicate-publication safeguards with advanced backend; standalone package has independent version sequence.
+- 2.0.0 Titanium Premiere: full cross-screen QA, native performance measurements, signing compatibility, verified Cloudflare publication.
+## Release gates
+Run existing Android regression/contrast and backend tests; measure real-device startup, scrolling and playback. No release marker until verification. No backend schema, paid service, logo, signing or production changes in foundation.
