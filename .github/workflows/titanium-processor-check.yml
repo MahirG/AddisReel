@@ -25,7 +25,9 @@ jobs:
                   with urllib.request.urlopen(req,timeout=20) as response:
                       return response.status,json.load(response)
               except urllib.error.HTTPError as error:
-                  return error.code,{}
+                  try: body=json.loads(error.read())
+                  except (ValueError,UnicodeError): body={}
+                  return error.code,body
           code,health=read("/health/ready")
           assert code==200,"Catalog health unavailable"
           github=len(os.environ.get("PROCESSOR_TOKEN",""))>=32
@@ -33,9 +35,9 @@ jobs:
           print("GitHub processor credential configured:",github)
           print("Cloudflare processor credential configured:",cloudflare)
           if github and cloudflare:
-              # Nonexistent source job must return 404 after successful authentication.
-              code,_=read("/v1/processor/jobs/11111111-1111-4111-8111-111111111111/source",{"Authorization":"Bearer "+os.environ["PROCESSOR_TOKEN"]})
-              assert code==404,"Processor authentication not confirmed"
+              # Nonexistent source job returns 409 after successful authentication.
+              code,body=read("/v1/processor/jobs/11111111-1111-4111-8111-111111111111/source",{"Authorization":"Bearer "+os.environ["PROCESSOR_TOKEN"]})
+              assert code==409 and body.get("error")=="Job is not processing",f"Processor authentication not confirmed (HTTP {code})"
               print("Processor authentication verified")
           else:
               raise SystemExit("Processor credential setup incomplete")
