@@ -1,3 +1,4 @@
+import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -172,6 +173,21 @@ export default {
         return reply({status:"ok",service:"addisreel-catalog",phase:6,checks});
       }
       if (path.startsWith("/v1/auth/")) return handleAuth(request,env,url);
+      if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return await handleSocial(request,env,url,playableEpisode,requireAdmin);
+      const watchMatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})\/(\d{1,6})$/.exec(path);
+      if(request.method==="GET"&&watchMatch)return await sharePage(env,watchMatch[1],Number(watchMatch[2]),playableEpisode);
+      const seriesWatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})$/.exec(path);
+      if(request.method==="GET"&&seriesWatch){
+        const first=await env.DB.prepare("SELECT e.number FROM episodes e JOIN series s ON s.id=e.series_id WHERE s.id=? AND s.status='published' AND s.licensed=1 AND e.status='published' AND e.licensed=1 AND e.media_prefix IS NOT NULL AND "+rightsPredicate("s")+" AND "+premiereGate("s")+" AND "+episodeGate("e")+" ORDER BY e.number LIMIT 1").bind(seriesWatch[1]).first();
+        if(!first)return fail("Series unavailable",404);
+        return await sharePage(env,seriesWatch[1],Number(first.number),playableEpisode,true);
+      }
+      if(request.method==="GET"&&path==="/admin/social.js")return new Response(moderationClient,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+      if(request.method==="GET"&&path==="/admin/social"){
+        const access=await requireAdmin(request,env,url);
+        if(access.error)return Response.redirect(url.origin+"/admin",302);
+        return new Response(moderationHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'","Referrer-Policy":"no-referrer"}});
+      }
       if (request.method === "GET" && path === "/admin/password-client.js")
         return new Response("window.addisreelPassword={newSalt:"+newSalt.toString()+",deriveProof:"+deriveProof.toString()+"};\n",{
           headers:{"Content-Type":"application/javascript; charset=utf-8",

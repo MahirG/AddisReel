@@ -238,15 +238,29 @@ private fun fetchEpisodeStream(id: String, episode: Int): String? {
 }
 
 class MainActivity : ComponentActivity() {
+    private var incomingWatch by mutableStateOf<Pair<String,Int>?>(null)
+    private fun watchTarget(intent:Intent?):Pair<String,Int>?{
+        val uri=intent?.data ?: return null
+        if(uri.scheme!="addisreel"||uri.host!="watch"||uri.pathSegments.size!=2)return null
+        val id=uri.pathSegments[0]
+        val episode=uri.pathSegments[1].toIntOrNull()?:return null
+        return if(id.matches(Regex("[a-z0-9][a-z0-9-]{0,63}"))&&episode in 1..999999)id to episode else null
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        setContent { AddisReelTheme { AddisReelApp() } }
+        incomingWatch=watchTarget(intent)
+        setContent { AddisReelTheme { AddisReelApp(incomingWatch){incomingWatch=null} } }
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingWatch=watchTarget(intent)
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddisReelApp() {
+private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->Unit={}) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_library", android.content.Context.MODE_PRIVATE) }
     val playbackPreferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -346,6 +360,14 @@ private fun AddisReelApp() {
     }
     fun selectEpisode(next: Int) {
         episode = next.coerceIn(1, selected.episodes)
+    }
+    LaunchedEffect(watchTarget,catalog,remoteCatalogAvailable){
+        if(watchTarget!=null&&remoteCatalogAvailable){
+            val drama=catalog.find{it.id==watchTarget.first}
+            if(drama!=null&&watchTarget.second in 1..drama.episodes){selectDrama(drama);selectEpisode(watchTarget.second);tab=0}
+            else android.widget.Toast.makeText(context,"This episode is unavailable.",android.widget.Toast.LENGTH_SHORT).show()
+            onWatchConsumed()
+        }
     }
     LaunchedEffect(catalogRefreshRequest) {
         // Re-read cache on each retry so a 304 never uses an expired snapshot.
@@ -719,11 +741,11 @@ private fun AddisReelApp() {
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     if (episode < selected.episodes) selectEpisode(episode + 1)
-                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, onControls = { activePlayer ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, onControls = { activePlayer, isLoading ->
                                     TitaniumPlayerControls(
                                         player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
-                                        title=selected.title, genre=selected.genre, saved=selected.title in saved,
-                                        onSave={toggleSaved(selected.title)}, onDetails={detailDrama=selected},
+                                        title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,saved=selected.title in saved,loading=isLoading,
+                                        onSave={active->if(active!=(selected.title in saved))toggleSaved(selected.title)}, onDetails={detailDrama=selected},
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
                                         onCinema={if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true}, onPrevious={if(episode>1)selectEpisode(episode-1)},
                                         onNext={if(episode<selected.episodes)selectEpisode(episode+1)}, onEpisodes={showEpisodes=true},
@@ -1337,7 +1359,7 @@ private fun AddisReelApp() {
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, onControls: @Composable (ExoPlayer) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, onControls: @Composable (ExoPlayer, Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -1692,8 +1714,8 @@ private fun AddisReelApp() {
             },
             modifier = Modifier.fillMaxSize()
         )
-        if (!playbackEnded && !playbackError && !buffering && inForeground) onControls(player)
-        if (cinemaMode && (playbackEnded || playbackError || buffering)) {
+        if (!playbackEnded && !playbackError && inForeground) onControls(player, buffering)
+        if (cinemaMode && (playbackEnded || playbackError)) {
             IconButton(onClick=onExitCinema,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xB8101318),RoundedCornerShape(18.dp))) {
                 Icon(Icons.Default.FullscreenExit,"Exit cinema",tint=AddisCinema.accent)
             }
