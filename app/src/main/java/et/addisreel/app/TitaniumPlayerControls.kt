@@ -47,8 +47,10 @@ private fun timeLabel(ms:Long):String {
     var dragPosition by remember(player){mutableFloatStateOf(0f)}
     var settings by remember(player){mutableStateOf(false)}
     val silver=Color(0xFFD6E2F4)
-    val social=rememberCinemaSocial(seriesId,episode)
+    val social=rememberCinemaSocial(seriesId,episode,loading)
     val socialAction=rememberSocialAction(social,seriesId,episode,onSave)
+    val effectiveSaved=saved||social.summary?.saved==true
+    LaunchedEffect(social.summary?.saved){if(social.summary?.saved==true&&!saved)onSave(true)}
     val latestLike by rememberUpdatedState({ if(social.summary?.liked!=true) socialAction("like",true) })
     var clean by remember(player){mutableStateOf(false)}
     var expanded by remember(player){mutableStateOf(false)}
@@ -104,9 +106,9 @@ private fun timeLabel(ms:Long):String {
                                     IconButton(onClick={settings=false;onDetails()}){Icon(Icons.Filled.Info,"Story details",tint=silver)}
                                 }
                             }
-                            if(!compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={socialAction("like",social.summary?.liked!=true)},onSave={socialAction("save",!saved)})
+                            if(!compact)CinemaActionRail(social,seriesId,episode,title,effectiveSaved,onLike={socialAction("like",social.summary?.liked!=true)},onSave={if(seriesId.isBlank())onSave(!saved) else socialAction("save",!effectiveSaved)})
                         }
-                        if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={socialAction("like",social.summary?.liked!=true)},onSave={socialAction("save",!saved)},compact=true)
+                        if(compact)CinemaActionRail(social,seriesId,episode,title,effectiveSaved,onLike={socialAction("like",social.summary?.liked!=true)},onSave={if(seriesId.isBlank())onSave(!saved) else socialAction("save",!effectiveSaved)},compact=true)
                     }
                     if(visible&&!loading){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
