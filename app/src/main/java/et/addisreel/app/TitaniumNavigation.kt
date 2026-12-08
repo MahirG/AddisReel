@@ -36,6 +36,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,7 +118,11 @@ import androidx.compose.ui.unit.sp
         verticalAlignment=Alignment.CenterVertically){
         TitaniumArrivalMark(Modifier.size(34.dp))
         Spacer(Modifier.width(7.dp))
-        Text("AddisReel",modifier=Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Medium,
+        val brandRed=if(p.background.luminance()>.5f)Color(0xFFC91D2B) else Color(0xFFFF343B)
+        Text(buildAnnotatedString{
+            append("Addis")
+            withStyle(SpanStyle(color=brandRed)){append("Reel")}
+        },modifier=Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Bold,
             color=p.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
         AddisIconAction(onClick=onSearch){Icon(if(searching)Icons.Outlined.Close else Icons.Outlined.Search,stringResource(R.string.search_dramas),tint=p.accent)}
         AddisIconAction(onClick=onPremieres){Icon(Icons.Outlined.NotificationsNone,stringResource(R.string.premium_section_premieres),tint=p.accent)}

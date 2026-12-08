@@ -6,7 +6,7 @@
     <queries>
         <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="text/plain"/></intent>
     </queries>
-    <application android:label="AddisReel" android:icon="@drawable/ic_addisreel_mark" android:roundIcon="@drawable/ic_addisreel_mark" android:theme="@style/Theme.AddisReel" android:usesCleartextTraffic="false" android:allowBackup="false" android:supportsRtl="true">
+    <application android:label="AddisReel" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/Theme.AddisReel" android:usesCleartextTraffic="false" android:allowBackup="false" android:supportsRtl="true">
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"
             android:exported="false"
