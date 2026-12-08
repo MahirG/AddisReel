@@ -341,7 +341,7 @@ export default {
           const object = await env.MEDIA.get(job.source_key);
           if (!object) return fail("Source MP4 missing",404,false);
           return new Response(object.body,{headers:{
-            "Content-Type":"video/mp4","Content-Length":String(object.size),
+            "Content-Type":job.source_key.endsWith(".bin")?"application/octet-stream":"video/mp4","Content-Length":String(object.size),
             "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"
           }});
         }
@@ -365,7 +365,7 @@ export default {
             return fail("HLS file must be 1-16MB",413,false);
           if ((await digestUpload(bytes)) !== expected)
             return fail("Upload checksum mismatch",422,false);
-          const prefix = job.source_key.slice(0,-"/source.mp4".length);
+          const prefix = job.source_key.slice(0,job.source_key.lastIndexOf("/"));
           await env.MEDIA.put(prefix + "/" + file, bytes, {
             httpMetadata:{contentType:extType(file)},customMetadata:{sha256:expected}
           });
@@ -384,7 +384,7 @@ export default {
               "SELECT source_key FROM video_processing_jobs WHERE id=? AND status='processing'"
             ).bind(update[1]).first();
             if (!job) return fail("Job is not processing",409,false);
-            const prefix = job.source_key.slice(0,-"/source.mp4".length);
+            const prefix = job.source_key.slice(0,job.source_key.lastIndexOf("/"));
             const invalid = await verifyHlsPackage(env,prefix);
             if (invalid) return fail("Cannot mark ready: " + invalid,409,false);
           }
@@ -415,16 +415,20 @@ export default {
           ).bind(multipart[1],Number(multipart[2])).first();
           if (!episode || episode.status !== "draft" || !episode.media_prefix)
             return fail("Create a draft episode before multipart upload",409,false);
-          const key = episode.media_prefix + "/source.mp4";
+          const rawSource=url.searchParams.get("source")==="1";
+          const key = episode.media_prefix + (rawSource?"/source.bin":"/source.mp4");
+          const minimum=rawSource?0:16*1024*1024;
           const action = url.searchParams.get("action");
           const uploadId = url.searchParams.get("uploadId");
           const maxSize = 512*1024*1024, partSize = 8*1024*1024;
           if (request.method === "POST" && action === "create") {
             const d = await inputJSON(request);
-            if (!Number.isSafeInteger(d.size) || d.size<=16*1024*1024 || d.size>maxSize)
-              return fail("MP4 must be larger than 16 MB and at most 512 MB",413,false);
+            if (!Number.isSafeInteger(d.size) || d.size<=minimum || d.size>maxSize)
+              return fail("Video size outside allowed upload range (512 MB maximum)",413,false);
+            if(rawSource && (typeof d.name!=="string" || !/\.(mov|mkv|avi|webm|m4v|mpeg|mpg|wmv|flv|3gp|ts|mts|m2ts|vob|ogv|asf)$/i.test(d.name)||d.name.length>250))return fail("Unsupported source video format",415,false);
+            if(rawSource && (await env.MEDIA.head(episode.media_prefix+"/source.mp4")||await env.MEDIA.head(episode.media_prefix+"/master.m3u8")||await env.MEDIA.head(key)))return fail("Use a new draft episode for a new source",409,false);
             const session = await env.MEDIA.createMultipartUpload(key, {
-              httpMetadata:{contentType:"video/mp4"}
+              httpMetadata:{contentType:rawSource?"application/octet-stream":"video/mp4"}
             });
             return reply({uploadId:session.uploadId,partSize,parts:Math.ceil(d.size/partSize)},201,false);
           }
@@ -437,7 +441,7 @@ export default {
             const part = Number(rawPart), size = Number(rawSize);
             if (!/^[1-9][0-9]*$/.test(rawPart || "") ||
                 !/^[1-9][0-9]*$/.test(rawSize || "") ||
-                !Number.isSafeInteger(size) || size<=16*1024*1024 || size>maxSize ||
+                !Number.isSafeInteger(size) || size<=minimum || size>maxSize ||
                 part<1 || part>Math.ceil(size/partSize))
               return fail("Invalid multipart part",400,false);
             const expectedSize = part===Math.ceil(size/partSize) ?
@@ -460,7 +464,7 @@ export default {
             const d = await inputJSON(request);
             const count = Math.ceil(d.size/partSize);
             if (d.uploadId!==uploadId || !Number.isSafeInteger(d.size) ||
-                d.size<=16*1024*1024 || d.size>maxSize || !Array.isArray(d.parts) ||
+                d.size<=minimum || d.size>maxSize || !Array.isArray(d.parts) ||
                 d.parts.length!==count ||
                 !d.parts.every((v,i)=>v && v.partNumber===i+1 &&
                   typeof v.etag==="string" && v.etag.length>4 && v.etag.length<256))
@@ -520,8 +524,9 @@ export default {
             "SELECT media_prefix,status FROM episodes WHERE series_id=? AND number=?"
           ).bind(d.seriesId,d.episode).first();
           if (!e || e.status !== "draft") return fail("Create a draft episode first",409,false);
-          const source = e.media_prefix + "/source.mp4";
-          if (!await env.MEDIA.head(source)) return fail("Upload source.mp4 first",409,false);
+          const rawKey=e.media_prefix+"/source.bin";
+          const source = await env.MEDIA.head(rawKey)?rawKey:e.media_prefix+"/source.mp4";
+          if (!await env.MEDIA.head(source)) return fail("Upload the source video first",409,false);
           const jobId = crypto.randomUUID();
           // One active conversion per episode; an atomic INSERT avoids
           // duplicate work if the owner taps Queue twice on a slow network.
@@ -580,6 +585,12 @@ export default {
               return fail("Approve a valid exclusive agreement before publishing the episode",409,false);
             const manifest = await env.MEDIA.get(prefix + "/master.m3u8");
             const mp4 = manifest ? null : await env.MEDIA.head(prefix + "/source.mp4");
+            const raw=await env.MEDIA.head(prefix+"/source.bin");
+            if(raw){
+              const job=await env.DB.prepare("SELECT id FROM video_processing_jobs WHERE series_id=? AND episode_number=? AND source_key=? AND status='ready' ORDER BY updated_at DESC LIMIT 1").bind(d.seriesId,d.number,prefix+"/source.bin").first();
+              if(!manifest||!job)return fail("Wait for verified conversion before publishing this source video",409,false);
+              const invalid=await verifyHlsPackage(env,prefix);if(invalid)return fail("Converted video not ready: "+invalid,409,false);
+            }
             if (!manifest && !mp4)
               return fail("Upload master.m3u8 or source.mp4 before publishing this episode",409,false);
             if (manifest) {
@@ -679,9 +690,10 @@ export default {
           const expected=request.headers.get("X-Upload-SHA256");
           if (expected !== null && !uploadSha256(expected))
             return fail("Invalid SHA-256 header",400,false);
-          const e=await env.DB.prepare("SELECT media_prefix FROM episodes WHERE series_id=? AND number=?")
+          const e=await env.DB.prepare("SELECT media_prefix,status FROM episodes WHERE series_id=? AND number=?")
             .bind(upHls[1],Number(upHls[2])).first();
           if (!e) return fail("Create episode before media upload",404,false);
+          if(e.status==="published")return fail("Published media is immutable; review a new draft instead",409,false);
           const bytes=await request.arrayBuffer();
           if (!bytes.byteLength || bytes.byteLength > 16*1024*1024) return fail("HLS file must be 1-16MB",413,false);
           let checksum;
