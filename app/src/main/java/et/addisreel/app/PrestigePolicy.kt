@@ -32,6 +32,20 @@ internal object PrestigePolicy {
     const val volumeRightStartFraction=.70f
     fun volumeBottom(height:Float,compact:Boolean,footerBottom:Float):Float =
         (height-if(compact)62f+railActionHeight else railBottom(footerBottom)+4*railActionHeight+3*railGap).coerceIn(0f,height.coerceAtLeast(0f))
+    // The measured stack includes the actual rail, scaled typography and seek target.
+    fun measuredVolumeBottom(height:Float,occupiedBottom:Float):Float =
+        (height-occupiedBottom.coerceAtLeast(0f)).coerceIn(0f,height.coerceAtLeast(0f))
+    fun timeLabel(ms:Long):String {
+        val seconds=ms.coerceAtLeast(0L)/1000L
+        val hours=seconds/3600L
+        return if(hours>0)java.lang.String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",hours,(seconds/60)%60,seconds%60)
+        else java.lang.String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60)
+    }
+    fun episodeMetadata(episode:Int,episodes:Int,genre:String):String {
+        val total=episodes.coerceAtLeast(1)
+        val current=episode.coerceIn(1,total).toString().padStart(2,'0')
+        return "Episode $current/$total"+if(genre.isNotBlank())" · $genre" else ""
+    }
     fun adjustment(dx:Float,dy:Float,startX:Float,startY:Float,width:Float,height:Float,volumeBottom:Float):Adjustment {
         if(width<=0f||height<=0f||startX !in 0f..width||startY !in 0f..height)return Adjustment.NONE
         if(kotlin.math.abs(dx)>=kotlin.math.abs(dy))
