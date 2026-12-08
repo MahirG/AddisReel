@@ -161,7 +161,7 @@ final class UploadEngine {
             long size=state.getLong("size");
             if(!series.matches("[a-z0-9][a-z0-9-]{0,63}")||
                 episode<1||episode>10000||title.length()>150||title.isEmpty()||
-                size<1||size>MAX_BYTES||!filename.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4"))
+                size<1||size>MAX_BYTES||!filename.matches("(?i).*\\.(mp4|mov|mkv|avi|webm|m4v|mpeg|mpg|wmv|flv|3gp|ts|mts|m2ts|vob|ogv|asf)$"))
                 throw new IOException("Invalid saved episode details");
             JSONObject auth=request("/v1/auth/session","GET",null,null);
             if(!auth.optBoolean("authenticated"))throw new HttpError(401,"Sign in to Studio first");
@@ -175,9 +175,11 @@ final class UploadEngine {
                 UploadStore.checkpoint(app,state);
             }
             String base="/v1/admin/uploads/"+url(series)+"/"+episode;
+            boolean source=!filename.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
+            String mode=source?"&source=1":"";
             String session=state.optString("uploadId","");
             if(session.isEmpty()){
-                JSONObject begun=request(base+"?action=start","POST",
+                JSONObject begun=request(base+"?action=start"+mode,"POST",
                         data("size",size,"name",filename),null);
                 session=begun.getString("uploadId");
                 if(session.isEmpty())throw new IOException("Cloudflare did not return an upload session");
@@ -208,7 +210,7 @@ final class UploadEngine {
                         (int)(offset*100/size));
                     UploadStore.updateSendingBytes(app,offset);
                     byte[] chunk=readFully(input,length);
-                    String partUrl=base+"?action=part&partNumber="+n+"&uploadId="+url(session);
+                    String partUrl=base+"?action=part"+mode+"&partNumber="+n+"&uploadId="+url(session);
                     JSONObject done=null;
                     for(int attempt=1;attempt<=4;attempt++){
                         ensureActive();
@@ -245,7 +247,7 @@ final class UploadEngine {
             JSONObject finalParts=new JSONObject();
             finalParts.put("size",size);finalParts.put("parts",existing);
             try{
-                JSONObject finished=request(base+"?action=finish&uploadId="+url(session),
+                JSONObject finished=request(base+"?action=finish"+mode+"&uploadId="+url(session),
                     "POST",finalParts,null);
                 if(!finished.optBoolean("uploaded")||finished.optLong("sizeBytes")!=size)
                     throw new IOException("Final video size verification failed");
@@ -253,7 +255,7 @@ final class UploadEngine {
                 // Cloudflare may have finished but the acknowledgment was lost.
                 JSONObject media=request("/v1/admin/media-status/"+url(series)+"/"+episode,
                     "GET",null,null);
-                if(!media.optBoolean("ready")||media.optLong("sizeBytes")!=size)throw error;
+                if(source ? (!media.optBoolean("sourceUploaded")||media.optLong("sourceBytes")!=size||media.isNull("optimizationStatus")) : (!media.optBoolean("ready")||media.optLong("sizeBytes")!=size))throw error;
             }
             UploadStore.stage(app,"uploaded","Upload verified; queued for external optimization");
             UploadStore.changeState(app,"done","Episode uploaded — awaiting FFmpeg optimization");

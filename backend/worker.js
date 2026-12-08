@@ -1,3 +1,4 @@
+import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
 import { clientScript } from "./client.js";
 import { wizardScript } from "./wizard.js";
@@ -201,10 +202,12 @@ export default {
           const e=await env.DB.prepare("SELECT media_prefix FROM episodes WHERE series_id=? AND number=?")
             .bind(preview[1],Number(preview[2])).first();
           if (!e) return fail("Episode not found",404,false);
-          const key=e.media_prefix+"/video.mp4";
+          const job=await optimizationStatus(env,preview[1],Number(preview[2]));
+          const file=job?.status==="ready" && await env.MEDIA.head(e.media_prefix+"/optimized.mp4")?"optimized.mp4":"video.mp4";
+          const key=e.media_prefix+"/"+file;
           const item=await env.MEDIA.head(key);
-          if (!item) return fail("No MP4 uploaded yet",404,false);
-          const response=await serveR2(env,key,"video.mp4",request);
+          if (!item) return fail("No playable MP4 yet",404,false);
+          const response=await serveR2(env,key,file,request);
           response.headers.set("Cache-Control","private, no-store");
           response.headers.delete("Access-Control-Allow-Origin");
           return response;
@@ -218,8 +221,9 @@ export default {
           const hls=await env.MEDIA.head(e.media_prefix+"/master.m3u8");
           const job=await optimizationStatus(env,mediaStatus[1],Number(mediaStatus[2]));
           const optimized = job?.status==="ready" && !!await env.MEDIA.head(e.media_prefix+"/optimized.mp4");
-          return reply({ready:!!(mp4||hls),format:optimized?"mp4":hls?"hls":mp4?"mp4":null,
-            sizeBytes:mp4?.size??null,optimizationStatus:job?.status||null,
+          const source=await env.MEDIA.head(`ingest/${mediaStatus[1]}/${Number(mediaStatus[2])}/source.bin`);
+          return reply({ready:!!(mp4||hls||optimized),format:optimized?"mp4":hls?"hls":mp4?"mp4":null,
+            sourceUploaded:!!source,sourceBytes:source?.size??null,sizeBytes:mp4?.size??null,optimizationStatus:job?.status||null,
             optimizedBytes:job?.optimized_bytes??null},200,false);
         }
         if (request.method === "GET" && path === "/v1/admin/series") {
@@ -233,11 +237,16 @@ export default {
               !textField(d.description,2000,false) || !["draft","published"].includes(d.status) ||
               !Number.isInteger(d.sortOrder || 0) || Math.abs(d.sortOrder || 0) > 100000)
             return fail("Invalid series fields",400,false);
-          await env.DB.prepare(
+          const seriesWrite=env.DB.prepare(
             "INSERT INTO series(id,title,genre,description,status,licensed,sort_order) VALUES(?,?,?,?,?,?,?) " +
             "ON CONFLICT(id) DO UPDATE SET title=excluded.title,genre=excluded.genre,description=excluded.description," +
             "status=excluded.status,licensed=excluded.licensed,sort_order=excluded.sort_order,updated_at=datetime('now')"
-          ).bind(d.id,d.title,d.genre,d.description||"",d.status,d.licensed===true?1:0,d.sortOrder||0).run();
+          ).bind(d.id,d.title,d.genre,d.description||"",d.status,d.licensed===true?1:0,d.sortOrder||0);
+          if(d.status==="published" && d.licensed===true){
+            const candidates=await env.DB.prepare("SELECT id,title FROM series WHERE id<>? AND status='published' AND licensed=1").bind(d.id).all();
+            if((candidates.results||[]).some(x=>titleKey(x.title)===titleKey(d.title)))return fail("This movie is already published under another entry. Open the existing movie instead.",409,false);
+            await env.DB.batch([seriesClaim(env.DB,d.id,d.title),seriesWrite]);
+          }else await seriesWrite.run();
           return reply({saved:true,id:d.id},200,false);
         }
         if (request.method === "POST" && path === "/v1/admin/episodes") {
@@ -251,13 +260,20 @@ export default {
           const prefix="series/" + d.seriesId + "/episodes/" + d.number;
           if (d.status === "published" && d.licensed === true &&
               !await env.MEDIA.head(prefix + "/master.m3u8") &&
-              !await env.MEDIA.head(prefix + "/video.mp4"))
+              !await env.MEDIA.head(prefix + "/video.mp4") &&
+              !((await optimizationStatus(env,d.seriesId,d.number))?.status==="ready" && await env.MEDIA.head(prefix+"/optimized.mp4")))
             return fail("Upload a playable video before publishing this episode",409,false);
-          await env.DB.prepare(
+          const episodeWrite=env.DB.prepare(
             "INSERT INTO episodes(series_id,number,title,media_prefix,duration_seconds,status,licensed) VALUES(?,?,?,?,?,?,?) " +
             "ON CONFLICT(series_id,number) DO UPDATE SET title=excluded.title,media_prefix=excluded.media_prefix," +
             "duration_seconds=excluded.duration_seconds,status=excluded.status,licensed=excluded.licensed,updated_at=datetime('now')"
-          ).bind(d.seriesId,d.number,d.title,prefix,d.durationSeconds||0,d.status,d.licensed===true?1:0).run();
+          ).bind(d.seriesId,d.number,d.title,prefix,d.durationSeconds||0,d.status,d.licensed===true?1:0);
+          if(d.status==="published" && d.licensed===true){
+            let digests;
+            try {digests=await videoDigests(env,d.seriesId,d.number,prefix,(await optimizationStatus(env,d.seriesId,d.number))?.status==="ready");}
+            catch(error){console.error("Publication fingerprint failed",error);return fail("Video identity could not be verified. Keep this episode as a draft and retry.",409,false);}
+            await env.DB.batch([...digests.map(hash=>videoClaim(env.DB,d.seriesId,d.number,hash)),episodeWrite]);
+          }else await episodeWrite.run();
           return reply({saved:true,mediaPrefix:prefix},200,false);
         }
         const upPoster=/^\/v1\/admin\/posters\/([a-z0-9-]+)$/.exec(path);
@@ -314,6 +330,7 @@ export default {
       }
       return fail("Not found",404);
     } catch (error) {
+      if(path.startsWith("/v1/admin/")&&duplicateError(error))return fail("Already published: this title or exact video belongs to another entry. Open the original instead.",409,false);
       console.error("AddisReel catalog request failed",error);
       return fail("Service temporarily unavailable",500,path.startsWith("/v1/admin/")?false:true);
     }

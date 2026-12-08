@@ -50,7 +50,7 @@ def probe(path):
 def encode(source, destination):
     before = probe(source)
     if before["width"] < 2 or before["height"] < 2 or before["duration"] <= 0:
-        raise ValueError("Source MP4 has invalid dimensions or duration")
+        raise ValueError("Source video has invalid dimensions or duration")
     width, height = (720, 1280) if before["height"] > before["width"] else (1280, 720)
     # Adapt to portrait or landscape and do not upscale lower-resolution footage.
     scale = ("scale=w='min(iw,%d)':h='min(ih,%d)':" % (width, height) +
@@ -128,19 +128,19 @@ def process(job):
     thread.start()
     try:
         with tempfile.TemporaryDirectory(prefix="addisreel-") as folder:
-            original=Path(folder)/"original.mp4"
+            original=Path(folder)/("source.bin" if job.get("requiresConversion") else "original.mp4")
             optimized=Path(folder)/"optimized.mp4"
             source_download(job,original)
             encode(original,optimized)
             before=original.stat().st_size
             after=optimized.stat().st_size
-            if after >= 0.95 * before:
+            if not job.get("requiresConversion") and after >= 0.95 * before:
                 api(prefix+"?action=skip","POST",{"reason":"Original MP4 already efficient"},
                     lease=job["lease"])
                 LOG.info("No worthwhile size reduction; preserved original")
             else:
                 output_upload(job,optimized)
-                LOG.info("Verified compression: %.1f%% smaller",100*(1-after/before))
+                LOG.info("Verified MP4 output: %d bytes from %d source bytes",after,before)
     except Exception as error:
         LOG.error("Episode processing failed: %s",error)
         try: api(prefix+"?action=failed","POST",{"reason":str(error)[:160]},lease=job["lease"])
