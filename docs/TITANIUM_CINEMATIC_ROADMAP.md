@@ -18,3 +18,9 @@ Run existing Android regression/contrast and backend tests; measure real-device 
 ## Implemented in source: 1.9.1–1.9.2
 - 1.9.1: five destination dock, three action header, real search/premiere/settings/Studio/update routes and localized Discover label. Premium retained until a real Profile exists. Bell opens premieres, not a notification inbox.
 - 1.9.2: Android 12+ native mark animation, non-blocking header arrival (520ms first, 240ms repeat), Sakina cubic easing, single-tree non-video page reveal, reduced-motion loading indicators. No fake progress or added player instances. Full-screen extended intro, advanced haptics and per-screen motion polish remain for later visual QA.
+
+## 1.9.3 — Immersive Experience source candidate
+- Manual featured carousel, shared lazy recommendation and resume rails, dedicated premiere shortcut; no unsupported popularity ranking.
+- Artwork-first movie detail sheet with genuine completion status, bookmark, share and direct episode selection. Compact Library rows and accurate player completion indicators.
+- Preserve all original network, signed playback and rights gates. No fake free/premium entitlements or new payment paths.
+- Device visual QA, extended intro/haptics, all-surface localization and playback performance benchmarks remain gates. Studio integration and final release still outstanding.
