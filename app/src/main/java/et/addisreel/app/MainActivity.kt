@@ -496,10 +496,44 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
-    fun toggleSaved(title: String) {
-        val updated = if (title in saved) saved - title else saved + title
-        saved = updated
-        preferences.edit().putStringSet("saved_titles", updated).apply()
+    var pendingSaved by remember { mutableStateOf(setOf<String>()) }
+    fun setSavedLocal(title:String,active:Boolean) {
+        saved=if(active)saved+title else saved-title
+        preferences.edit().putStringSet("saved_titles",saved).apply()
+    }
+    fun requestSaved(drama:Drama,active:Boolean,chapter:Int=1){
+        if(drama.title in pendingSaved)return
+        if(drama.id.isBlank()){setSavedLocal(drama.title,active);return}
+        pendingSaved=pendingSaved+drama.title
+        appScope.launch{
+            try{
+                val result=SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(drama.id,chapter)+"/save","PUT",JSONObject().put("active",active)))
+                setSavedLocal(drama.title,result.saved)
+                preferences.edit().putBoolean("social_saved_migrated_"+drama.id,true).apply()
+                android.widget.Toast.makeText(context,if(result.saved)"Saved to your library" else "Removed from library",android.widget.Toast.LENGTH_SHORT).show()
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){
+                android.widget.Toast.makeText(context,"Save not confirmed. Try again.",android.widget.Toast.LENGTH_SHORT).show()
+            }finally{pendingSaved=pendingSaved-drama.title}
+        }
+    }
+    fun toggleSaved(title:String){
+        val drama=catalog.find{it.title==title}
+        if(drama==null)setSavedLocal(title,title !in saved)
+        else requestSaved(drama,title !in saved,if(drama.id==selected.id)episode else 1)
+    }
+    // Keep pre-3.1 local bookmarks; import them only once when their licensed episode is available.
+    LaunchedEffect(selected.id,episode,tab){
+        val target=selected
+        if(tab==0&&target.id.isNotBlank()&&target.title !in pendingSaved&&!preferences.getBoolean("social_saved_migrated_"+target.id,false)){
+            pendingSaved=pendingSaved+target.title
+            try{
+                val base=CinemaSocialApi.path(target.id,episode)
+                val remote=SocialSummary.from(CinemaSocialApi.request(context,base))
+                val confirmed=if(target.title in saved&&!remote.saved)SocialSummary.from(CinemaSocialApi.request(context,base+"/save","PUT",JSONObject().put("active",true)))else remote
+                setSavedLocal(target.title,confirmed.saved)
+                preferences.edit().putBoolean("social_saved_migrated_"+target.id,true).apply()
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}finally{pendingSaved=pendingSaved-target.title}
+        }
     }
     // Predictable Android Back: exit fullscreen first, then return to Home instead
     // of closing the app and losing the user's place in the current episode.
@@ -741,11 +775,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     if (episode < selected.episodes) selectEpisode(episode + 1)
-                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, onControls = { activePlayer, isLoading ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
                                     TitaniumPlayerControls(
                                         player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
-                                        title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,saved=selected.title in saved,loading=isLoading,
-                                        onSave={active->if(active!=(selected.title in saved))toggleSaved(selected.title)}, onDetails={detailDrama=selected},
+                                        title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
+                                        onSave={active->requestSaved(selected,active,episode)}, onDetails={detailDrama=selected},
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
                                         onCinema={if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true}, onPrevious={if(episode>1)selectEpisode(episode-1)},
                                         onNext={if(episode<selected.episodes)selectEpisode(episode+1)}, onEpisodes={showEpisodes=true},
@@ -794,16 +828,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 Icon(if (cinemaMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, contentDescription = if (cinemaMode) "Exit cinema mode" else "Cinema mode", tint = AddisCinema.accent)
                             }
                         }
-                        if (!cinemaMode) {
-                            Row(Modifier.fillMaxWidth().background(AddisCinema.playerBackground).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(selected.title,style=AddisScript.style(selected.title,AddisType.title),color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                    Text("${selected.genre} · Episode $episode of ${selected.episodes}",color=AddisCinema.muted,style=MaterialTheme.typography.labelSmall)
-                                }
-                                AddisIconAction(onClick={detailDrama=selected}) {Icon(Icons.Default.Info,"Story details",tint=AddisCinema.accent)}
-                                AddisIconAction(onClick={toggleSaved(selected.title)}){Icon(if(selected.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,"Save series",tint=AddisCinema.accent)}
-                            }
-                        }
+
                     }
                     1 -> {
                         if (!remoteCatalogAvailable) Row(
@@ -1359,7 +1384,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, onControls: @Composable (ExoPlayer, Boolean) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -1589,13 +1614,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         }
     }
     var playbackEnded by remember(url, episodeKey) { mutableStateOf(false) }
+    var socialOverlayOpen by remember(url,episodeKey){mutableStateOf(false)}
+    var subtitleBottomInset by remember(url,episodeKey){mutableFloatStateOf(.30f)}
     var nextCountdown by remember(url, episodeKey) { mutableIntStateOf(3) }
     var nextRequested by remember(url, episodeKey) { mutableStateOf(false) }
     val currentOnEpisodeCompleted by rememberUpdatedState(onEpisodeCompleted)
     val currentOnWatchedToEnd by rememberUpdatedState(onWatchedToEnd)
     val currentOnPlaybackUrlExpired by rememberUpdatedState(onPlaybackUrlExpired)
-    LaunchedEffect(playbackEnded, hasNextEpisode, autoPlayNext, episodeKey) {
-        if (playbackEnded && hasNextEpisode && autoPlayNext && !nextRequested) {
+    LaunchedEffect(playbackEnded, hasNextEpisode, autoPlayNext, episodeKey,socialOverlayOpen,externalOverlayOpen,inForeground) {
+        if (playbackEnded && hasNextEpisode && autoPlayNext && !nextRequested && !socialOverlayOpen && !externalOverlayOpen && inForeground) {
             nextCountdown = 3
             while (nextCountdown > 0 && !nextRequested) {
                 delay(1000L)
@@ -1711,11 +1738,14 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             update = { view ->
                 if (view.player !== player) view.player = player
                 view.resizeMode = if (fillVideo) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+                view.subtitleView?.setBottomPaddingFraction(subtitleBottomInset)
             },
             modifier = Modifier.fillMaxSize()
         )
-        if (!playbackEnded && !playbackError && inForeground) onControls(player, buffering)
-        if (cinemaMode && (playbackEnded || playbackError)) {
+        if (!playbackError && inForeground) onControls(player,buffering,playbackEnded,nextCountdown,{
+            playbackEnded=false;nextRequested=false;nextCountdown=3;player.seekTo(0);player.play()
+        },{socialOverlayOpen=it},{subtitleBottomInset=it})
+        if (cinemaMode && playbackError) {
             IconButton(onClick=onExitCinema,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xB8101318),RoundedCornerShape(18.dp))) {
                 Icon(Icons.Default.FullscreenExit,"Exit cinema",tint=AddisCinema.accent)
             }
@@ -1728,47 +1758,6 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                     TitaniumMovieLoading()
                     Spacer(Modifier.height(12.dp))
                     Text("Waiting for an internet connection…",color=Color.White,fontSize=AddisTypeSize.label)
-                }
-            }
-        }
-        if (playbackEnded && !playbackError) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasNextEpisode) {
-                    Text(if (autoPlayNext) "Next episode in $nextCountdown" else "Episode complete", color = Color.White, fontSize = AddisTypeSize.body)
-                    Spacer(Modifier.height(10.dp))
-                    AddisButton(onClick = {
-                        if (!nextRequested) {
-                            nextRequested = true
-                            currentOnEpisodeCompleted()
-                        }
-                    }) {
-                        Icon(Icons.Default.SkipNext, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Play next now")
-                    }
-                    AddisTextButton(onClick = onAutoNextToggle) {
-                        Text(if (autoPlayNext) "Cancel autoplay" else "Enable autoplay", color = AddisCinema.accent)
-                    }
-                    AddisTextButton(onClick = {
-                        nextRequested = false
-                        playbackEnded = false
-                        nextCountdown = 3
-                        player.seekTo(0)
-                        player.play()
-                    }) { Text("Replay this episode", color = Color.White) }
-                } else {
-                    Text("You finished this series", color = Color.White)
-                    Spacer(Modifier.height(8.dp))
-                    AddisButton(onClick = {
-                        playbackEnded = false
-                        nextRequested = false
-                        nextCountdown = 3
-                        player.seekTo(0)
-                        player.play()
-                    }) {
-                        Icon(Icons.Default.Replay, contentDescription = null)
-                        Text("Replay episode")
-                    }
                 }
             }
         }
