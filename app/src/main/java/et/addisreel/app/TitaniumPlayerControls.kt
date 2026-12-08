@@ -96,11 +96,18 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
 
 /** Monochrome version of the official ribbon; decorative and never touchable. */
 @Composable private fun CinemaBrandWatermark(modifier:Modifier){
-    Row(modifier.width(104.dp).height(PrestigePolicy.watermarkHeight.dp)
-        .graphicsLayer{alpha=PrestigePolicy.watermarkOpacity}.clearAndSetSemantics{},
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
-        Image(painterResource(R.drawable.ic_addisreel_mark),null,modifier=Modifier.size(22.dp),colorFilter=ColorFilter.tint(Color.White))
-        Text("AddisReel",color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Clip)
+    val white=Color.White.copy(alpha=PrestigePolicy.watermarkOpacity)
+    val shadow=Color.Black.copy(alpha=PrestigePolicy.watermarkShadowOpacity)
+    Row(modifier.width(132.dp).height(PrestigePolicy.watermarkHeight.dp).clearAndSetSemantics{},
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+        Box(Modifier.size(28.dp)){
+            Image(painterResource(R.drawable.ic_addisreel_mark),null,
+                modifier=Modifier.matchParentSize().offset(x=.7.dp,y=.7.dp),colorFilter=ColorFilter.tint(shadow))
+            Image(painterResource(R.drawable.ic_addisreel_mark),null,
+                modifier=Modifier.matchParentSize(),colorFilter=ColorFilter.tint(white))
+        }
+        Text("AddisReel",color=white,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Clip,
+            style=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(color=shadow,offset=Offset(1f,1f),blurRadius=2f)))
     }
 }
 
@@ -399,13 +406,6 @@ private fun timeLabel(ms:Long):String {
                     }
                 }finally{adjusting=false;levelHud=null}
             })
-        // Decorative, non-interactive player overlays. Keep them independent of control visibility.
-        if(!ended&&!loading){
-            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=120.dp)
-                CinemaBrandWatermark(Modifier.align(Alignment.TopStart).padding(start=edge,top=watermarkPlacement.top.dp))
-            if(watermarkPlacement.showLower&&maxWidth>=120.dp)
-                CinemaBrandWatermark(Modifier.align(Alignment.BottomStart).padding(start=edge,bottom=watermarkPlacement.bottom.dp))
-        }
         // Keep the center playback cluster centered, independent of editorial height.
         AnimatedVisibility(ended&&!modalOpen,Modifier.matchParentSize(),enter=fadeIn(tween(if(reduced)0 else 380)),exit=fadeOut(tween(fade))){
             SignatureFinale(title,posterUrl,episode,episodes,autoNext,nextCountdown,finaleTitle,finaleGenre,finalePoster,
@@ -451,6 +451,13 @@ private fun timeLabel(ms:Long):String {
             }
         }else if(!ended&&controlVisible){
             PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
+        }
+        // Decorative, non-interactive player overlays. Keep them independent of control visibility.
+        if(!ended&&!modalOpen){
+            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=164.dp)
+                CinemaBrandWatermark(Modifier.align(Alignment.TopStart).padding(start=edge,top=watermarkPlacement.top.dp))
+            if(watermarkPlacement.showLower&&maxWidth>=164.dp)
+                CinemaBrandWatermark(Modifier.align(Alignment.BottomStart).padding(start=edge,bottom=watermarkPlacement.bottom.dp))
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             val volume=levelHud==PrestigePolicy.Adjustment.VOLUME

@@ -33,7 +33,8 @@ class PrestigePolicyTest {
     }
     @Test fun watermarkStaysOutsideHeaderAndFooterAndAvoidsTinyLayouts(){
         val normal=PrestigePolicy.watermarkPlacement(800f,56f,118f)
-        assertEquals(.05f,PrestigePolicy.watermarkOpacity,0f)
+        assertEquals(.18f,PrestigePolicy.watermarkOpacity,0f)
+        assertEquals(.26f,PrestigePolicy.watermarkShadowOpacity,0f)
         assertEquals(64f,normal.top,0f)
         assertEquals(126f,normal.bottom,0f)
         assertTrue(normal.showLower)
