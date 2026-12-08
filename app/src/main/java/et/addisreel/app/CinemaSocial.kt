@@ -48,6 +48,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -193,7 +199,7 @@ internal class CinemaSocialState {
         RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave)
     }
     if(compact)Row(modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions()}
-    else Column(modifier.width(60.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){actions()}
+    else Column(modifier.width(PrestigePolicy.railWidth.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(PrestigePolicy.railGap.dp)){actions()}
 }
 internal fun shortCount(n:Long):String=when{
     n<1000->n.toString()
@@ -220,15 +226,24 @@ internal fun shortCount(n:Long):String=when{
     }
 }
 @Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit){
-    Column(horizontalAlignment=Alignment.CenterHorizontally){
-        val selected=icon==Icons.Filled.Favorite||icon==Icons.Filled.Bookmark
-        SignatureIconButton(onClick=onClick,enabled=enabled,selected=selected,haptic=icon!=Icons.Filled.Favorite&&icon!=Icons.Filled.FavoriteBorder,modifier=Modifier.size(48.dp)){
-            Box(contentAlignment=Alignment.Center){
-                Icon(icon,null,tint=Color.Black.copy(alpha=.52f),modifier=Modifier.offset(y=1.dp).size(27.dp))
-                Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(25.dp))
-            }
+    val active=icon==Icons.Filled.Favorite||icon==Icons.Filled.Bookmark
+    val source=remember{MutableInteractionSource()}
+    val pressed by source.collectIsPressedAsState()
+    val reduced=AddisMotion.isReduced()
+    val view=LocalView.current
+    val scale by animateFloatAsState(if(!reduced&&pressed&&enabled).90f else 1f,animationSpec=if(reduced)snap() else tween(if(pressed)90 else 160),label="Rail touch")
+    Column(Modifier.width(PrestigePolicy.railWidth.dp).heightIn(min=PrestigePolicy.railActionHeight.dp)
+        .semantics(mergeDescendants=true){contentDescription=description;selected=active}
+        .clickable(interactionSource=source,indication=null,enabled=enabled,role=Role.Button){
+            if(icon!=Icons.Filled.Favorite&&icon!=Icons.Filled.FavoriteBorder)view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onClick()
+        }.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+        Box(Modifier.size(28.dp).graphicsLayer{scaleX=scale;scaleY=scale},contentAlignment=Alignment.Center){
+            Icon(icon,null,tint=Color.Black.copy(alpha=.55f),modifier=Modifier.offset(y=1.dp).size(26.dp))
+            Icon(icon,null,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(24.dp))
         }
-        Text(label,color=Color.White,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Spacer(Modifier.height(2.dp))
+        Text(label,color=Color.White,style=AddisType.caption.copy(shadow=Shadow(Color.Black.copy(alpha=.85f),Offset(0f,1f),3f)),maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
