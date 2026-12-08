@@ -102,7 +102,7 @@ private fun posterVariant(url: String?, widthPx: Int): String? {
 }
 
 @Composable
-private fun posterModel(url: String?, widthPx: Int = NetworkBudgetPolicy.posterWidthForTile(142), heightPx: Int = 480): ImageRequest {
+internal fun posterModel(url: String?, widthPx: Int = NetworkBudgetPolicy.posterWidthForTile(142), heightPx: Int = 480): ImageRequest {
     val context = LocalContext.current
     val reducedMotion = AddisMotion.isReduced()
     return remember(context, url, widthPx, heightPx, reducedMotion) {
@@ -479,12 +479,16 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     DisposableEffect(selected.id,episode,tab){
         onDispose{prefetchJob?.cancel();prefetchJob=null}
     }
+    var nextPrefetchAttemptAt by remember(selected.id,episode){mutableLongStateOf(-1L)}
     fun prepareNextEpisode() {
         val seriesId=selected.id
         val currentEpisode=episode
         val existing=prefetchedEpisode
         if(tab!=0||seriesId.isBlank()||currentEpisode>=selected.episodes||prefetchJob?.isActive==true)return
         if(EpisodeTransitionPolicy.reusableLink(seriesId,currentEpisode+1,existing?.first,existing?.second,android.os.SystemClock.elapsedRealtime(),prefetchedAtMs,false))return
+        val attemptAt=android.os.SystemClock.elapsedRealtime()
+        if(nextPrefetchAttemptAt>=0L&&attemptAt-nextPrefetchAttemptAt<15_000L)return
+        nextPrefetchAttemptAt=attemptAt
         prefetchJob=appScope.launch{
             try{
                 val refreshed=withContext(Dispatchers.IO){fetchEpisodeStream(seriesId,currentEpisode+1)}
