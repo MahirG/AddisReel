@@ -407,6 +407,10 @@ export default {
           return handleRightsAdmin(request,env,url);
         if (path==="/v1/admin/creators" || path.startsWith("/v1/admin/creators/"))
           return handleCreatorAdmin(request,env,url);
+        if(request.method==="GET" && path==="/v1/admin/upload-capabilities"){
+          await env.DB.prepare("SELECT request_id FROM upload_draft_requests LIMIT 1").first();
+          return reply({protocol:"titanium-v2",maxBytes:512*1024*1024,partSize:8*1024*1024,privateSources:true},200,false);
+        }
         // R2 multipart is for draft MP4 sources only. Each authenticated request
         // transports at most 8 MiB, respecting the Worker request-size limit.
         const multipart = /^\/v1\/admin\/multipart\/([a-z0-9-]+)\/([1-9][0-9]*)$/.exec(path);
@@ -426,7 +430,7 @@ export default {
             const d = await inputJSON(request);
             if (!Number.isSafeInteger(d.size) || d.size<=minimum || d.size>maxSize)
               return fail("Video size outside allowed upload range (512 MB maximum)",413,false);
-            if(rawSource && (typeof d.name!=="string" || !/\.(mov|mkv|avi|webm|m4v|mpeg|mpg|wmv|flv|3gp|ts|mts|m2ts|vob|ogv|asf)$/i.test(d.name)||d.name.length>250))return fail("Unsupported source video format",415,false);
+            if(rawSource && (typeof d.name!=="string" || !/\.(mp4|mov|mkv|avi|webm|m4v|mpeg|mpg|wmv|flv|3gp|ts|mts|m2ts|vob|ogv|asf)$/i.test(d.name)||d.name.length>250))return fail("Unsupported source video format",415,false);
             if(rawSource && (await env.MEDIA.head(episode.media_prefix+"/source.mp4")||await env.MEDIA.head(episode.media_prefix+"/master.m3u8")||await env.MEDIA.head(key)))return fail("Use a new draft episode for a new source",409,false);
             const session = await env.MEDIA.createMultipartUpload(key, {
               httpMetadata:{contentType:rawSource?"application/octet-stream":"video/mp4"}
