@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -30,6 +31,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -994,7 +996,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                             ) {
                                 if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && discoverMood == "All" && featuredTitles.isNotEmpty()) {
                                     item(key="featured-hero",contentType="featured") {
-                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,
+                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,autoRotate=detailDrama==null,
                                             onWatch={drama->selectDrama(drama);tab=0},
                                             onDetails={detailDrama=it},
                                             onSave={drama->requestSaved(drama,drama.title !in saved,savedResumeEpisode(drama))})
@@ -1030,26 +1032,6 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                                     selectDrama(drama);selectEpisode(resume);tab=0
                                                 }
                                             }
-                                        }
-                                    }
-                                }
-                                if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" &&
-                                    viewingHistory.isNotEmpty() && unfinishedHistory.isEmpty()) {
-                                    item {
-                                        Row(
-                                            Modifier.fillMaxWidth()
-                                                .background(AddisColors.elevated, RoundedCornerShape(AddisRadius.large))
-                                                .padding(horizontal = AddisSpacing.standard, vertical = 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Gold)
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f)) {
-                                                Text("All caught up!", fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.body)
-                                                Text("You've finished your recent stories. Find what to watch next.",
-                                                    fontSize = AddisTypeSize.caption, color = AddisColors.textSecondary, lineHeight = AddisLineHeight.caption)
-                                            }
-                                            AddisTextButton(onClick = { tab = 2; libraryFilter = "Completed" }) { Text("View") }
                                         }
                                     }
                                 }
@@ -1200,11 +1182,32 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
 }
 
 /** Immersive Glass: real published posters, restrained crimson branding and functional actions. */
-@Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
+@Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,autoRotate:Boolean,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
     if(titles.isEmpty())return
     val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={titles.size})
     val reduced=AddisMotion.isReduced()
     val red=Color(0xFFFF343B)
+    val owner=LocalLifecycleOwner.current
+    var foreground by remember(owner){mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
+    DisposableEffect(owner){
+        val observer=LifecycleEventObserver{_,_->foreground=owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)}
+        owner.lifecycle.addObserver(observer)
+        onDispose{owner.lifecycle.removeObserver(observer)}
+    }
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    val pressed=remember{MutableInteractionSource()}
+    val touching by pressed.collectIsPressedAsState()
+    // Restart the interval on manual scrolling and never advance while backgrounded.
+    LaunchedEffect(dragged,touching,foreground,reduced,titles.size,autoRotate){
+        if(!ImmersiveDiscoverPolicy.canRotate(titles.size,foreground&&autoRotate,reduced,dragged||touching))return@LaunchedEffect
+        while(true){
+            snapshotFlow{pager.isScrollInProgress}.first{!it}
+            delay(ImmersiveDiscoverPolicy.SLIDE_INTERVAL_MS)
+            if(!pager.isScrollInProgress){
+                pager.animateScrollToPage(ImmersiveDiscoverPolicy.nextSlide(pager.settledPage,titles.size),animationSpec=tween(350,easing=FastOutSlowInEasing))
+            }
+        }
+    }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         androidx.compose.foundation.pager.HorizontalPager(state=pager,pageSpacing=10.dp){index->
             val drama=titles[index]
@@ -1228,15 +1231,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                     Text(listOf(drama.genre,"${drama.episodes} episodes").filter{it.isNotBlank()}.joinToString(" · "),color=Color(0xFFD8D5DD),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        OutlinedIconButton(onClick={onSave(drama)},enabled=drama.title !in pending,modifier=Modifier.size(48.dp),
+                        OutlinedIconButton(onClick={onSave(drama)},interactionSource=pressed,enabled=drama.title !in pending,modifier=Modifier.size(48.dp),
                             colors=IconButtonDefaults.outlinedIconButtonColors(containerColor=Color.White.copy(alpha=.10f),contentColor=Color.White)){
                             Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(drama.title in saved)"Remove from My List" else "Add to My List")
                         }
-                        Button(onClick={onWatch(drama)},modifier=Modifier.weight(1f).heightIn(min=48.dp),
+                        Button(onClick={onWatch(drama)},interactionSource=pressed,modifier=Modifier.weight(1f).heightIn(min=48.dp),
                             shape=RoundedCornerShape(24.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFE5E6),contentColor=Color(0xFF281015)),contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp)){
                             Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(19.dp));Spacer(Modifier.width(5.dp));Text("Watch",maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
-                        OutlinedIconButton(onClick={onDetails(drama)},modifier=Modifier.size(48.dp),
+                        OutlinedIconButton(onClick={onDetails(drama)},interactionSource=pressed,modifier=Modifier.size(48.dp),
                             colors=IconButtonDefaults.outlinedIconButtonColors(containerColor=Color.White.copy(alpha=.10f),contentColor=Color.White)){
                             Icon(Icons.Default.Info,"Movie details")
                         }
