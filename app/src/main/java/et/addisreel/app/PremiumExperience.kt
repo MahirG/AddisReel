@@ -7,6 +7,9 @@ import android.os.SystemClock
 import android.widget.Toast
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -272,29 +275,31 @@ private fun PremiumPremieres(){
     var refresh by remember { mutableIntStateOf(0) }
     var savedOnly by remember { mutableStateOf(false) }
     var boundaryRequested by remember { mutableStateOf(setOf<String>()) }
-    var clock by remember { mutableLongStateOf(0L) }
+    val clock=remember { mutableLongStateOf(0L) }
     val confirmed=snapshot!=null&&!failed&&!loading
     val events=snapshot?.events.orEmpty()
-    val visible=if(savedOnly)events.filter{it.id in saved} else events
+    val visible=remember(events,savedOnly,saved){if(savedOnly)events.filter{it.id in saved} else events}
+    val nextEventId=remember(events){events.firstOrNull()?.id}
     LaunchedEffect(refresh){
         loading=true;failed=false
         try{
             val next=withContext(Dispatchers.IO){fetchPremieres()}
             snapshot=next
-            clock=PremiereSignaturePolicy.estimatedNow(next.serverUtc,next.receivedElapsed,SystemClock.elapsedRealtime())
+            clock.longValue=PremiereSignaturePolicy.estimatedNow(next.serverUtc,next.receivedElapsed,SystemClock.elapsedRealtime())
         }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         finally{loading=false}
     }
     LaunchedEffect(snapshot){
         val current=snapshot?:return@LaunchedEffect
         while(true){
-            clock=PremiereSignaturePolicy.estimatedNow(current.serverUtc,current.receivedElapsed,SystemClock.elapsedRealtime())
-            val due=current.events.filter{PremiereSignaturePolicy.shouldRefreshAtRelease(it.utc,clock,"${it.id}:${it.utc}" in boundaryRequested)}
+            val now=PremiereSignaturePolicy.estimatedNow(current.serverUtc,current.receivedElapsed,SystemClock.elapsedRealtime())
+            clock.longValue=now
+            val due=current.events.filter{PremiereSignaturePolicy.shouldRefreshAtRelease(it.utc,now,"${it.id}:${it.utc}" in boundaryRequested)}
             if(due.isNotEmpty()){
                 boundaryRequested=boundaryRequested+due.map{"${it.id}:${it.utc}"}
                 refresh++
             }
-            if(current.events.none{it.utc>clock})break
+            if(current.events.none{it.utc>now})break
             delay(1000L)
         }
     }
@@ -302,9 +307,9 @@ private fun PremiumPremieres(){
         Row(verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text("Premiere calendar",style=AddisType.headline,color=AddisColors.textPrimary)
-                Text("Official upcoming first releases",style=AddisType.caption,color=AddisColors.textSecondary)
+                Text("Official first releases · your next cinema night",style=AddisType.caption,color=AddisColors.textSecondary)
             }
-            IconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Default.Refresh,"Refresh premieres",tint=AddisColors.accent)}
+            SignatureIconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Default.Refresh,"Refresh premieres",tint=AddisColors.accent)}
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             FilterChip(selected=!savedOnly,onClick={savedOnly=false},label={Text("Upcoming")})
@@ -317,47 +322,55 @@ private fun PremiumPremieres(){
         if(visible.isEmpty()&&!loading&&!failed){
             PremiumInfo(if(savedOnly)"No upcoming saved premieres" else "The next premiere is coming",if(savedOnly)"Save an announced premiere to find it here." else "New releases appear once their rights, episodes and schedule are confirmed.",Icons.Default.CalendarMonth)
         }
-        visible.forEachIndexed{index,event->
+        visible.forEach{event->
+            key(event.id,event.utc){
             val isSaved=event.id in saved
-            val upcoming=PremiereSignaturePolicy.upcoming(event.utc,clock)
-            Card(shape=RoundedCornerShape(AddisRadius.sheet),modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
-                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(AddisColors.elevated,AddisColors.surface))).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            val upcoming by remember(event.utc,clock){derivedStateOf{PremiereSignaturePolicy.upcoming(event.utc,clock.longValue)}}
+            val featured=event.id==nextEventId&&!savedOnly
+            val shape=RoundedCornerShape(AddisRadius.sheet)
+            Card(shape=shape,modifier=Modifier.fillMaxWidth().then(if(featured)Modifier.border(1.dp,AddisColors.accent.copy(alpha=.35f),shape) else Modifier),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if(featured)listOf(AddisColors.accent.copy(alpha=.13f),AddisColors.elevated,AddisColors.surface) else listOf(AddisColors.elevated,AddisColors.surface))).padding(if(featured)20.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Icon(Icons.Default.MovieFilter,null,tint=AddisColors.accent,modifier=Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if(index==0&&!savedOnly)"NEXT PREMIERE" else "SCHEDULED PREMIERE",style=AddisType.metadata,color=AddisColors.accent,modifier=Modifier.weight(1f))
-                        IconButton(onClick={saved=if(isSaved)saved-event.id else saved+event.id;prefs.edit().putStringSet("saved",saved).apply()}){
+                        Text(if(!confirmed)"SCHEDULE · CHECK FOR UPDATES" else if(featured&&upcoming)"NEXT PREMIERE" else "SCHEDULED PREMIERE",style=AddisType.metadata,color=AddisColors.accent,modifier=Modifier.weight(1f))
+                        SignatureIconButton(selected=isSaved,haptic=true,onClick={saved=if(isSaved)saved-event.id else saved+event.id;prefs.edit().putStringSet("saved",saved).apply()}){
                             Icon(if(isSaved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(isSaved)"Remove saved premiere" else "Save premiere",tint=AddisColors.accent)
                         }
                     }
-                    Text(event.title,style=AddisScript.style(event.title,AddisType.headline),color=AddisColors.textPrimary)
+                    Text(event.title,style=AddisScript.style(event.title,if(featured)AddisType.display else AddisType.headline),color=AddisColors.textPrimary,maxLines=3,overflow=TextOverflow.Ellipsis)
                     if(event.genre.isNotBlank())Text(event.genre,style=AddisType.metadata,color=AddisColors.textSecondary)
                     if(event.description.isNotBlank())Text(event.description,style=AddisScript.style(event.description,AddisType.description),color=AddisColors.textSecondary,maxLines=4,overflow=TextOverflow.Ellipsis)
                     HorizontalDivider(color=AddisColors.border.copy(alpha=.45f))
-                    if(upcoming){
-                        PremiereCountdown(event.utc,clock)
+                    if(!confirmed)Text("Schedule awaiting confirmation",style=AddisType.caption,color=AddisColors.textSecondary)
+                    else if(upcoming){
+                        Text("Premieres in",style=AddisType.caption,color=AddisColors.textSecondary)
+                        PremiereCountdown(event.utc,clock,featured)
                     }else Text("Scheduled time reached · check Explore for availability",style=AddisType.action,color=AddisColors.accent)
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Icon(Icons.Default.CalendarMonth,null,tint=AddisColors.accent,modifier=Modifier.size(19.dp))
                         Column(Modifier.weight(1f)){
-                            Text(displayTime(event.utc),style=AddisType.action,color=AddisColors.textPrimary)
-                            Text("Addis Ababa · "+displayTime(event.utc,true),style=AddisType.caption,color=AddisColors.textSecondary)
+                            Text(remember(event.utc){displayTime(event.utc)},style=AddisType.action,color=AddisColors.textPrimary)
+                            Text("Addis Ababa · "+remember(event.utc){displayTime(event.utc,true)},style=AddisType.caption,color=AddisColors.textSecondary)
                         }
                     }
                     Text("${event.readyEpisodes} episode(s) prepared for premiere",style=AddisType.caption,color=AddisColors.textSecondary)
-                    FilledTonalButton(onClick={addPremiereCalendarEvent(context,event)},enabled=PremiereSignaturePolicy.validReminder(event.utc,clock,confirmed),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                    FilledTonalButton(onClick={addPremiereCalendarEvent(context,event)},enabled=confirmed&&upcoming,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
                         Icon(Icons.Default.NotificationsNone,null,Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp));Text("Add calendar reminder")
                     }
                     Text("Save the event and choose its alert in your calendar. Schedule changes are not synced automatically.",style=AddisType.caption,color=AddisColors.textMuted)
                 }
             }
+            }
         }
     }
 }
 
 @Composable
-private fun PremiereCountdown(target:Long,now:Long){
+private fun PremiereCountdown(target:Long,clock:State<Long>,featured:Boolean){
+    val now=clock.value
+    val reduced=AddisMotion.isReduced()
     val values=PremiereSignaturePolicy.countdown(target,now)
     val labels=listOf("Days","Hours","Min","Sec")
     val compact=LocalDensity.current.fontScale>=1.5f
@@ -366,7 +379,8 @@ private fun PremiereCountdown(target:Long,now:Long){
     }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         values.forEachIndexed{index,value->
             Column(Modifier.weight(1f).background(AddisColors.background,RoundedCornerShape(AddisRadius.medium)).padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Text(value.toString().padStart(2,'0'),style=AddisType.statistics,color=AddisColors.textPrimary,maxLines=1)
+                if(featured&&!reduced&&index<3)Crossfade(targetState=value,animationSpec=tween(180),label="Premiere countdown digit"){digit->Text(digit.toString().padStart(2,'0'),style=AddisType.statistics,color=AddisColors.textPrimary,maxLines=1)}
+                else Text(value.toString().padStart(2,'0'),style=AddisType.statistics,color=AddisColors.textPrimary,maxLines=1)
                 Text(labels[index],style=AddisType.caption,color=AddisColors.textMuted,maxLines=1)
             }
         }
