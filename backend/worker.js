@@ -270,7 +270,7 @@ export default {
           ).bind(d.seriesId,d.number,d.title,prefix,d.durationSeconds||0,d.status,d.licensed===true?1:0);
           if(d.status==="published" && d.licensed===true){
             let digests;
-            try {digests=await videoDigests(env,d.seriesId,d.number,prefix);}
+            try {digests=await videoDigests(env,d.seriesId,d.number,prefix,(await optimizationStatus(env,d.seriesId,d.number))?.status==="ready");}
             catch(error){console.error("Publication fingerprint failed",error);return fail("Video identity could not be verified. Keep this episode as a draft and retry.",409,false);}
             await env.DB.batch([...digests.map(hash=>videoClaim(env.DB,d.seriesId,d.number,hash)),episodeWrite]);
           }else await episodeWrite.run();
