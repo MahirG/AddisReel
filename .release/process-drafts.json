@@ -1,4 +1,4 @@
 {
-  "reason": "Process the two existing draft jobs only",
-  "maxJobs": 2
+  "reason": "Drain December 8 queued draft episodes; verify HLS before readiness",
+  "maxJobs": 6
 }
