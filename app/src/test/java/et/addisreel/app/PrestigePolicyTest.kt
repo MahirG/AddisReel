@@ -31,6 +31,12 @@ class PrestigePolicyTest {
         assertEquals(g.footerBottom+48f,PrestigePolicy.railBottom(g.footerBottom),0f)
         assertTrue(PrestigePolicy.railBottom(g.footerBottom)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap<830f)
     }
+    @Test fun rightWatermarkClearsReactionRail(){
+        assertEquals(360f,PrestigePolicy.watermarkBottomInset(118f,360f,true),0f)
+        assertEquals(118f,PrestigePolicy.watermarkBottomInset(118f,360f,false),0f)
+        assertTrue(PrestigePolicy.watermarkPlacement(800f,56f,360f).showLower)
+        assertFalse(PrestigePolicy.watermarkPlacement(420f,56f,360f).showLower)
+    }
     @Test fun watermarkStaysOutsideHeaderAndFooterAndAvoidsTinyLayouts(){
         val normal=PrestigePolicy.watermarkPlacement(800f,56f,118f)
         assertEquals(.18f,PrestigePolicy.watermarkOpacity,0f)
