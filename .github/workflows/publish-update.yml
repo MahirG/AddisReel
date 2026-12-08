@@ -134,7 +134,13 @@ jobs:
           ROOT=https://addisreel-catalog.eddieaman475.workers.dev
           bash .github/scripts/live-premiere-v170.sh
           curl --retry 3 -fsS "$ROOT/health/ready" | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["status"]=="ok" and "publication-identities" in x["checks"]'
-          curl --retry 3 -fsS "$ROOT/admin/social" | grep -F 'Comments publish immediately.'
+          # The moderation HTML is intentionally session-protected. Verify its redirect and public client separately.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$ROOT/admin/social")" = 302
+          curl --retry 3 -fsS "$ROOT/admin/social.js" -o "$RUNNER_TEMP/conversation-admin.js"
+          grep -Fq 'No reported comments.' "$RUNNER_TEMP/conversation-admin.js"
+          grep -Fq '[["Remove","removed"]]' "$RUNNER_TEMP/conversation-admin.js"
+          ! grep -Fq '["Approve","visible"]' "$RUNNER_TEMP/conversation-admin.js"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"body":"unauthenticated"}' "$ROOT/v1/social/series-mwsex8o2/1/comments")" = 401
           curl --retry 3 -fsS "$ROOT/v1/social/series-mwsex8o2/1" | python3 -c 'import json,sys;x=json.load(sys.stdin);assert all(isinstance(x[k],int) and x[k]>=0 for k in ("likes","comments"))'
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$ROOT/v1/admin/social/comments")" = 401
           curl --retry 3 -fsS https://addisreel-updates.eddieaman475.workers.dev/v1/latest | python3 -c 'import json,sys;assert json.load(sys.stdin)["versionCode"]==42'
