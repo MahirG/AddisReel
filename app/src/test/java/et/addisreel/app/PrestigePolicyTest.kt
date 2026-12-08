@@ -16,6 +16,15 @@ class PrestigePolicyTest {
         assertTrue(g.controlBottom<300f)
         assertFalse(PrestigePolicy.geometry(380f,220f,1f,true).wideShort)
     }
+    @Test fun iconRailUsesConsistentSpacingAndFooterAnchor(){
+        val g=PrestigePolicy.geometry(393f,830f,1f,true)
+        assertFalse(g.compact)
+        assertEquals(56f,PrestigePolicy.railWidth,0f)
+        assertTrue(PrestigePolicy.railActionHeight>=48f)
+        assertEquals(4f,PrestigePolicy.railGap,0f)
+        assertEquals(g.footerBottom+48f,PrestigePolicy.railBottom(g.footerBottom),0f)
+        assertTrue(PrestigePolicy.railBottom(g.footerBottom)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap<830f)
+    }
     @Test fun pureCinemaRestoresSubtitleSpace(){
         val g=PrestigePolicy.geometry(360f,760f,1f,false)
         assertEquals(.08f,g.subtitleInset,0f);assertEquals(0f,g.controlBottom,0f)
