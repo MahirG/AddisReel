@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
@@ -125,6 +126,8 @@ internal fun posterModel(url: String?, widthPx: Int = NetworkBudgetPolicy.poster
     }
 }
 
+private val MovieTitleRed: Color
+    @Composable get() = if(AddisColors.background.luminance()>.5f) Color(0xFFC91D2B) else Color(0xFFFF343B)
 private val Gold: Color
     @Composable get() = AddisColors.accent
 private data class Drama(val title:String, val genre:String, val episodes:Int, val description:String, val url:String? = null, val id:String = "", val posterUrl:String? = null)
@@ -608,7 +611,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x22000000),Color(0xEE101318)))))
                             Column(Modifier.align(Alignment.BottomStart).padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text(if(drama.id.isBlank()) "CATALOG PREVIEW" else drama.genre.uppercase(),color=AddisCinema.accent,style=MaterialTheme.typography.labelMedium)
-                                Text(drama.title,style=AddisScript.style(drama.title,AddisType.display),color=AddisCinema.text,maxLines=3,overflow=TextOverflow.Ellipsis)
+                                Text(drama.title,style=AddisScript.style(drama.title,AddisType.display),color=Color(0xFFFF343B),maxLines=3,overflow=TextOverflow.Ellipsis)
                             }
                         }
                         Text(drama.genre+" · "+drama.episodes+" episodes",color=AddisColors.textSecondary,modifier=Modifier.padding(top=10.dp))
@@ -637,7 +640,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                     item {
                         AddisSectionTitle("Episodes")
                         Text("$watchedCount of ${drama.episodes} completed",color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
-                        if(watchedCount>0)LinearProgressIndicator(progress={PremiumPlayerPolicy.fraction(watchedCount.toLong(),drama.episodes.toLong())},modifier=Modifier.fillMaxWidth().padding(top=8.dp).height(3.dp).clip(RoundedCornerShape(50)),color=Gold,trackColor=AddisColors.posterPlaceholder)
+                        if(watchedCount>0)LinearProgressIndicator(progress={PremiumPlayerPolicy.fraction(watchedCount.toLong(),drama.episodes.toLong())},modifier=Modifier.fillMaxWidth().padding(top=8.dp).height(3.dp).clip(RoundedCornerShape(50)),color=Color(0xFFFF343B),trackColor=AddisColors.posterPlaceholder)
                     }
                     items((1..drama.episodes).toList(),key={it}) { number ->
                         Surface(onClick={selectDrama(drama);selectEpisode(number);detailDrama=null;tab=0},
@@ -1097,15 +1100,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         val libraryTitles=remember(libraryCollection,libraryQuery){if(libraryQuery.isBlank())libraryCollection else libraryCollection.filter{CinemaIntelligence.matches(libraryQuery,it.title,it.genre,it.description)}}
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(dockScroll),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                             item(key="personal-heading"){
-                                Column(verticalArrangement=Arrangement.spacedBy(3.dp)){AddisSectionTitle("Personal Cinema");Text("Your stories. Your time. Your cinema.",style=AddisType.caption,color=AddisColors.textSecondary)}
+                                Column(verticalArrangement=Arrangement.spacedBy(3.dp)){Text("My Library",style=AddisType.headline,color=AddisColors.textPrimary);Text("Your stories, all in one place.",style=AddisType.caption,color=AddisColors.textSecondary)}
                             }
                             item(key="personal-summary"){
                                 PersonalCinemaHeader(personalName,insights,onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},onSaved={libraryFilter="Saved";libraryQuery=""},onCompleted={libraryFilter="Completed";libraryQuery=""},onContinue={libraryFilter="Continue";libraryQuery=""},onHistory={libraryFilter="History";libraryQuery=""})
                             }
                             item(key="personal-filters"){
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(22.dp)){
                                     listOf("Saved","Continue","History","Completed").forEach{filter->
-                                        AddisChoiceChip(selected=libraryFilter==filter,onClick={libraryFilter=filter;libraryQuery=""},label={Text(filter)})
+                                        EditorialDiscoveryTab(if(filter=="Continue")"Continue" else filter,libraryFilter==filter){libraryFilter=filter;libraryQuery=""}
                                     }
                                 }
                             }
@@ -1135,14 +1138,12 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     val position=playbackPreferences.getLong("position_"+mediaKey,0L)
                                     val duration=playbackPreferences.getLong("duration_"+mediaKey,0L)
                                     val progress=PlaybackPolicy.seriesProgress(watched,drama.episodes,resume,position,duration)
-                                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                        DramaRow(drama,if(started&&!complete)resume else null){selectDrama(drama);if(complete)selectEpisode(1);tab=0}
-                                        if(started)LinearProgressIndicator(progress={if(complete)1f else progress},modifier=Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),color=Gold,trackColor=AddisColors.border)
-                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                            Text(when{complete->"Completed · Watch again";started->"Resume episode $resume"+if(position>=5000L)" · ${position/60000}:${((position/1000)%60).toString().padStart(2,'0')}" else "";else->"Start episode 1"},style=AddisType.caption,color=Gold,modifier=Modifier.weight(1f))
-                                            if(libraryFilter=="Saved")SignatureIconButton(onClick={toggleSaved(drama.title)},enabled=drama.title !in pendingSaved){Icon(Icons.Default.BookmarkRemove,"Remove ${drama.title} from saved",tint=Gold,modifier=Modifier.size(20.dp))}
-                                        }
-                                    }
+                                    LibrarySignatureCard(drama,resume,started,complete,position,duration,progress,
+                                        saved=drama.title in saved,pending=drama.title in pendingSaved,
+                                        onWatch={selectDrama(drama);selectEpisode(if(complete)1 else if(started)resume else 1);tab=0},
+                                        onDetails={detailDrama=drama},
+                                        onSave={requestSaved(drama,drama.title !in saved,resume)})
+
                                 }
                             }
                             item(key="personal-privacy"){
@@ -1178,6 +1179,44 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         Text(label,style=AddisType.action,color=if(selected)AddisColors.textPrimary else AddisColors.textSecondary,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
         Spacer(Modifier.height(5.dp))
         Box(Modifier.width(20.dp).height(2.dp).background(if(selected)Gold else Color.Transparent,RoundedCornerShape(2.dp)))
+    }
+}
+
+/** Compact poster-led collection row; all actions use existing playback and bookmark flows. */
+@Composable private fun LibrarySignatureCard(drama:Drama,resume:Int,started:Boolean,complete:Boolean,position:Long,duration:Long,progress:Float,
+    saved:Boolean,pending:Boolean,onWatch:()->Unit,onDetails:()->Unit,onSave:()->Unit){
+    val red=Color(0xFFFF343B)
+    Surface(shape=RoundedCornerShape(18.dp),color=AddisColors.surface,modifier=Modifier.fillMaxWidth()){
+        Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.width(82.dp).aspectRatio(2f/3f).clip(RoundedCornerShape(10.dp)).background(AddisColors.posterPlaceholder).clickable(onClick=onDetails),contentAlignment=Alignment.Center){
+                if(drama.posterUrl!=null)AsyncImage(model=posterModel(drama.posterUrl,320,480),contentDescription=drama.title,contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
+                else Icon(Icons.Default.Movie,null,tint=AddisColors.textSecondary)
+                if(complete)Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Color(0xCC101318),RoundedCornerShape(12.dp)).padding(4.dp)){
+                    Icon(Icons.Default.CheckCircle,"Completed",tint=Color.White,modifier=Modifier.size(16.dp))
+                }
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text(drama.title,style=AddisScript.style(drama.title,AddisType.subtitle),color=MovieTitleRed,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(listOf(drama.genre,"${drama.episodes} episodes").filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(started){
+                    val remaining=ImmersiveDiscoverPolicy.remaining(position,duration)
+                    Text(if(complete)"Completed" else "Episode $resume/${drama.episodes}"+if(remaining!=null)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",
+                        style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2)
+                    LinearProgressIndicator(progress={if(complete)1f else progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)),color=red,trackColor=AddisColors.border)
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick=onWatch,modifier=Modifier.heightIn(min=44.dp),contentPadding=PaddingValues(horizontal=0.dp,vertical=6.dp)){
+                        Icon(if(complete)Icons.Default.Replay else Icons.Default.PlayArrow,null,tint=AddisColors.textPrimary,modifier=Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if(complete)"Watch again" else if(started)"Resume" else "Watch",color=AddisColors.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    SignatureIconButton(onClick=onSave,enabled=!pending){
+                        Icon(if(saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(saved)"Remove from saved" else "Save story",tint=AddisColors.textSecondary,modifier=Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1226,7 +1265,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                     horizontalAlignment=Alignment.CenterHorizontally){
                     Text("FEATURED STORY",color=Color(0xFFFFD5D6),fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    Text(drama.title,color=Color.White,style=AddisScript.style(drama.title,AddisType.headline),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
+                    Text(drama.title,color=Color(0xFFFF343B),style=AddisScript.style(drama.title,AddisType.headline),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
                     Spacer(Modifier.height(5.dp))
                     Text(listOf(drama.genre,"${drama.episodes} episodes").filter{it.isNotBlank()}.joinToString(" · "),color=Color(0xFFD8D5DD),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                     Spacer(Modifier.height(14.dp))
@@ -1267,7 +1306,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 Icon(Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(30.dp))
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Text(drama.title,style=AddisScript.style(drama.title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(drama.title,style=AddisScript.style(drama.title,AddisType.subtitle),color=MovieTitleRed,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text("Episode $episode/${drama.episodes}"+if(remaining!=null)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
                 LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp),color=Color(0xFFFF343B),trackColor=AddisColors.border)
             }
@@ -1290,7 +1329,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             Text(if(resumeEpisode!=null) "EP $resumeEpisode" else "${drama.episodes} EP",Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xDD09090E),RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=3.dp),color=Color.White,fontSize=AddisTypeSize.micro,fontWeight=AddisTypeWeight.strong,maxLines=1)
         }
         Column(Modifier.fillMaxWidth().padding(if(compact)6.dp else AddisSpacing.small),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(drama.title,style=AddisScript.style(drama.title,if(compact)AddisType.description else AddisType.subtitle),maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
+            Text(drama.title,style=AddisScript.style(drama.title,if(compact)AddisType.description else AddisType.subtitle),color=MovieTitleRed,maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
             if(!compact)Text(drama.genre,fontSize=AddisTypeSize.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
@@ -1362,7 +1401,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(drama.title, style=AddisScript.style(drama.title,AddisType.title), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(drama.title, style=AddisScript.style(drama.title,AddisType.title), color=MovieTitleRed, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(drama.genre.uppercase(), color = Gold, fontSize = AddisTypeSize.micro, fontWeight = AddisTypeWeight.strong)
                 Text("${drama.episodes} short episodes", fontSize = AddisTypeSize.caption, color = AddisColors.textSecondary)
                 if (resumeEpisode != null) {

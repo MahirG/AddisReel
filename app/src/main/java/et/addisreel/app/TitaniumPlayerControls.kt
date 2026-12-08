@@ -112,6 +112,10 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
 ){
     val finalEpisode=episode>=episodes
     val silver=AddisCinema.accent
+    if(finalEpisode){
+        PremiereFinale(title,nextTitle,nextGenre,nextPoster,onReplaySeries,onWatchNext,onDiscover)
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.45f),Color(0xDB101318),Color(0xF5101318))))){
         val compact=maxHeight<520.dp
         val usable=(maxHeight-76.dp).coerceAtLeast(0.dp)
@@ -158,6 +162,62 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
                 TextButton(onClick=onAutoNext){Text(if(autoNext)"Pause autoplay" else "Enable autoplay",color=silver)}
             }else{
                 TextButton(onClick=onDiscover,modifier=Modifier.heightIn(min=48.dp)){Text("Discover stories",color=silver);Spacer(Modifier.width(6.dp));Icon(Icons.Default.ChevronRight,null,tint=silver,modifier=Modifier.size(18.dp))}
+            }
+        }
+    }
+}
+
+/** Poster-first series ending. The recommendation is the actual catalog choice, not a simulated title. */
+@Composable private fun PremiereFinale(title:String,nextTitle:String?,nextGenre:String?,nextPoster:String?,
+    onReplay:()->Unit,onWatchNext:()->Unit,onDiscover:()->Unit){
+    val red=Color(0xFFFF343B)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+        Color.Black.copy(alpha=.28f),Color(0x99101318),Color(0xF5101318))))){
+        val compact=maxHeight<520.dp
+        val usable=(maxHeight-64.dp).coerceAtLeast(0.dp)
+        val posterHeight=(maxHeight*.43f).coerceIn(170.dp,460.dp)
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max=560.dp).fillMaxWidth()
+            .padding(top=56.dp,bottom=8.dp,start=16.dp,end=16.dp)
+            .verticalScroll(rememberScrollState()).heightIn(min=usable),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.SpaceBetween){
+            Column(Modifier.fillMaxWidth().padding(top=if(compact)4.dp else 22.dp,bottom=8.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    Image(painterResource(R.drawable.ic_addisreel_mark),null,modifier=Modifier.size(24.dp),colorFilter=ColorFilter.tint(Color.White))
+                    Text("AddisReel",color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
+                }
+                Icon(Icons.Default.Replay,null,tint=Color.White,modifier=Modifier.size(if(compact)24.dp else 38.dp))
+                Text("What a journey.",style=AddisType.headline,color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text(title,style=AddisScript.style(title,AddisType.subtitle),color=red,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text("You've completed the series",style=AddisType.caption,color=AddisCinema.muted)
+                OutlinedButton(onClick=onReplay,modifier=Modifier.heightIn(min=48.dp),
+                    colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White),
+                    border=androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(alpha=.35f))){
+                    Icon(Icons.Default.Replay,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Replay series")
+                }
+            }
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(!nextTitle.isNullOrBlank()){
+                    Text("YOUR NEXT STORY",style=AddisType.metadata,color=Color.White.copy(alpha=.85f),modifier=Modifier.padding(horizontal=4.dp))
+                    Box(Modifier.fillMaxWidth().heightIn(min=posterHeight).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1B1A20))){
+                        if(nextPoster!=null)AsyncImage(model=posterModel(nextPoster,640,960),contentDescription=null,contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize())
+                        else Icon(Icons.Default.Movie,null,tint=Color.White.copy(alpha=.5f),modifier=Modifier.align(Alignment.Center).size(44.dp))
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x33101318),Color(0xE8101318)))))
+                        Column(Modifier.fillMaxWidth().heightIn(min=posterHeight).padding(16.dp),
+                            verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.Start){
+                            Text(nextTitle,style=AddisScript.style(nextTitle,AddisType.headline),color=red,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            if(!nextGenre.isNullOrBlank())Text(nextGenre,style=AddisType.caption,color=Color.White.copy(alpha=.85f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(10.dp))
+                            Button(onClick=onWatchNext,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                                shape=RoundedCornerShape(24.dp),colors=ButtonDefaults.buttonColors(containerColor=red,contentColor=Color(0xFF101318))){
+                                Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("Watch next",fontWeight=FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick=onDiscover,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                    Text("Discover stories",color=AddisCinema.accent);Spacer(Modifier.width(6.dp));Icon(Icons.Default.ChevronRight,null,tint=AddisCinema.accent,modifier=Modifier.size(18.dp))
+                }
             }
         }
     }
@@ -383,7 +443,7 @@ private fun timeLabel(ms:Long):String {
                     val titleInteraction=if(controlVisible&&!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier.clearAndSetSemantics{}
                     Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=4.dp,bottom=5.dp),
                         verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text(title,color=AddisCinema.text,style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(title,color=Color(0xFFFF343B),style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     PrestigeTimeline(player,controlVisible&&!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},reserveDockSpace=true)
@@ -506,7 +566,7 @@ private fun timeLabel(ms:Long):String {
             fun line(f:Float,color:Color){val x=left+(right-left)*f.coerceIn(0f,1f);if(x>left)drawLine(color,Offset(left,y),Offset(x,y),width,StrokeCap.Round)}
             line(1f,Color.White.copy(alpha=.25f))
             line(PremiumPlayerPolicy.fraction(buffered,duration),Color.White.copy(alpha=.25f))
-            line(shown,silver)
+            line(shown,Color(0xFFFF343B))
         }
     }
 }
