@@ -6,7 +6,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
 import android.provider.Settings
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
@@ -142,6 +146,8 @@ private fun timeLabel(ms:Long):String {
     val footerEnter=if(reduced)EnterTransition.None else fadeIn(tween(enterMs))+slideInVertically(tween(enterMs,easing=LinearOutSlowInEasing)){ it/8 }
     val footerExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+slideOutVertically(tween(exitMs,easing=FastOutSlowInEasing)){ it/8 }
     fun interact(){visible=true;interaction++}
+    val latestNext by rememberUpdatedState(onNext)
+    val latestPrevious by rememberUpdatedState(onPrevious)
     val currentTap by rememberUpdatedState({
         if(PrestigePolicy.canTogglePlayback(modalOpen,dragging||adjusting,loading,ended,canTogglePlayback)){
             if(player.playWhenReady)player.pause() else player.play()
@@ -168,8 +174,8 @@ private fun timeLabel(ms:Long):String {
         player.addListener(listener)
         onDispose{player.removeListener(listener)}
     }
-    LaunchedEffect(visible,interaction,playing,dragging,overlayOpen,ended){
-        if(visible&&playing&&!dragging&&!overlayOpen&&!ended){delay(3000);visible=false}
+    LaunchedEffect(visible,interaction,playing,dragging,adjusting,overlayOpen,ended){
+        if(visible&&playing&&!dragging&&!adjusting&&!overlayOpen&&!ended){delay(3000);visible=false}
     }
     val latestOverlay by rememberUpdatedState(onOverlayChanged)
     LaunchedEffect(overlayOpen){latestOverlay(overlayOpen)}
@@ -183,46 +189,69 @@ private fun timeLabel(ms:Long):String {
         val controlVisible=(visible||ended)&&!loading
         val edge=PrestigePolicy.edgeInset.dp
         val railBottom=PrestigePolicy.railBottom(geometry.footerBottom).dp
+        val volumeBottom=PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(geometry.subtitleInset)
         }
         Box(Modifier.matchParentSize().semantics{contentDescription=if(wantsPlayback)"Pause movie" else "Play movie";role=Role.Button;onClick{currentTap();true}}
             .pointerInput(player,seriesId,episode){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})}
-            .pointerInput(player,seriesId,episode,modalOpen,loading,ended,activity,audio){
+            .pointerInput(player,seriesId,episode,episodes,modalOpen,loading,ended,activity,audio,volumeBottom){
                 if(modalOpen||loading||ended)return@pointerInput
-                var axis:PrestigePolicy.Adjustment?=null
-                var total=0f
-                var base=0f
-                fun finish(){adjusting=false;axis=null;levelRevision++}
                 try{
-                    detectDragGestures(
-                        onDragStart={axis=null;total=0f},
-                        onDrag={change,delta->
+                    awaitEachGesture{
+                        val down=awaitFirstDown(requireUnconsumed=false)
+                        var initial=Offset.Zero
+                        val slop=awaitTouchSlopOrCancellation(down.id){change,over->
+                            initial=over
                             change.consume()
-                            if(axis==null){
-                                axis=PrestigePolicy.adjustment(delta.x,delta.y)
-                                base=if(axis==PrestigePolicy.Adjustment.VOLUME){
-                                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()/audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                }else cinemaBrightness(activity,context)
-                                adjusting=true
+                        } ?: return@awaitEachGesture
+                        val direction=slop.position-down.position
+                        // The starting touch position, not the current finger position, owns the gesture.
+                        val axis=PrestigePolicy.adjustment(direction.x,direction.y,down.position.x,down.position.y,size.width.toFloat(),size.height.toFloat(),volumeBottom.toPx())
+                        var total=0f
+                        val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val base=when(axis){
+                            PrestigePolicy.Adjustment.VOLUME->audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()/max
+                            PrestigePolicy.Adjustment.BRIGHTNESS->cinemaBrightness(activity,context)
+                            else->0f
+                        }
+                        adjusting=true
+                        levelHud=null
+                        fun update(delta:Offset){
+                            when(axis){
+                                PrestigePolicy.Adjustment.VOLUME->{
+                                    total-=delta.y
+                                    val value=(PrestigePolicy.adjustedLevel(base,total,size.height*.50f)*max).roundToInt().coerceIn(0,max)
+                                    if(value!=audio.getStreamVolume(AudioManager.STREAM_MUSIC))runCatching{audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0)}
+                                    levelValue=audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()/max
+                                    levelHud=axis
+                                }
+                                PrestigePolicy.Adjustment.BRIGHTNESS->{
+                                    total+=delta.x
+                                    val value=PrestigePolicy.adjustedLevel(base,total,size.width*.85f,.03f)
+                                    activity?.window?.let{window->window.attributes=window.attributes.apply{screenBrightness=value}}
+                                    levelValue=value
+                                    levelHud=axis
+                                }
+                                PrestigePolicy.Adjustment.EPISODE->total+=delta.y
+                                PrestigePolicy.Adjustment.NONE->Unit
                             }
-                            if(axis==PrestigePolicy.Adjustment.VOLUME){
-                                total+=delta.x
-                                val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                val value=(PrestigePolicy.adjustedLevel(base,total,size.width*.85f)*max).roundToInt().coerceIn(0,max)
-                                if(value!=audio.getStreamVolume(AudioManager.STREAM_MUSIC))runCatching{audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0)}
-                                levelValue=audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()/max
-                            }else{
-                                total-=delta.y
-                                val value=PrestigePolicy.adjustedLevel(base,total,size.height*.65f,.03f)
-                                activity?.window?.let{window->window.attributes=window.attributes.apply{screenBrightness=value}}
-                                levelValue=value
+                        }
+                        try{
+                            update(initial)
+                            val completed=drag(slop.id){change->
+                                val delta=change.positionChange()
+                                change.consume()
+                                update(delta)
                             }
-                            levelHud=axis
-                        },
-                        onDragEnd={finish()},
-                        onDragCancel={finish()}
-                    )
+                            if(completed&&axis==PrestigePolicy.Adjustment.EPISODE){
+                                when(PrestigePolicy.episodeStep(total,110.dp.toPx(),episode,episodes)){
+                                    1->latestNext()
+                                    -1->latestPrevious()
+                                }
+                            }
+                        }finally{adjusting=false;levelRevision++}
+                    }
                 }finally{adjusting=false;levelHud=null}
             })
         // Gradient is an independent, non-interactive plane, not a container for every action.

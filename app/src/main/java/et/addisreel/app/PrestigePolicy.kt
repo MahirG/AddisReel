@@ -25,9 +25,19 @@ internal object PrestigePolicy {
     fun acceptDoubleTap(modal:Boolean,dragging:Boolean,loading:Boolean,ended:Boolean,hasSeries:Boolean,busy:Boolean,liked:Boolean):Boolean =
         hasSeries&&!modal&&!dragging&&!loading&&!ended&&!busy&&!liked
     // Lock the dominant swipe axis once touch slop has been crossed.
-    enum class Adjustment { VOLUME, BRIGHTNESS }
-    fun adjustment(dx:Float,dy:Float):Adjustment =
-        if(kotlin.math.abs(dx)>=kotlin.math.abs(dy))Adjustment.VOLUME else Adjustment.BRIGHTNESS
+    enum class Adjustment { VOLUME, BRIGHTNESS, EPISODE, NONE }
+    const val brightnessBottomFraction=.75f
+    const val volumeRightStartFraction=.70f
+    fun volumeBottom(height:Float,compact:Boolean,footerBottom:Float):Float =
+        (height-if(compact)62f+railActionHeight else railBottom(footerBottom)+4*railActionHeight+3*railGap).coerceIn(0f,height.coerceAtLeast(0f))
+    fun adjustment(dx:Float,dy:Float,startX:Float,startY:Float,width:Float,height:Float,volumeBottom:Float):Adjustment {
+        if(width<=0f||height<=0f||startX !in 0f..width||startY !in 0f..height)return Adjustment.NONE
+        if(kotlin.math.abs(dx)>=kotlin.math.abs(dy))
+            return if(startY<=height*brightnessBottomFraction)Adjustment.BRIGHTNESS else Adjustment.NONE
+        return if(startX>=width*volumeRightStartFraction&&startY<=volumeBottom)Adjustment.VOLUME else Adjustment.EPISODE
+    }
+    fun episodeStep(deltaY:Float,threshold:Float,episode:Int,episodes:Int):Int =
+        when{deltaY < -threshold && episode<episodes->1;deltaY > threshold && episode>1->-1;else->0}
     fun adjustedLevel(start:Float,delta:Float,span:Float,min:Float=0f):Float =
         (start+delta/span.coerceAtLeast(1f)).coerceIn(min,1f)
     fun shouldBurst(liked:Boolean,busy:Boolean,reduced:Boolean,clean:Boolean):Boolean = !liked&&!busy&&!reduced&&!clean

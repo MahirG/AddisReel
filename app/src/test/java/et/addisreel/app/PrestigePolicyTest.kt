@@ -61,11 +61,25 @@ class PrestigePolicyTest {
         assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,true,true,false,false))
         assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,false,false,false,false))
     }
-    @Test fun swipeAxisLocksToTheDominantDirection(){
-        assertEquals(PrestigePolicy.Adjustment.VOLUME,PrestigePolicy.adjustment(30f,5f))
-        assertEquals(PrestigePolicy.Adjustment.VOLUME,PrestigePolicy.adjustment(-30f,5f))
-        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,PrestigePolicy.adjustment(4f,-30f))
-        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,PrestigePolicy.adjustment(4f,30f))
+    @Test fun gesturesRespectStartingZoneAndDominantDirection(){
+        val w=400f;val h=800f;val bottom=PrestigePolicy.volumeBottom(h,false,64f)
+        assertEquals(452f,bottom,0f)
+        fun gesture(dx:Float,dy:Float,x:Float,y:Float)=PrestigePolicy.adjustment(dx,dy,x,y,w,h,bottom)
+        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,gesture(40f,4f,20f,50f))
+        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,gesture(-40f,4f,390f,600f))
+        assertEquals(PrestigePolicy.Adjustment.NONE,gesture(40f,4f,20f,601f))
+        assertEquals(PrestigePolicy.Adjustment.VOLUME,gesture(3f,-40f,390f,20f))
+        assertEquals(PrestigePolicy.Adjustment.VOLUME,gesture(3f,40f,300f,bottom))
+        assertEquals(PrestigePolicy.Adjustment.EPISODE,gesture(3f,-40f,150f,100f))
+        assertEquals(PrestigePolicy.Adjustment.EPISODE,gesture(3f,40f,390f,bottom+1))
+        assertEquals(682f,PrestigePolicy.volumeBottom(h,true,126f),0f)
+    }
+    @Test fun episodeSwipesRespectThresholdAndSeriesLimits(){
+        assertEquals(1,PrestigePolicy.episodeStep(-120f,110f,1,3))
+        assertEquals(-1,PrestigePolicy.episodeStep(120f,110f,2,3))
+        assertEquals(0,PrestigePolicy.episodeStep(-120f,110f,3,3))
+        assertEquals(0,PrestigePolicy.episodeStep(120f,110f,1,3))
+        assertEquals(0,PrestigePolicy.episodeStep(50f,110f,2,3))
     }
     @Test fun swipeLevelsStayWithinValidLimits(){
         assertEquals(.7f,PrestigePolicy.adjustedLevel(.5f,20f,100f),.001f)
