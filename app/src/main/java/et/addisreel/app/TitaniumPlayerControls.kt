@@ -90,9 +90,9 @@ private fun timeLabel(ms:Long):String {
     val footerEnter=if(reduced)EnterTransition.None else fadeIn(tween(enterMs))+slideInVertically(tween(enterMs,easing=LinearOutSlowInEasing)){ it/8 }
     val footerExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+slideOutVertically(tween(exitMs,easing=FastOutSlowInEasing)){ it/8 }
     fun interact(){visible=true;interaction++}
-    val currentTap by rememberUpdatedState({visible=!visible;interaction++})
+    val currentTap by rememberUpdatedState({if(!modalOpen&&!dragging){visible=!visible;interaction++}})
     val currentDoubleTap by rememberUpdatedState({
-        if(!clean&&seriesId.isNotBlank()&&!social.likeBusy){
+        if(!modalOpen&&!dragging&&!loading&&!ended&&!clean&&seriesId.isNotBlank()&&!social.likeBusy){
             if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++
             if(social.summary?.liked!=true)action("like",true)
         }
@@ -154,17 +154,17 @@ private fun timeLabel(ms:Long):String {
             }
         }else AnimatedVisibility(controlVisible&&!modalOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
             Row(Modifier.background(Color(0x80101318),RoundedCornerShape(28.dp)).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-                IconButton(enabled=canSeek,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,-10_000))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
-                IconButton(onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
-                IconButton(enabled=canSeek,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,10_000))}){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
+                SignatureIconButton(enabled=canSeek,haptic=true,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,-10_000))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
+                SignatureIconButton(haptic=true,onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
+                SignatureIconButton(enabled=canSeek,haptic=true,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,10_000))}){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
             }
         }
         AnimatedVisibility((visible||ended)&&!modalOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick=onCinema){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White)}
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
-                IconButton(onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
+                SignatureIconButton(haptic=true,onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
+                SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
         AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),enter=footerEnter,exit=footerExit){
