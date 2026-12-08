@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
@@ -256,7 +258,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                         Text(c.author+(if(c.status=="pending")" · Awaiting review" else ""),style=MaterialTheme.typography.labelMedium,color=Color(0xFFD6E2F4))
                         if(c.parent.isNotBlank())Text("Reply",style=MaterialTheme.typography.labelSmall)
                         Text(c.body,style=MaterialTheme.typography.bodyMedium)
-                        Row(verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
                             if(c.status=="visible"){
                                 TextButton(onClick={mutate("/comments/${c.id}/like","PUT",JSONObject().put("active",!c.liked))},enabled=!sending){Text((if(c.liked)"♥ " else "♡ ")+c.likes)}
                                 TextButton(onClick={reply=c;edit=null;draft="";pendingId=UUID.randomUUID().toString()}){Text("Reply")}
