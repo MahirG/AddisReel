@@ -47,13 +47,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -255,7 +252,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1,j.optLong("created_at",0))}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun CinemaCommentsSheet(state:CinemaSocialState,player:ExoPlayer,series:String,episode:Int){
+@Composable internal fun CinemaCommentsSheet(state:CinemaSocialState,series:String,episode:Int){
     if(!state.commentsOpen||series.isBlank())return
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -279,12 +276,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     val listState=rememberLazyListState()
     var focusRequest by remember{mutableIntStateOf(0)}
     LaunchedEffect(focusRequest){if(focusRequest>0){composerFocus.requestFocus();keyboard?.show()}}
-    val lifecycle=LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(player){
-        val wasPlaying=player.playWhenReady
-        player.pause()
-        onDispose{if(wasPlaying&&lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))runCatching{if(player.playbackState!=androidx.media3.common.Player.STATE_ENDED)player.play()}}
-    }
+    // The conversation overlay never owns playback. Preserve the user's play/pause choice.
     suspend fun load(offset:Int){
         val result=CinemaSocialApi.request(context,base+"/comments?sort=$sort&offset=$offset")
         val array=result.getJSONArray("comments")
