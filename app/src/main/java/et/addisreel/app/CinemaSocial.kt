@@ -422,12 +422,20 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
 }
 @Composable private fun ShareDestinationStrip(destinations:List<ShareDestination>,onShare:(String)->Unit){
     val context=LocalContext.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        destinations.forEach{destination->
-            val icon=remember(destination.pkg){runCatching{context.packageManager.getApplicationIcon(destination.pkg).toBitmap(96,96).asImageBitmap()}.getOrNull()}
-            Column(Modifier.width(72.dp).heightIn(min=64.dp).clickable{onShare(destination.pkg)}.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                if(icon!=null)Image(icon,null,modifier=Modifier.size(38.dp)) else Icon(Icons.Filled.Share,null,modifier=Modifier.size(38.dp),tint=AddisCinema.accent)
-                Text(destination.label,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val columns=(maxWidth.value/64f).toInt().coerceIn(1,5)
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            destinations.chunked(columns).forEach{group->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    group.forEach{destination->
+                        val icon=remember(destination.pkg){runCatching{context.packageManager.getApplicationIcon(destination.pkg).toBitmap(96,96).asImageBitmap()}.getOrNull()}
+                        Column(Modifier.weight(1f).heightIn(min=60.dp).clickable{onShare(destination.pkg)}.padding(vertical=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            if(icon!=null)Image(icon,null,modifier=Modifier.size(30.dp)) else Icon(Icons.Filled.Share,null,modifier=Modifier.size(30.dp),tint=AddisCinema.accent)
+                            Text(destination.label,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(columns-group.size){Spacer(Modifier.weight(1f))}
+                }
             }
         }
     }
