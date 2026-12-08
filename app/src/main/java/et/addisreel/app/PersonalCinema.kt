@@ -18,46 +18,26 @@ import androidx.compose.ui.unit.dp
 
 @Composable internal fun PersonalCinemaHeader(name:String,insights:PersonalCinemaPolicy.Insights,onName:(String)->Unit,onSaved:()->Unit,onCompleted:()->Unit,onContinue:()->Unit,onHistory:()->Unit){
     var editing by remember{mutableStateOf(false)}
-    val compact=LocalDensity.current.fontScale>=1.5f
-    Card(shape=RoundedCornerShape(AddisRadius.sheet),modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(AddisColors.accent.copy(alpha=.10f),AddisColors.elevated,AddisColors.surface))).padding(18.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                Box(Modifier.size(52.dp).background(AddisColors.background,CircleShape).border(1.dp,AddisColors.accent.copy(alpha=.35f),CircleShape),contentAlignment=Alignment.Center){
-                    if(name.isBlank())Icon(Icons.Default.Person,null,tint=AddisColors.accent,modifier=Modifier.size(28.dp))
-                    else Text(name.take(1).uppercase(),style=AddisType.headline,color=AddisColors.accent)
-                }
-                Column(Modifier.weight(1f)){
-                    Text(name.ifBlank{"Your cinema"},style=AddisScript.style(name,AddisType.headline),color=AddisColors.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text("Personal viewing space · This device",style=AddisType.caption,color=AddisColors.textSecondary)
-                }
-                SignatureIconButton(onClick={editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit local profile name",tint=AddisColors.accent)}
+    // One quiet identity panel instead of a dashboard of oversized metric tiles.
+    Column(Modifier.fillMaxWidth().background(
+        Brush.linearGradient(listOf(AddisColors.elevated,AddisColors.surface,AddisColors.surface)),RoundedCornerShape(22.dp))
+        .padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.size(44.dp).background(AddisColors.background,CircleShape),contentAlignment=Alignment.Center){
+                if(name.isBlank())Icon(Icons.Default.Person,null,tint=AddisColors.textSecondary,modifier=Modifier.size(24.dp))
+                else Text(name.take(1).uppercase(),style=AddisType.headline,color=AddisColors.textPrimary)
             }
-            HorizontalDivider(color=AddisColors.border.copy(alpha=.4f))
-            if(compact){
-                PersonalMetric(insights.saved,"Saved stories",Icons.Default.BookmarkBorder,onSaved)
-                PersonalMetric(insights.inProgress,"In progress",Icons.Default.PlayCircle,onContinue)
-                PersonalMetric(insights.completedSeries,"Finished series",Icons.Default.CheckCircle,onCompleted)
-                PersonalMetric(insights.completedEpisodes,"Episodes completed",Icons.Default.History,onHistory)
-            }else{
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Box(Modifier.weight(1f)){PersonalMetric(insights.saved,"Saved",Icons.Default.BookmarkBorder,onSaved)}
-                    Box(Modifier.weight(1f)){PersonalMetric(insights.inProgress,"In progress",Icons.Default.PlayCircle,onContinue)}
-                }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Box(Modifier.weight(1f)){PersonalMetric(insights.completedSeries,"Finished series",Icons.Default.CheckCircle,onCompleted)}
-                    Box(Modifier.weight(1f)){PersonalMetric(insights.completedEpisodes,"Episodes completed",Icons.Default.History,onHistory)}
-                }
+            Column(Modifier.weight(1f)){
+                Text(name.ifBlank{"Your cinema"},style=AddisScript.style(name,AddisType.subtitle),color=AddisColors.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text("Personal collection · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
             }
-            insights.favoriteGenre?.let{genre->
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Icon(Icons.Default.Movie,null,tint=AddisColors.accent,modifier=Modifier.size(18.dp))
-                    Column(Modifier.weight(1f)){
-                        Text("Most completed genre",style=AddisType.caption,color=AddisColors.textSecondary)
-                        Text(genre,style=AddisScript.style(genre,AddisType.action),color=AddisColors.textPrimary)
-                    }
-                }
-            }
-            Text("Counts reflect available stories and local episode-completion records.",style=AddisType.caption,color=AddisColors.textMuted)
+            SignatureIconButton(onClick={editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit local profile name",tint=AddisColors.textSecondary)}
+        }
+        HorizontalDivider(color=AddisColors.border.copy(alpha=.45f))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            SignatureLibraryMetric(insights.saved,"Saved",Modifier.weight(1f),onSaved)
+            SignatureLibraryMetric(insights.inProgress,"In progress",Modifier.weight(1f),onContinue)
+            SignatureLibraryMetric(insights.completedSeries,"Finished",Modifier.weight(1f),onCompleted)
         }
     }
     if(editing){
@@ -70,11 +50,11 @@ import androidx.compose.ui.unit.dp
         },confirmButton={TextButton(onClick={onName(PersonalCinemaPolicy.validName(draft));editing=false}){Text("Save")}},dismissButton={TextButton(onClick={editing=false}){Text("Cancel")}})
     }
 }
-@Composable private fun PersonalMetric(value:Int,label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit){
-    Surface(onClick=onClick,modifier=Modifier.fillMaxWidth().heightIn(min=78.dp),shape=RoundedCornerShape(AddisRadius.large),color=AddisColors.background){
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(value.toString(),style=AddisType.statistics,color=AddisColors.accent,modifier=Modifier.weight(1f));Icon(icon,null,tint=AddisColors.accent,modifier=Modifier.size(18.dp))}
-            Text(label,style=AddisType.caption,color=AddisColors.textSecondary)
+@Composable private fun SignatureLibraryMetric(value:Int,label:String,modifier:Modifier,onClick:()->Unit){
+    Surface(onClick=onClick,modifier=modifier.heightIn(min=54.dp),shape=RoundedCornerShape(10.dp),color=androidx.compose.ui.graphics.Color.Transparent){
+        Column(Modifier.padding(vertical=5.dp,horizontal=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(value.toString(),style=AddisType.subtitle,color=AddisColors.textPrimary)
+            Text(label,style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
