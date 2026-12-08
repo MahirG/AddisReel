@@ -719,11 +719,11 @@ private fun AddisReelApp() {
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     if (episode < selected.episodes) selectEpisode(episode + 1)
-                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, onControls = { activePlayer ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, onControls = { activePlayer, isLoading ->
                                     TitaniumPlayerControls(
                                         player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
-                                        title=selected.title, genre=selected.genre, saved=selected.title in saved,
-                                        onSave={toggleSaved(selected.title)}, onDetails={detailDrama=selected},
+                                        title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,saved=selected.title in saved,loading=isLoading,
+                                        onSave={active->if(active!=(selected.title in saved))toggleSaved(selected.title)}, onDetails={detailDrama=selected},
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
                                         onCinema={if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true}, onPrevious={if(episode>1)selectEpisode(episode-1)},
                                         onNext={if(episode<selected.episodes)selectEpisode(episode+1)}, onEpisodes={showEpisodes=true},
@@ -1337,7 +1337,7 @@ private fun AddisReelApp() {
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, onControls: @Composable (ExoPlayer) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, onControls: @Composable (ExoPlayer, Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -1692,8 +1692,8 @@ private fun AddisReelApp() {
             },
             modifier = Modifier.fillMaxSize()
         )
-        if (!playbackEnded && !playbackError && !buffering && inForeground) onControls(player)
-        if (cinemaMode && (playbackEnded || playbackError || buffering)) {
+        if (!playbackEnded && !playbackError && inForeground) onControls(player, buffering)
+        if (cinemaMode && (playbackEnded || playbackError)) {
             IconButton(onClick=onExitCinema,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xB8101318),RoundedCornerShape(18.dp))) {
                 Icon(Icons.Default.FullscreenExit,"Exit cinema",tint=AddisCinema.accent)
             }
