@@ -1622,7 +1622,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     val currentOnWatchedToEnd by rememberUpdatedState(onWatchedToEnd)
     val currentOnPlaybackUrlExpired by rememberUpdatedState(onPlaybackUrlExpired)
     LaunchedEffect(playbackEnded, hasNextEpisode, autoPlayNext, episodeKey,socialOverlayOpen,externalOverlayOpen,inForeground) {
-        if (playbackEnded && hasNextEpisode && autoPlayNext && !nextRequested && !socialOverlayOpen && !externalOverlayOpen && inForeground) {
+        if (PrestigePolicy.shouldAutoAdvance(playbackEnded,hasNextEpisode,autoPlayNext,nextRequested,socialOverlayOpen,externalOverlayOpen,inForeground)) {
             nextCountdown = 3
             while (nextCountdown > 0 && !nextRequested) {
                 delay(1000L)
