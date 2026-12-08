@@ -285,9 +285,7 @@ private fun AddisReelApp() {
     var videoQuality by remember {
         mutableStateOf(preferences.getString("cinema_quality", "Auto") ?: "Auto")
     }
-    var qualityMenuExpanded by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableStateOf(preferences.getFloat("cinema_playback_speed", 1f).coerceIn(0.75f, 1.5f)) }
-    var speedMenuExpanded by remember { mutableStateOf(false) }
     var autoNextEnabled by remember { mutableStateOf(preferences.getBoolean("cinema_auto_next", true)) }
     var discoverQuery by remember { mutableStateOf("") }
     var homeSearchExpanded by remember { mutableStateOf(false) }
@@ -343,7 +341,7 @@ private fun AddisReelApp() {
         selected = drama
         showEpisodes = false
         showFullDescription = false
-        cinemaMode = false
+        cinemaMode = true
         episode = savedResumeEpisode(drama)
     }
     fun selectEpisode(next: Int) {
@@ -483,7 +481,7 @@ private fun AddisReelApp() {
     }
     // Predictable Android Back: exit fullscreen first, then return to Home instead
     // of closing the app and losing the user's place in the current episode.
-    BackHandler(enabled = cinemaMode && tab == 0) { cinemaMode = false }
+    BackHandler(enabled = cinemaMode && tab == 0 && !showEpisodes && detailDrama == null) { cinemaMode = false; tab = 1 }
     BackHandler(
         enabled = !cinemaMode && !showEpisodes && detailDrama == null && !confirmClearHistory &&
             (tab != 1 || homeSearchExpanded)
@@ -612,40 +610,19 @@ private fun AddisReelApp() {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items((1..selected.episodes).toList()) { number ->
-                            val active = number == episode
-                            val watched = number.toString() in watchedEpisodes
-                            Surface(
-                                onClick = { selectEpisode(number); showEpisodes = false },
-                                shape = RoundedCornerShape(AddisRadius.medium),
-                                color = if (active) AddisColors.selected else AddisColors.elevated,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = AddisSpacing.standard, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        if (active) Icons.Default.PlayCircle else if (watched) Icons.Default.CheckCircle else Icons.Default.Movie,
-                                        contentDescription = null,
-                                        tint = if (active || watched) Gold else AddisColors.textSecondary
-                                    )
-                                    Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Episode $number", fontWeight = AddisTypeWeight.strong)
-                                        Text(
-                                            when {
-                                                active -> "Now playing"
-                                                watched -> "Watched"
-                                                number == lastReached -> "Continue here"
-                                                else -> "Tap to watch"
-                                            },
-                                            fontSize = AddisTypeSize.micro,
-                                            color = if (active || watched || number == lastReached) Gold else AddisColors.textSecondary
-                                        )
+                        items((1..selected.episodes).toList().chunked(4)) { numbers ->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                numbers.forEach{number->
+                                    val active=number==episode
+                                    val watched=number.toString() in watchedEpisodes
+                                    Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)AddisColors.selected else AddisColors.surface){
+                                        Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                            Icon(if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active||watched)Gold else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
+                                            Text("$number",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
+                                        }
                                     }
-
                                 }
+                                repeat(4-numbers.size){Spacer(Modifier.weight(1f))}
                             }
                         }
                     }
@@ -677,7 +654,7 @@ private fun AddisReelApp() {
                     when(route){
                         0->{tab=1;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
                         1->{tab=1;homeSearchExpanded=true}
-                        2->tab=0
+                        2->{tab=0;cinemaMode=true}
                         3->tab=2
                         4->navigatePremium(0)
                     }
@@ -707,9 +684,9 @@ private fun AddisReelApp() {
                                             dragDistance += dragAmount
                                         },
                                         onDragEnd = {
-                                            if (dragDistance < -110f && episode < selected.episodes) {
+                                            if (dragDistance < -110.dp.toPx() && episode < selected.episodes) {
                                                 selectEpisode(episode + 1)
-                                            } else if (dragDistance > 110f && episode > 1) {
+                                            } else if (dragDistance > 110.dp.toPx() && episode > 1) {
                                                 selectEpisode(episode - 1)
                                             }
                                             dragDistance = 0f
@@ -742,11 +719,13 @@ private fun AddisReelApp() {
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     if (episode < selected.episodes) selectEpisode(episode + 1)
-                                }, onExitCinema = { cinemaMode = false }, cinemaMode = cinemaMode, onControls = { activePlayer ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, onControls = { activePlayer ->
                                     TitaniumPlayerControls(
                                         player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
+                                        title=selected.title, genre=selected.genre, saved=selected.title in saved,
+                                        onSave={toggleSaved(selected.title)}, onDetails={detailDrama=selected},
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
-                                        onCinema={cinemaMode=!cinemaMode}, onPrevious={if(episode>1)selectEpisode(episode-1)},
+                                        onCinema={if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true}, onPrevious={if(episode>1)selectEpisode(episode-1)},
                                         onNext={if(episode<selected.episodes)selectEpisode(episode+1)}, onEpisodes={showEpisodes=true},
                                         onQuality={mode->videoQuality=mode;preferences.edit().putString("cinema_quality",mode).apply()},
                                         onSpeed={speed->playbackSpeed=speed;preferences.edit().putFloat("cinema_playback_speed",speed).apply()},
@@ -789,53 +768,19 @@ private fun AddisReelApp() {
                                     Text("Swipe up for next episode · down for previous", fontSize = AddisTypeSize.micro, color=Color.Gray)
                                 }
                             }
-                            if (videoUrl == null) AddisIconAction(onClick = { cinemaMode = !cinemaMode }, modifier = Modifier.align(Alignment.TopEnd).padding(AddisSpacing.compact).background(Color(0x990C0C10), RoundedCornerShape(50))) {
+                            if (videoUrl == null) AddisIconAction(onClick = { if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true }, modifier = Modifier.align(Alignment.TopEnd).padding(AddisSpacing.compact).background(Color(0x990C0C10), RoundedCornerShape(50))) {
                                 Icon(if (cinemaMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, contentDescription = if (cinemaMode) "Exit cinema mode" else "Cinema mode", tint = AddisCinema.accent)
                             }
                         }
-                        if (!cinemaMode) Column(Modifier.weight(.72f).fillMaxWidth().background(AddisCinema.playerBackground).verticalScroll(rememberScrollState()).padding(AddisSpacing.standard)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AddisSpacing.compact), verticalAlignment = Alignment.CenterVertically) {
-                                AddisFilledIconAction(onClick = { toggleSaved(selected.title) }) {
-                                    Icon(if (selected.title in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = "Save series")
+                        if (!cinemaMode) {
+                            Row(Modifier.fillMaxWidth().background(AddisCinema.playerBackground).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(selected.title,style=AddisScript.style(selected.title,AddisType.title),color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    Text("${selected.genre} · Episode $episode of ${selected.episodes}",color=AddisCinema.muted,style=MaterialTheme.typography.labelSmall)
                                 }
-                                AddisFilledIconAction(onClick = { showEpisodes = true }) {
-                                    Icon(Icons.Default.VideoLibrary, contentDescription = "Choose episode")
-                                }
-                                AddisFilledIconAction(onClick = { detailDrama = selected }) {
-                                    Icon(Icons.Default.Info, contentDescription = "Series information")
-                                }
+                                AddisIconAction(onClick={detailDrama=selected}) {Icon(Icons.Default.Info,"Story details",tint=AddisCinema.accent)}
+                                AddisIconAction(onClick={toggleSaved(selected.title)}){Icon(if(selected.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,"Save series",tint=AddisCinema.accent)}
                             }
-
-                                Text("${selected.genre.uppercase()}  ·  EPISODE $episode / ${selected.episodes}", color=AddisCinema.accent, fontWeight=AddisTypeWeight.strong,fontSize = AddisTypeSize.caption)
-                                Text(selected.title,style=AddisScript.style(selected.title,AddisType.headline),color=AddisCinema.text,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(8.dp))
-                                @Suppress("UNUSED_VARIABLE") val completionRevision=libraryCompletionRevision
-                                val completedEpisodes=preferences.getStringSet("watched_"+selected.title,emptySet())?.toSet().orEmpty()
-                                val completedCount=(1..selected.episodes).count{it.toString() in completedEpisodes}
-                                LinearProgressIndicator(progress = { completedCount.toFloat() / selected.episodes.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth().height(4.dp), color = AddisCinema.accent, trackColor = Color(0xFF333A45))
-                                Text("$completedCount of ${selected.episodes} completed",color=AddisCinema.muted,style=MaterialTheme.typography.labelSmall)
-                                Text(selected.description, modifier = Modifier.clickable { showFullDescription = !showFullDescription }, maxLines = if (showFullDescription) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, color=Color.LightGray)
-                                Text(if (showFullDescription) "Show less" else "More about this story", modifier = Modifier.clickable { showFullDescription = !showFullDescription }, fontSize = AddisTypeSize.micro, color = AddisCinema.accent)
-                                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                                    AddisTextButton(onClick={showEpisodes=true}) { Icon(Icons.Default.List,contentDescription=null); Spacer(Modifier.width(6.dp)); Text("Episodes  •  $episode / ${selected.episodes}") }
-                                    AddisTextButton(onClick = {
-                                        autoNextEnabled = !autoNextEnabled
-                                        preferences.edit().putBoolean("cinema_auto_next", autoNextEnabled).apply()
-                                    }) {
-                                        Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(17.dp))
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(if (autoNextEnabled) "Auto-next on" else "Auto-next off", fontSize = AddisTypeSize.micro)
-                                    }
-                                }
-                                Spacer(Modifier.height(12.dp))
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                    AddisOutlinedButton(onClick={selectEpisode(episode-1)},enabled=episode>1) { Icon(Icons.Default.SkipPrevious,contentDescription="Previous episode") }
-                                    AddisButton(onClick={selectEpisode(episode+1)},enabled=episode<selected.episodes) { Icon(Icons.Default.SkipNext,null); Text("Next episode") }
-
-                                }
-                            }
-                        if (!cinemaMode) LazyRow(contentPadding=PaddingValues(horizontal=AddisSpacing.standard), horizontalArrangement=Arrangement.spacedBy(AddisSpacing.small)) {
-                            items(catalog, key={ it.id.ifBlank { it.title } }) { drama -> AddisChoiceChip(selected=selected==drama,onClick={selectDrama(drama)},label={Text(drama.title,maxLines=1,overflow=TextOverflow.Ellipsis)}) }
                         }
                     }
                     1 -> {
@@ -935,14 +880,14 @@ private fun AddisReelApp() {
                                     }
                                 }
                             )
-                            if (homeSearchExpanded) Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(AddisSpacing.compact),
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(AddisSpacing.small)
                             ) {
                                 genres.forEach { genre ->
                                     AddisChoiceChip(
                                         selected = discoverGenre == genre,
-                                        onClick = { discoverGenre = genre },
+                                        onClick = { discoverGenre = genre; if(genre!="All")homeSearchExpanded=true },
                                         label = { Text(genre) }
                                     )
                                 }
@@ -984,7 +929,7 @@ private fun AddisReelApp() {
                                     colors = CardDefaults.elevatedCardColors(containerColor = AddisColors.elevated)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
-                                        Box(Modifier.fillMaxWidth().heightIn(min=240.dp,max=360.dp).aspectRatio(1.12f).background(AddisColors.posterPlaceholder)) {
+                                        Box(Modifier.fillMaxWidth().heightIn(min=280.dp,max=440.dp).aspectRatio(.88f).background(AddisColors.posterPlaceholder)) {
                                             if (featured.posterUrl == null) Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.align(Alignment.Center).size(48.dp))
                                             if (featured.posterUrl != null) {
                                                 AsyncImage(model = posterModel(featured.posterUrl, 960, 1080), contentDescription = "Featured drama poster", contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
@@ -995,6 +940,7 @@ private fun AddisReelApp() {
                                             Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                                 Text(if(featured.id.isNotBlank()) "YOUR FEATURED STORY" else "CATALOG PREVIEW", color = AddisCinema.accent, fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.caption, letterSpacing = 1.sp)
                                                 Text(featured.title, style=AddisScript.style(featured.title, AddisType.display), color=AddisCinema.text, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                                Text("${featured.genre} · ${featured.episodes} episodes",color=AddisCinema.accent,style=MaterialTheme.typography.labelMedium)
                                             }
                                             if(featuredTitles.size>1) Surface(color=Color(0xCC101318),shape=RoundedCornerShape(24.dp),modifier=Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                                                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -1005,8 +951,7 @@ private fun AddisReelApp() {
                                             }
                                         }
                                         Column(Modifier.padding(horizontal = 18.dp, vertical = AddisSpacing.compact), verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
-                                        Text(featured.genre + "  •  " + featured.episodes + " episodes", color = AddisColors.textSecondary)
-                                        Text(featured.description, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = AddisTypeSize.bodySmall, lineHeight = AddisLineHeight.description, color = AddisColors.textPrimary)
+                                        Text(featured.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)
                                         val featuredResume = PlaybackPolicy.resumeEpisode(
                                             preferences.getInt("episode_" + featured.title, 1),
                                             featured.episodes,
@@ -1606,12 +1551,12 @@ private fun AddisReelApp() {
     }
     LaunchedEffect(player, nextEpisodeUrl, nextEpisodeFetchedAtMs, isOnline, isMetered, inForeground) {
         val upcoming = nextEpisodeUrl
-        if (upcoming != null && hasNextEpisode && isOnline && !isMetered && inForeground) {
+        if (upcoming != null && hasNextEpisode && isOnline && (!isMetered || PlaybackPolicy.canWarmHlsManifest(upcoming)) && inForeground) {
             while (true) {
                 delay(1_000L)
                 val duration = player.duration
                 val remaining = duration - player.currentPosition
-                if (player.isPlaying && duration > 0L && remaining in 1L..25_000L) {
+                if (player.isPlaying && duration > 0L && remaining in 1L..25_000L && player.bufferedPosition - player.currentPosition >= minOf(remaining, 8_000L)) {
                     // Do not spend bandwidth warming a link that may have expired.
                     if (PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(), nextEpisodeFetchedAtMs, 45_000L)) {
                         NextEpisodePreloader.warmNextEpisodeOnUnmeteredNetwork(context, upcoming, StreamCache.get(context))

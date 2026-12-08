@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
  * used by the active player, and only near the end of the current episode.
  *
  * HLS playback remains adaptive: prefetch only its tiny master playlist, not
- * video segments or entire episodes. Never prefetch on metered networks.
+ * video segments or entire episodes. Only the small HLS manifest may be prefetched on metered networks.
  */
 internal object NextEpisodePreloader {
     private const val MP4_MAX_BYTES = 256 * 1024
@@ -34,7 +34,7 @@ internal object NextEpisodePreloader {
         if (!mp4 && !manifest) return false
         val maxBytes = if (mp4) MP4_MAX_BYTES else HLS_MANIFEST_MAX_BYTES
         val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (connectivity.isActiveNetworkMetered) return false
+        if (connectivity.isActiveNetworkMetered && mp4) return false
         val network = connectivity.activeNetwork ?: return false
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return false

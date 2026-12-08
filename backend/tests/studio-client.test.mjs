@@ -99,3 +99,10 @@ test("Smart Paste reuses already-saved titles rather than overwriting on the new
  assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
  assert.equal(series.status,"published");
 });
+
+test("Cinema Elite keeps primary upload and processing controls unique and advanced tools collapsed",()=>{
+ for(const id of ["quickVideo","quickStart","processingJobs","refreshProcessing","processingState","uploadHls","queueProcessing","mediaNotice"]){assert.equal((studioHtml.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);}
+ assert.match(studioHtml,/<details class="studioTools"><summary>Artwork &amp; advanced media tools/);
+ assert.match(clientScript,/Waiting for a processing slot/);
+ assert.match(clientScript,/Ready to review/);
+});
