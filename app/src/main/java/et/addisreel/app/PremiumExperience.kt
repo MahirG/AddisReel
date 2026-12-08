@@ -116,7 +116,7 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
             .padding(horizontal=AddisSpacing.standard,vertical=AddisSpacing.standard),
         verticalArrangement=Arrangement.spacedBy(AddisSpacing.comfortable)
     ){
-        PremiumHero(onExplore=onExplore,onUpdates={section=2})
+        if(section==0) PremiumHero(onExplore=onExplore,onUpdates={section=2})
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
             listOf(
                 R.string.premium_section_premieres,
@@ -158,17 +158,17 @@ private fun PremiumHero(onExplore:()->Unit,onUpdates:()->Unit){
     val compact=LocalConfiguration.current.screenWidthDp<400 && LocalDensity.current.fontScale>=1.65f
     var expanded by remember { mutableStateOf(false) }
     Card(shape=RoundedCornerShape(26.dp),
-        colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1721)),
+        colors=CardDefaults.cardColors(containerColor=Color(0xFF232933)),
         modifier=Modifier.fillMaxWidth()){
         Column(Modifier.background(Brush.linearGradient(listOf(
-            Color(0xFF17121B),Color(0xFF342338),Color(0xFF533B26))))
+            Color(0xFF101318),Color(0xFF333A45),Color(0xFF394555))))
             .padding(if(compact)14.dp else 22.dp),
             verticalArrangement=Arrangement.spacedBy(if(compact)8.dp else 13.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                Icon(Icons.Default.Diamond,null,Modifier.size(18.dp),tint=Color(0xFFFFDB91))
+                Icon(Icons.Default.Diamond,null,Modifier.size(18.dp),tint=Color(0xFFD6E2F4))
                 Text(
                     if(compact)"ADDISREEL" else stringResource(R.string.premium_eyebrow),
-                    color=Color(0xFFFFDB91),
+                    color=Color(0xFFD6E2F4),
                     style=MaterialTheme.typography.labelMedium,
                     fontWeight=FontWeight.Bold,
                     letterSpacing=if(compact)0.sp else 1.sp
@@ -182,7 +182,7 @@ private fun PremiumHero(onExplore:()->Unit,onUpdates:()->Unit){
             )
             if(!compact || expanded) {
                 Text(stringResource(R.string.premium_hero_subtitle),
-                    color=Color(0xFFE7DCE8),
+                    color=Color(0xFFE2E8F0),
                     style=if(compact)MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
             }
             if(compact){
