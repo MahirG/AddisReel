@@ -2,7 +2,7 @@ name: Publish AddisReel in-app update
 on:
   # Explicit one-time promotion per tested, versioned branch; never publish on arbitrary pushes.
   push:
-    branches: ['feature/android-v080-cinematic-experience', 'feature/android-v090-continuity-polish', 'feature/addisreel-v100-foundation', 'feature/addisreel-v110-smart-discovery', 'feature/addisreel-v120-fast-start', 'feature/addisreel-v130-network-smart-player', 'feature/addisreel-v140-watch-integrity', 'feature/addisreel-v150-design-system', 'feature/addisreel-v160-native-creator-studio', 'feature/addisreel-creator-studio-phase3-premieres', 'feature/addisreel-v180-cinematic-signature', 'feature/addisreel-v200-titanium-premiere', 'feature/addisreel-v300-cinema-elite', 'feature/addisreel-v310-social-signature']
+    branches: ['feature/android-v080-cinematic-experience', 'feature/android-v090-continuity-polish', 'feature/addisreel-v100-foundation', 'feature/addisreel-v110-smart-discovery', 'feature/addisreel-v120-fast-start', 'feature/addisreel-v130-network-smart-player', 'feature/addisreel-v140-watch-integrity', 'feature/addisreel-v150-design-system', 'feature/addisreel-v160-native-creator-studio', 'feature/addisreel-creator-studio-phase3-premieres', 'feature/addisreel-v180-cinematic-signature', 'feature/addisreel-v200-titanium-premiere', 'feature/addisreel-v300-cinema-elite', 'feature/addisreel-v310-social-signature', 'feature/addisreel-v350-cinema-prestige']
     paths:
       - '.release/0.8.0-publish.json'
       - '.release/0.9.0-publish.json'
@@ -18,6 +18,7 @@ on:
       - '.release/2.0.0-publish.json'
       - '.release/3.0.0-publish.json'
       - '.release/3.1.0-publish.json'
+      - '.release/3.5.0-publish.json'
   workflow_dispatch:
     inputs:
       release_notes:
@@ -40,7 +41,7 @@ jobs:
   publish:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.confirm_publish == 'PUBLISH') ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/feature/android-v080-cinematic-experience' || github.ref == 'refs/heads/feature/android-v090-continuity-polish' || github.ref == 'refs/heads/feature/addisreel-v100-foundation' || github.ref == 'refs/heads/feature/addisreel-v110-smart-discovery' || github.ref == 'refs/heads/feature/addisreel-v120-fast-start' || github.ref == 'refs/heads/feature/addisreel-v130-network-smart-player' || github.ref == 'refs/heads/feature/addisreel-v140-watch-integrity' || github.ref == 'refs/heads/feature/addisreel-v150-design-system' || github.ref == 'refs/heads/feature/addisreel-v160-native-creator-studio' || github.ref == 'refs/heads/feature/addisreel-creator-studio-phase3-premieres' || github.ref == 'refs/heads/feature/addisreel-v180-cinematic-signature' || github.ref == 'refs/heads/feature/addisreel-v200-titanium-premiere' || github.ref == 'refs/heads/feature/addisreel-v300-cinema-elite' || github.ref == 'refs/heads/feature/addisreel-v310-social-signature'))
+      (github.event_name == 'push' && (github.ref == 'refs/heads/feature/android-v080-cinematic-experience' || github.ref == 'refs/heads/feature/android-v090-continuity-polish' || github.ref == 'refs/heads/feature/addisreel-v100-foundation' || github.ref == 'refs/heads/feature/addisreel-v110-smart-discovery' || github.ref == 'refs/heads/feature/addisreel-v120-fast-start' || github.ref == 'refs/heads/feature/addisreel-v130-network-smart-player' || github.ref == 'refs/heads/feature/addisreel-v140-watch-integrity' || github.ref == 'refs/heads/feature/addisreel-v150-design-system' || github.ref == 'refs/heads/feature/addisreel-v160-native-creator-studio' || github.ref == 'refs/heads/feature/addisreel-creator-studio-phase3-premieres' || github.ref == 'refs/heads/feature/addisreel-v180-cinematic-signature' || github.ref == 'refs/heads/feature/addisreel-v200-titanium-premiere' || github.ref == 'refs/heads/feature/addisreel-v300-cinema-elite' || github.ref == 'refs/heads/feature/addisreel-v310-social-signature' || github.ref == 'refs/heads/feature/addisreel-v350-cinema-prestige'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: production-updates
@@ -64,7 +65,7 @@ jobs:
           python3 - <<'PY'
           import json,re,pathlib,os
           branch=os.environ['GITHUB_REF_NAME']
-          expected={'feature/android-v080-cinematic-experience':('0.8.0',17),'feature/android-v090-continuity-polish':('0.9.0',18),'feature/addisreel-v100-foundation':('1.0.0',19),'feature/addisreel-v110-smart-discovery':('1.1.0',20),'feature/addisreel-v120-fast-start':('1.2.0',21),'feature/addisreel-v130-network-smart-player':('1.3.0',22),'feature/addisreel-v140-watch-integrity':('1.4.0',23),'feature/addisreel-v150-design-system':('1.5.0',24),'feature/addisreel-v160-native-creator-studio':('1.6.0',25),'feature/addisreel-creator-studio-phase3-premieres':('1.7.0',26),'feature/addisreel-v180-cinematic-signature':('1.8.0',27),'feature/addisreel-v200-titanium-premiere':('2.0.0',33),'feature/addisreel-v300-cinema-elite':('3.0.0',35),'feature/addisreel-v310-social-signature':('3.1.0',36)}
+          expected={'feature/android-v080-cinematic-experience':('0.8.0',17),'feature/android-v090-continuity-polish':('0.9.0',18),'feature/addisreel-v100-foundation':('1.0.0',19),'feature/addisreel-v110-smart-discovery':('1.1.0',20),'feature/addisreel-v120-fast-start':('1.2.0',21),'feature/addisreel-v130-network-smart-player':('1.3.0',22),'feature/addisreel-v140-watch-integrity':('1.4.0',23),'feature/addisreel-v150-design-system':('1.5.0',24),'feature/addisreel-v160-native-creator-studio':('1.6.0',25),'feature/addisreel-creator-studio-phase3-premieres':('1.7.0',26),'feature/addisreel-v180-cinematic-signature':('1.8.0',27),'feature/addisreel-v200-titanium-premiere':('2.0.0',33),'feature/addisreel-v300-cinema-elite':('3.0.0',35),'feature/addisreel-v310-social-signature':('3.1.0',36),'feature/addisreel-v350-cinema-prestige':('3.5.0',37)}
           assert branch in expected, 'Unexpected publishing branch'
           version,code=expected[branch]
           approved=json.loads(pathlib.Path(f'.release/{version}-publish.json').read_text())
@@ -97,6 +98,18 @@ jobs:
           curl --retry 3 -fsS "$ROOT/watch/series-mwsex8o2/1" | grep -q 'addisreel://watch/series-mwsex8o2/1'
           curl --retry 3 -fsS "$ROOT/watch/series-mwsex8o2" | grep -q 'Short-drama series'
           curl --retry 3 -fsS https://addisreel-updates.eddieaman475.workers.dev/v1/latest | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["versionCode"]==35'
+      - name: Verify Cinema Prestige live dependencies and prior release
+        if: github.ref == 'refs/heads/feature/addisreel-v350-cinema-prestige'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT=https://addisreel-catalog.eddieaman475.workers.dev
+          bash .github/scripts/live-premiere-v170.sh
+          curl --retry 3 -fsS "$ROOT/health/ready" | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["status"]=="ok" and "publication-identities" in x["checks"]'
+          curl --retry 3 -fsS "$ROOT/v1/social/series-mwsex8o2/1" | python3 -c 'import json,sys;x=json.load(sys.stdin);assert all(isinstance(x[k],int) and x[k]>=0 for k in ("likes","comments"))'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"active":true}' "$ROOT/v1/social/series-mwsex8o2/1/save")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$ROOT/v1/admin/social/comments")" = 401
+          curl --retry 3 -fsS https://addisreel-updates.eddieaman475.workers.dev/v1/latest | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["versionCode"]==36'
       - name: Confirm Phase 3 launch scheduler and Premium update readiness for Build 26
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/addisreel-creator-studio-phase3-premieres'
         shell: bash
@@ -236,7 +249,7 @@ jobs:
           if not re.fullmatch(r'\d+\.\d+\.\d+', version): raise SystemExit('Invalid semantic version')
           apk = pathlib.Path('app/build/outputs/apk/release/app-release.apk')
           digest = hashlib.sha256(apk.read_bytes()).hexdigest()
-          manifest = {'version':version,'versionCode':int(code),'notes':('Titanium Premiere: Lunar Titanium design, fluid navigation, cinematic motion, immersive viewing, improved movie discovery and library.' if version=='2.0.0' else ('Cinema Elite: immersive mobile cinema, single adaptive player, episode grid, portrait discovery and next-episode preparation.' if version=='3.0.0' else ('Cinema Social Signature: cinematic editorial footer, animated likes and saves, moderated comments, episode and series sharing.' if version=='3.1.0' else os.environ['RELEASE_NOTES'][:1000]))), 'objectKey':f'releases/{version}/AddisReel.apk','sha256':digest}
+          manifest = {'version':version,'versionCode':int(code),'notes':('Titanium Premiere: Lunar Titanium design, fluid navigation, cinematic motion, immersive viewing, improved movie discovery and library.' if version=='2.0.0' else ('Cinema Elite: immersive mobile cinema, single adaptive player, episode grid, portrait discovery and next-episode preparation.' if version=='3.0.0' else ('Cinema Social Signature: cinematic editorial footer, animated likes and saves, moderated comments, episode and series sharing.' if version=='3.1.0' else ('Cinema Prestige: independent social rail, refined editorial overlay, conversation threads, pure cinema, subtitle clearance and unified bookmarks.' if version=='3.5.0' else os.environ['RELEASE_NOTES'][:1000])))), 'objectKey':f'releases/{version}/AddisReel.apk','sha256':digest}
           pathlib.Path('latest.json').write_text(json.dumps(manifest, separators=(',',':'))+'\n')
           print('Verified:', package, version, code, digest)
           PY
@@ -260,7 +273,7 @@ jobs:
           assert next_release['versionCode'] > current['versionCode'], 'Release must increase versionCode; refusing downgrade'
           PY
           fi
-          if [[ "$VERSION" == "1.8.0" || "$VERSION" == "2.0.0" || "$VERSION" == "3.0.0" || "$VERSION" == "3.1.0" ]]; then
+          if [[ "$VERSION" == "1.8.0" || "$VERSION" == "2.0.0" || "$VERSION" == "3.0.0" || "$VERSION" == "3.1.0" || "$VERSION" == "3.5.0" ]]; then
             # Require the private manifest and compare its live signing identity before promotion.
             test -s "$RUNNER_TEMP/current-latest.json"
             PREVIOUS_KEY=$(python3 -c 'import json,sys,re;x=json.load(open(sys.argv[1]));k=x["objectKey"];assert re.fullmatch(r"releases/[0-9]+\.[0-9]+\.[0-9]+/AddisReel\.apk",k);print(k)' "$RUNNER_TEMP/current-latest.json")
@@ -280,7 +293,7 @@ jobs:
           echo "### AddisReel $VERSION published to R2" >> "$GITHUB_STEP_SUMMARY"
           echo "Update endpoint: https://addisreel-updates.eddieaman475.workers.dev/v1/latest" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify public manifest after promotion
-        if: github.ref == 'refs/heads/feature/addisreel-v180-cinematic-signature' || github.ref == 'refs/heads/feature/addisreel-v200-titanium-premiere' || github.ref == 'refs/heads/feature/addisreel-v300-cinema-elite' || github.ref == 'refs/heads/feature/addisreel-v310-social-signature'
+        if: github.ref == 'refs/heads/feature/addisreel-v180-cinematic-signature' || github.ref == 'refs/heads/feature/addisreel-v200-titanium-premiere' || github.ref == 'refs/heads/feature/addisreel-v300-cinema-elite' || github.ref == 'refs/heads/feature/addisreel-v310-social-signature' || github.ref == 'refs/heads/feature/addisreel-v350-cinema-prestige'
         shell: bash
         run: |
           set -euo pipefail
