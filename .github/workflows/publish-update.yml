@@ -438,7 +438,7 @@ jobs:
           if version=='5.2.0': manifest['notes']='Cinematic Finale: borderless series and episode endings, subtle motion, replay, real catalog next-story recommendation and discovery. Top-quarter brightness and right-side volume unchanged.'
           if version=='5.2.1': manifest['notes']='Titanium Footer: compact movie title and episode/genre metadata, auto-hiding text, Episodes icon below Saved, subtle gradient. Existing play/pause, brightness and volume gestures preserved.'
           if version=='5.2.2': manifest['notes']='Titanium Dock: measured footer stack, episode number and total, separate current and remaining time, slim seek line, Episodes rail above dock. Existing play/pause and gesture logic preserved.'
-          if version=='5.2.3': manifest['notes']='Transparent Dock: replace heavy footer gradient with 5% black tint; retain episode details, timestamps, timeline, reaction rail and gesture controls.'
+          if version=='5.2.3': manifest['notes']='New AddisReel red ribbon-play identity: launcher icon, adaptive icon, animated arrival and two-tone wordmark. Transparent Dock with 5% black tint; preserve playback, episode details and gesture controls.'
           pathlib.Path('latest.json').write_text(json.dumps(manifest, separators=(',',':'))+'\n')
           print('Verified:', package, version, code, digest)
           PY
