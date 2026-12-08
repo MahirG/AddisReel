@@ -11,15 +11,16 @@ const auth = {Authorization:"Bearer "+token};
 const req = (path, options={}) => new Request(root+path,options);
 const bytes = t => new TextEncoder().encode(t);
 
-function fixture() {
+function fixture(raw=false) {
   let status = "processing";
-  const store = new Map([[prefix+"/source.mp4",bytes("original licensed media source") ]]);
+  const sourceKey=prefix+(raw?"/source.bin":"/source.mp4");
+  const store = new Map([[sourceKey,bytes("original licensed media source") ]]);
   const db = {prepare(sql) {
     return {bind(...values) {
       return {
         async first() {
           if (sql.includes("SELECT source_key") && status==="processing")
-            return {source_key:prefix+"/source.mp4"};
+            return {source_key:sourceKey};
           return null;
         },
         async run() {if(sql.includes("UPDATE video_processing_jobs") && status==="processing") {
@@ -81,4 +82,20 @@ test("ready state requires complete HLS master, variants and segments",async()=>
   store.set(prefix+"/v480/segment_00001.ts",bytes("media-segment"));
   assert.equal((await patch()).status,200);
   assert.equal(getStatus(),"ready");
+});
+
+test("private non-MP4 source uses the same verified HLS processing destination",async()=>{
+  const {env,store}=fixture(true);
+  const source=await worker.fetch(req("/v1/processor/jobs/"+jobId+"/source",{headers:auth}),env);
+  assert.equal(source.status,200);
+  assert.equal(source.headers.get("content-type"),"application/octet-stream");
+  const body="#EXTM3U\n";
+  const sha=createHash("sha256").update(body).digest("hex");
+  const result=await worker.fetch(req("/v1/processor/jobs/"+jobId+"/files/v480/index.m3u8",{
+    method:"PUT",headers:{...auth,"X-Upload-SHA256":sha},body
+  }),env);
+  assert.equal(result.status,200);
+  assert.ok(store.has(prefix+"/v480/index.m3u8"));
+  assert.ok(store.has(prefix+"/source.bin"));
+  assert.equal(store.has(prefix+"/source.mp4"),false);
 });
