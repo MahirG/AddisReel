@@ -676,7 +676,9 @@ private fun AddisReelApp() {
             val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .14f else .09f)
             val ambient = remember(ambientBase,ambientMiddle) { Brush.verticalGradient(listOf(ambientBase,ambientMiddle,ambientBase)) }
             Box(Modifier.fillMaxSize().padding(padding).background(if(tab==0) Brush.verticalGradient(listOf(AddisCinema.playerBackground,AddisCinema.playerBackground)) else ambient), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight()) {
+                val motionRoute = if(tab==1 && homeSearchExpanded) 4 else tab
+                val pageMotion = rememberTitaniumPageMotion(motionRoute,tab!=0)
+                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight().then(pageMotion)) {
                     when(tab) {
                     0 -> {
                         Box(
@@ -758,7 +760,7 @@ private fun AddisReelApp() {
                                     )
                                     if (selected.id.isNotBlank() && streamLoading) {
                                         Spacer(Modifier.height(12.dp))
-                                        CircularProgressIndicator(color = AddisCinema.accent, modifier = Modifier.size(26.dp))
+                                        TitaniumLoading(AddisCinema.accent,26.dp)
                                     }
                                     if (selected.id.isNotBlank() && !streamLoading) {
                                         Spacer(Modifier.height(12.dp))
@@ -1888,7 +1890,7 @@ private fun AddisReelApp() {
         )
         if (showBuffering && buffering && !playbackError && inForeground) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = AddisCinema.accent)
+                TitaniumLoading(AddisCinema.accent)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     if (isOnline) "Buffering your episode…" else "Waiting for an internet connection…",
@@ -1956,7 +1958,7 @@ private fun AddisReelApp() {
                 )
                 Spacer(Modifier.height(8.dp))
                 if (retryPending && isOnline) {
-                    CircularProgressIndicator(color = AddisCinema.accent, modifier = Modifier.size(24.dp))
+                    TitaniumLoading(AddisCinema.accent,24.dp)
                 } else if (isOnline && inForeground && !credentialRejected) {
                     AddisButton(onClick = {
                         retryCount = 0
