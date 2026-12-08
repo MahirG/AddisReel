@@ -4,6 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -239,11 +245,48 @@ internal fun shortCount(n:Long):String=when{
             onClick()
         }.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Box(Modifier.size(28.dp).graphicsLayer{scaleX=scale;scaleY=scale},contentAlignment=Alignment.Center){
-            Icon(icon,null,tint=Color.Black.copy(alpha=.55f),modifier=Modifier.offset(y=1.dp).size(26.dp))
-            Icon(icon,null,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(24.dp))
+            ThinRailGlyph(icon,if(enabled)tint else tint.copy(alpha=.5f),Modifier.size(23.dp))
         }
         Spacer(Modifier.height(2.dp))
         Text(label,color=Color.White,style=AddisType.caption.copy(shadow=Shadow(Color.Black.copy(alpha=.85f),Offset(0f,1f),3f)),maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+/** One uniform, thin outline family. Selected actions change tint, not stroke weight. */
+@Composable private fun ThinRailGlyph(icon:androidx.compose.ui.graphics.vector.ImageVector,tint:Color,modifier:Modifier){
+    Canvas(modifier){
+        val unit=size.width/24f
+        scale(unit,unit,pivot=Offset.Zero){
+            val outline=Stroke(width=1.55f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+            when(icon){
+                Icons.Filled.Favorite,Icons.Filled.FavoriteBorder->{
+                    val shape=Path().apply{
+                        moveTo(12f,21f);cubicTo(9f,18.4f,2f,13.5f,2f,8.2f)
+                        cubicTo(2f,2.5f,8.6f,1.3f,12f,6.1f)
+                        cubicTo(15.4f,1.3f,22f,2.5f,22f,8.2f)
+                        cubicTo(22f,13.5f,15f,18.4f,12f,21f);close()
+                    }
+                    drawPath(shape,tint,style=outline)
+                }
+                Icons.Filled.ChatBubbleOutline->{
+                    val shape=Path().apply{
+                        moveTo(4f,19f);lineTo(5.2f,15.9f)
+                        cubicTo(1f,11f,3.2f,3f,12f,3f)
+                        cubicTo(24f,3f,25f,18.5f,12f,19f)
+                        lineTo(8.3f,18.5f);lineTo(4f,21f);close()
+                    }
+                    drawPath(shape,tint,style=outline)
+                }
+                Icons.Filled.Share->{
+                    drawLine(tint,Offset(7f,10.6f),Offset(16.6f,5.6f),1.55f,StrokeCap.Round)
+                    drawLine(tint,Offset(7f,13.4f),Offset(16.6f,18.4f),1.55f,StrokeCap.Round)
+                    listOf(Offset(4.6f,12f),Offset(19.3f,4.3f),Offset(19.3f,19.7f)).forEach{drawCircle(tint,2.65f,it,style=outline)}
+                }
+                else->{
+                    val shape=Path().apply{moveTo(6f,3f);lineTo(18f,3f);lineTo(18f,21f);lineTo(12f,17f);lineTo(6f,21f);close()}
+                    drawPath(shape,tint,style=outline)
+                }
+            }
+        }
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
