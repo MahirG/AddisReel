@@ -1551,12 +1551,12 @@ private fun AddisReelApp() {
     }
     LaunchedEffect(player, nextEpisodeUrl, nextEpisodeFetchedAtMs, isOnline, isMetered, inForeground) {
         val upcoming = nextEpisodeUrl
-        if (upcoming != null && hasNextEpisode && isOnline && !isMetered && inForeground) {
+        if (upcoming != null && hasNextEpisode && isOnline && (!isMetered || PlaybackPolicy.canWarmHlsManifest(upcoming)) && inForeground) {
             while (true) {
                 delay(1_000L)
                 val duration = player.duration
                 val remaining = duration - player.currentPosition
-                if (player.isPlaying && duration > 0L && remaining in 1L..25_000L) {
+                if (player.isPlaying && duration > 0L && remaining in 1L..25_000L && player.bufferedPosition - player.currentPosition >= minOf(remaining, 8_000L)) {
                     // Do not spend bandwidth warming a link that may have expired.
                     if (PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(), nextEpisodeFetchedAtMs, 45_000L)) {
                         NextEpisodePreloader.warmNextEpisodeOnUnmeteredNetwork(context, upcoming, StreamCache.get(context))
