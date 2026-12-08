@@ -1,3 +1,4 @@
+import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
 import { clientScript } from "./client.js";
 import { manifest, serviceWorker } from "./pwa.js";
@@ -553,11 +554,16 @@ export default {
             return fail("Invalid series fields",400,false);
           if(d.status==="published" && d.licensed===true && !await canStageScheduledRelease(env,d.id))
             return fail("Approve a valid worldwide exclusive first-premiere rights agreement before publishing this title",409,false);
-          await env.DB.prepare(
+          const seriesWrite=env.DB.prepare(
             "INSERT INTO series(id,title,genre,description,status,licensed,sort_order) VALUES(?,?,?,?,?,?,?) " +
             "ON CONFLICT(id) DO UPDATE SET title=excluded.title,genre=excluded.genre,description=excluded.description," +
             "status=excluded.status,licensed=excluded.licensed,sort_order=excluded.sort_order,updated_at=datetime('now')"
-          ).bind(d.id,d.title,d.genre,d.description||"",d.status,d.licensed===true?1:0,d.sortOrder||0).run();
+          ).bind(d.id,d.title,d.genre,d.description||"",d.status,d.licensed===true?1:0,d.sortOrder||0);
+          if(d.status==="published" && d.licensed===true){
+            const candidates=await env.DB.prepare("SELECT id,title FROM series WHERE id<>? AND status='published' AND licensed=1").bind(d.id).all();
+            if((candidates.results||[]).some(x=>titleKey(x.title)===titleKey(d.title)))return fail("This movie is already published under another entry. Open the existing movie instead.",409,false);
+            await env.DB.batch([seriesClaim(env.DB,d.id,d.title),seriesWrite]);
+          }else await seriesWrite.run();
           return reply({saved:true,id:d.id},200,false);
         }
         if (request.method === "POST" && path === "/v1/admin/episodes") {
@@ -604,11 +610,17 @@ export default {
               }
             }
           }
-          await env.DB.prepare(
+          const episodeWrite=env.DB.prepare(
             "INSERT INTO episodes(series_id,number,title,media_prefix,duration_seconds,status,licensed) VALUES(?,?,?,?,?,?,?) " +
             "ON CONFLICT(series_id,number) DO UPDATE SET title=excluded.title,media_prefix=excluded.media_prefix," +
             "duration_seconds=excluded.duration_seconds,status=excluded.status,licensed=excluded.licensed,updated_at=datetime('now')"
-          ).bind(d.seriesId,d.number,d.title,prefix,d.durationSeconds||0,d.status,d.licensed===true?1:0).run();
+          ).bind(d.seriesId,d.number,d.title,prefix,d.durationSeconds||0,d.status,d.licensed===true?1:0);
+          if(d.status==="published" && d.licensed===true){
+            let digests;
+            try{digests=await videoDigests(env,d.seriesId,d.number,prefix);}
+            catch(error){console.error("Publication fingerprint failed",error);return fail("Video identity could not be verified. Keep this episode as a draft and retry.",409,false);}
+            await env.DB.batch([...digests.map(hash=>videoClaim(env.DB,d.seriesId,d.number,hash)),episodeWrite]);
+          }else await episodeWrite.run();
           return reply({saved:true,mediaPrefix:prefix},200,false);
         }
         const upPoster=/^\/v1\/admin\/posters\/([a-z0-9-]+)$/.exec(path);
@@ -688,6 +700,7 @@ export default {
       }
       return fail("Not found",404);
     } catch (error) {
+      if(path.startsWith("/v1/admin/")&&duplicateError(error))return fail("Already published: this title or exact video belongs to another entry. Open the original instead.",409,false);
       console.error("AddisReel catalog request failed",error);
       return fail("Service temporarily unavailable",500,path.startsWith("/v1/admin/")?false:true);
     }
