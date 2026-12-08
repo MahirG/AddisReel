@@ -14,6 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -41,7 +44,7 @@ private fun timeLabel(ms:Long):String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TitaniumPlayerControls(
     player:ExoPlayer, episode:Int, episodes:Int, cinema:Boolean,
-    title:String, genre:String, description:String, seriesId:String, saved:Boolean, onSave:(Boolean)->Unit,onDetails:()->Unit,
+    title:String, genre:String, description:String, seriesId:String, posterUrl:String?, saved:Boolean, onSave:(Boolean)->Unit,onDetails:()->Unit,
     loading:Boolean, ended:Boolean, nextCountdown:Int, onReplay:()->Unit, savePending:Boolean,
     onOverlayChanged:(Boolean)->Unit, onSubtitleInset:(Float)->Unit,
     quality:String, speed:Float, subtitles:Boolean, fill:Boolean, autoNext:Boolean,
@@ -101,7 +104,12 @@ private fun timeLabel(ms:Long):String {
         if(ended){
             Box(Modifier.align(Alignment.Center).padding(start=16.dp,end=if(compact)16.dp else 64.dp,bottom=if(wideShort)64.dp else if(compact)108.dp else 76.dp)){
                 Column(Modifier.background(Color(0xDD101318),RoundedCornerShape(20.dp)).padding(if(compact)8.dp else 14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 6.dp)){
-                    Text(if(episode<episodes)"Episode complete" else "Series complete",style=AddisType.subtitle,color=Color.White)
+                    if(episode<episodes&&posterUrl!=null&&!compact){
+                        Row(Modifier.widthIn(max=224.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            AsyncImage(model=posterUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(width=44.dp,height=62.dp).clip(RoundedCornerShape(8.dp)))
+                            Column(Modifier.weight(1f)){Text("UP NEXT",style=AddisType.caption,color=AddisCinema.muted);Text(title,style=AddisScript.style(title,AddisType.action),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis);Text("Episode "+(episode+1),style=AddisType.caption,color=silver)}
+                        }
+                    }else Text(if(episode<episodes)"Episode complete" else "Series complete",style=AddisType.subtitle,color=Color.White)
                     if(episode<episodes){
                         Text(if(autoNext) "Next episode · $nextCountdown" else "Continue the story",color=AddisCinema.muted,style=AddisType.caption)
                         LinearProgressIndicator(progress={if(autoNext)(3-nextCountdown).coerceIn(0,3)/3f else 0f},modifier=Modifier.width(110.dp).height(2.dp),color=silver,trackColor=Color.White.copy(alpha=.15f))
