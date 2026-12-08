@@ -131,6 +131,13 @@ jobs:
           node-version: '22'
       - name: Run catalog API tests
         run: node --test backend/tests/*.test.mjs
+      - name: Install FFmpeg if missing
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - name: Verify real multi-format HLS conversion (synthetic media)
         run: |
           ffmpeg -version >/dev/null
