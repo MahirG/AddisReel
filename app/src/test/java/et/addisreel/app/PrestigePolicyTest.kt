@@ -61,6 +61,19 @@ class PrestigePolicyTest {
         assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,true,true,false,false))
         assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,false,false,false,false))
     }
+    @Test fun swipeAxisLocksToTheDominantDirection(){
+        assertEquals(PrestigePolicy.Adjustment.VOLUME,PrestigePolicy.adjustment(30f,5f))
+        assertEquals(PrestigePolicy.Adjustment.VOLUME,PrestigePolicy.adjustment(-30f,5f))
+        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,PrestigePolicy.adjustment(4f,-30f))
+        assertEquals(PrestigePolicy.Adjustment.BRIGHTNESS,PrestigePolicy.adjustment(4f,30f))
+    }
+    @Test fun swipeLevelsStayWithinValidLimits(){
+        assertEquals(.7f,PrestigePolicy.adjustedLevel(.5f,20f,100f),.001f)
+        assertEquals(.3f,PrestigePolicy.adjustedLevel(.5f,-20f,100f),.001f)
+        assertEquals(0f,PrestigePolicy.adjustedLevel(.5f,-200f,100f),0f)
+        assertEquals(1f,PrestigePolicy.adjustedLevel(.5f,200f,100f),0f)
+        assertEquals(.03f,PrestigePolicy.adjustedLevel(.5f,-200f,100f,.03f),0f)
+    }
     @Test fun heartBurstRespectsMotionAndSelection(){
         assertTrue(PrestigePolicy.shouldBurst(false,false,false,false))
         assertFalse(PrestigePolicy.shouldBurst(true,false,false,false))
