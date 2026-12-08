@@ -36,15 +36,16 @@ test("likes and saves are idempotent, private to an identity, and gated on playa
  assert.equal((await call(root,"GET",undefined,other)).body.saved,false);
  assert.equal((await call(root+"/like","PUT",{active:false})).body.likes,0);
 });
-test("moderated comment retries, visibility, ownership, reactions and reports",async()=>{
+test("immediate comment publication, idempotence, ownership, edits and reports",async()=>{
  const {call,comment,other,key}=fixture();const root="/v1/social/show/1";
- assert.equal((await call(root+"/comments","POST",{id:comment,body:" Hello "})).status,201);
+ assert.equal((await call(root+"/comments","POST",{id:comment,body:" Hello "})).body.status,"visible");
  assert.equal((await call(root+"/comments","POST",{id:comment,body:" Hello "})).status,201);
  assert.equal((await call(root+"/comments")).body.comments.length,1);
- assert.equal((await call(root+"/comments","GET",undefined,other)).body.comments.length,0);
- assert.equal((await call(root)).body.comments,0);
+ assert.equal((await call(root+"/comments","GET",undefined,other)).body.comments.length,1);
+ assert.equal((await call(root)).body.comments,1);
  assert.equal((await call("/v1/admin/social/comments","GET",undefined,key)).status,401);
- assert.equal((await call("/v1/admin/social/comments/"+comment,"PATCH",{status:"visible"},key,true)).status,200);
+ assert.equal((await call("/v1/admin/social/comments","GET",undefined,key,true)).body.comments.length,0);
+ assert.equal((await call("/v1/admin/social/comments/"+comment,"PATCH",{status:"visible"},key,true)).status,400);
  assert.equal((await call(root,"GET",undefined,other)).body.comments,1);
  assert.equal((await call(root+"/comments/"+comment,"DELETE",undefined,other)).status,403);
  assert.equal((await call(root+"/comments/"+comment+"/like","PUT",{active:true},other)).status,200);
@@ -53,8 +54,10 @@ test("moderated comment retries, visibility, ownership, reactions and reports",a
  assert.equal((await call(root+"/comments/"+comment+"/report","POST",{reason:"Spam"},other)).status,200);
  assert.equal((await call("/v1/admin/social/comments","GET",undefined,key,true)).body.comments[0].reports,1);
  assert.equal((await call(root+"/comments/"+comment,"POST",{body:"Edited"})).status,200);
- assert.equal((await call(root,"GET",undefined,other)).body.comments,0);
+ assert.equal((await call(root,"GET",undefined,other)).body.comments,1);
+ assert.equal((await call(root+"/comments","GET",undefined,other)).body.comments[0].body,"Edited");
  assert.equal((await call(root+"/comments/"+comment,"DELETE")).status,200);
+ assert.equal((await call(root,"GET",undefined,other)).body.comments,0);
 });
 test("validation, bounded input, and escaped public share landing",async()=>{
  const {call,env,playable,comment}=fixture();
