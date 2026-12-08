@@ -285,9 +285,7 @@ private fun AddisReelApp() {
     var videoQuality by remember {
         mutableStateOf(preferences.getString("cinema_quality", "Auto") ?: "Auto")
     }
-    var qualityMenuExpanded by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableStateOf(preferences.getFloat("cinema_playback_speed", 1f).coerceIn(0.75f, 1.5f)) }
-    var speedMenuExpanded by remember { mutableStateOf(false) }
     var autoNextEnabled by remember { mutableStateOf(preferences.getBoolean("cinema_auto_next", true)) }
     var discoverQuery by remember { mutableStateOf("") }
     var homeSearchExpanded by remember { mutableStateOf(false) }
@@ -612,40 +610,19 @@ private fun AddisReelApp() {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items((1..selected.episodes).toList()) { number ->
-                            val active = number == episode
-                            val watched = number.toString() in watchedEpisodes
-                            Surface(
-                                onClick = { selectEpisode(number); showEpisodes = false },
-                                shape = RoundedCornerShape(AddisRadius.medium),
-                                color = if (active) AddisColors.selected else AddisColors.elevated,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = AddisSpacing.standard, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        if (active) Icons.Default.PlayCircle else if (watched) Icons.Default.CheckCircle else Icons.Default.Movie,
-                                        contentDescription = null,
-                                        tint = if (active || watched) Gold else AddisColors.textSecondary
-                                    )
-                                    Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Episode $number", fontWeight = AddisTypeWeight.strong)
-                                        Text(
-                                            when {
-                                                active -> "Now playing"
-                                                watched -> "Watched"
-                                                number == lastReached -> "Continue here"
-                                                else -> "Tap to watch"
-                                            },
-                                            fontSize = AddisTypeSize.micro,
-                                            color = if (active || watched || number == lastReached) Gold else AddisColors.textSecondary
-                                        )
+                        items((1..selected.episodes).toList().chunked(4)) { numbers ->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                numbers.forEach{number->
+                                    val active=number==episode
+                                    val watched=number.toString() in watchedEpisodes
+                                    Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)AddisColors.selected else AddisColors.surface){
+                                        Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                            Icon(if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active||watched)Gold else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
+                                            Text("$number",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
+                                        }
                                     }
-
                                 }
+                                repeat(4-numbers.size){Spacer(Modifier.weight(1f))}
                             }
                         }
                     }
@@ -903,14 +880,14 @@ private fun AddisReelApp() {
                                     }
                                 }
                             )
-                            if (homeSearchExpanded) Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(AddisSpacing.compact),
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(AddisSpacing.small)
                             ) {
                                 genres.forEach { genre ->
                                     AddisChoiceChip(
                                         selected = discoverGenre == genre,
-                                        onClick = { discoverGenre = genre },
+                                        onClick = { discoverGenre = genre; if(genre!="All")homeSearchExpanded=true },
                                         label = { Text(genre) }
                                     )
                                 }
@@ -952,7 +929,7 @@ private fun AddisReelApp() {
                                     colors = CardDefaults.elevatedCardColors(containerColor = AddisColors.elevated)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
-                                        Box(Modifier.fillMaxWidth().heightIn(min=240.dp,max=360.dp).aspectRatio(1.12f).background(AddisColors.posterPlaceholder)) {
+                                        Box(Modifier.fillMaxWidth().heightIn(min=280.dp,max=440.dp).aspectRatio(.88f).background(AddisColors.posterPlaceholder)) {
                                             if (featured.posterUrl == null) Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.align(Alignment.Center).size(48.dp))
                                             if (featured.posterUrl != null) {
                                                 AsyncImage(model = posterModel(featured.posterUrl, 960, 1080), contentDescription = "Featured drama poster", contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
@@ -963,6 +940,7 @@ private fun AddisReelApp() {
                                             Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                                 Text(if(featured.id.isNotBlank()) "YOUR FEATURED STORY" else "CATALOG PREVIEW", color = AddisCinema.accent, fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.caption, letterSpacing = 1.sp)
                                                 Text(featured.title, style=AddisScript.style(featured.title, AddisType.display), color=AddisCinema.text, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                                Text("${featured.genre} · ${featured.episodes} episodes",color=AddisCinema.accent,style=MaterialTheme.typography.labelMedium)
                                             }
                                             if(featuredTitles.size>1) Surface(color=Color(0xCC101318),shape=RoundedCornerShape(24.dp),modifier=Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                                                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -973,8 +951,7 @@ private fun AddisReelApp() {
                                             }
                                         }
                                         Column(Modifier.padding(horizontal = 18.dp, vertical = AddisSpacing.compact), verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
-                                        Text(featured.genre + "  •  " + featured.episodes + " episodes", color = AddisColors.textSecondary)
-                                        Text(featured.description, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = AddisTypeSize.bodySmall, lineHeight = AddisLineHeight.description, color = AddisColors.textPrimary)
+                                        Text(featured.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)
                                         val featuredResume = PlaybackPolicy.resumeEpisode(
                                             preferences.getInt("episode_" + featured.title, 1),
                                             featured.episodes,
