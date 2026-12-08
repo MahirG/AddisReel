@@ -37,6 +37,24 @@ class PrestigePolicyTest {
         assertFalse(PrestigePolicy.shouldAutoAdvance(true,true,true,true,false,false,true))
         assertFalse(PrestigePolicy.shouldAutoAdvance(true,false,true,false,false,false,true))
     }
+    @Test fun singleTapPlaybackRequiresAvailablePlayerAndNoOverlay(){
+        assertTrue(PrestigePolicy.canTogglePlayback(false,false,false,false,true))
+        assertFalse(PrestigePolicy.canTogglePlayback(true,false,false,false,true))
+        assertFalse(PrestigePolicy.canTogglePlayback(false,true,false,false,true))
+        assertFalse(PrestigePolicy.canTogglePlayback(false,false,true,false,true))
+        assertFalse(PrestigePolicy.canTogglePlayback(false,false,false,true,true))
+        assertFalse(PrestigePolicy.canTogglePlayback(false,false,false,false,false))
+    }
+    @Test fun doubleTapAddsOnlyOneLikeAndNeverInterruptsPlayback(){
+        assertTrue(PrestigePolicy.acceptDoubleTap(false,false,false,false,true,false,false))
+        assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,false,true,true,false))
+        assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,false,true,false,true))
+        assertFalse(PrestigePolicy.acceptDoubleTap(true,false,false,false,true,false,false))
+        assertFalse(PrestigePolicy.acceptDoubleTap(false,true,false,false,true,false,false))
+        assertFalse(PrestigePolicy.acceptDoubleTap(false,false,true,false,true,false,false))
+        assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,true,true,false,false))
+        assertFalse(PrestigePolicy.acceptDoubleTap(false,false,false,false,false,false,false))
+    }
     @Test fun heartBurstRespectsMotionAndSelection(){
         assertTrue(PrestigePolicy.shouldBurst(false,false,false,false))
         assertFalse(PrestigePolicy.shouldBurst(true,false,false,false))
