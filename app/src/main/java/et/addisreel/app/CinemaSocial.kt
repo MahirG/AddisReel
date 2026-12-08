@@ -26,6 +26,17 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -35,12 +46,33 @@ import java.util.UUID
 
 internal object CinemaSocialApi {
     private const val origin="https://addisreel-catalog.eddieaman475.workers.dev"
-    // A 256-bit installation credential; app-private storage, Android backup disabled.
+    // An installation credential, encrypted at rest with a non-exportable Android Keystore key.
     @Synchronized private fun key(context:Context):String {
         val prefs=context.getSharedPreferences("viewer_social_identity",Context.MODE_PRIVATE)
-        prefs.getString("key",null)?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}?.let{return it}
-        val value=ByteArray(32).also{SecureRandom().nextBytes(it)}.joinToString(""){"%02x".format(it.toInt() and 255)}
-        check(prefs.edit().putString("key",value).commit()){ "Viewer identity unavailable" }
+        val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+        val alias="addisreel_social_installation_v1"
+        val existing=store.getKey(alias,null) as? SecretKey
+        val secret=existing?:KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run{
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+        val sealed=prefs.getString("sealed_key",null)
+        if(sealed!=null){
+            val parts=sealed.split(":")
+            check(parts.size==2){"Viewer identity unavailable"}
+            val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE,secret,GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)))
+            val value=String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8)
+            check(value.matches(Regex("[a-f0-9]{64}")))
+            return value
+        }
+        val value=prefs.getString("key",null)?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}
+            ?:ByteArray(32).also{SecureRandom().nextBytes(it)}.joinToString(""){"%02x".format(it.toInt() and 255)}
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,secret)
+        val encrypted=Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP)
+        check(prefs.edit().putString("sealed_key",encrypted).remove("key").commit()){"Viewer identity unavailable"}
         return value
     }
     fun path(series:String,episode:Int):String {
@@ -75,12 +107,24 @@ internal class CinemaSocialState {
     var summary by mutableStateOf<SocialSummary?>(null)
     var busy by mutableStateOf(false)
     var commentsOpen by mutableStateOf(false)
+    var revision by mutableIntStateOf(0)
 }
-@Composable internal fun rememberCinemaSocial(series:String,episode:Int):CinemaSocialState{
+@Composable internal fun rememberCinemaSocial(series:String,episode:Int,loading:Boolean):CinemaSocialState{
     val context=LocalContext.current
     val state=remember(series,episode){CinemaSocialState()}
-    LaunchedEffect(series,episode){
-        if(series.isNotBlank())try{state.summary=SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(series,episode)))}catch(e:CancellationException){throw e}catch(_:Exception){}
+    LaunchedEffect(series,episode,loading){
+        if(series.isNotBlank()&&!loading){
+            while(true){
+                if(!state.busy&&!state.commentsOpen){
+                    val revision=state.revision
+                    try{
+                        val confirmed=SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(series,episode)))
+                        if(!state.busy&&revision==state.revision)state.summary=confirmed
+                    }catch(e:CancellationException){throw e}catch(_:Exception){}
+                }
+                delay(30_000)
+            }
+        }
     }
     return state
 }
@@ -93,6 +137,7 @@ internal class CinemaSocialState {
         if(series.isNotBlank()&&!state.busy){
             val previous=state.summary
             state.busy=true
+            state.revision++
             if(action=="like"&&previous!=null)state.summary=previous.copy(liked=active,likes=(previous.likes+(if(active&&!previous.liked)1 else if(!active&&previous.liked)-1 else 0)).coerceAtLeast(0))
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             scope.launch{
@@ -102,7 +147,9 @@ internal class CinemaSocialState {
                     if(action=="save")latestSave(confirmed.saved)
                 }catch(e:CancellationException){throw e}catch(_:Exception){
                     state.summary=previous
-                    Toast.makeText(context,"Action not saved. Try again.",Toast.LENGTH_SHORT).show()
+                    val reconciled=try{SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(series,episode)))}catch(e:CancellationException){throw e}catch(_:Exception){null}
+                    if(reconciled!=null){state.summary=reconciled;if(action=="save")latestSave(reconciled.saved)}
+                    if(reconciled==null||(if(action=="like")reconciled.liked else reconciled.saved)!=active)Toast.makeText(context,"Action not confirmed. Try again.",Toast.LENGTH_SHORT).show()
                 }finally{state.busy=false}
             }
         }
@@ -157,10 +204,11 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     var report by remember{mutableStateOf<SocialComment?>(null)}
     var delete by remember{mutableStateOf<SocialComment?>(null)}
     var pendingId by remember{mutableStateOf(UUID.randomUUID().toString())}
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(player){
         val wasPlaying=player.playWhenReady
         player.pause()
-        onDispose{if(wasPlaying&&player.playbackState!=androidx.media3.common.Player.STATE_ENDED)runCatching{player.play()}}
+        onDispose{if(wasPlaying&&lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))runCatching{if(player.playbackState!=androidx.media3.common.Player.STATE_ENDED)player.play()}}
     }
     suspend fun load(offset:Int){
         val result=CinemaSocialApi.request(context,base+"/comments?sort=$sort&offset=$offset")
@@ -222,7 +270,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                     val editing=edit
                     val payload=JSONObject().put("body",draft.trim())
                     if(editing==null){payload.put("id",pendingId);reply?.let{payload.put("parentId",it.id)}}
-                    mutate(if(editing==null)"/comments" else "/comments/${editing.id}",if(editing==null)"POST" else "PATCH",payload){draft="";reply=null;edit=null;pendingId=UUID.randomUUID().toString()}
+                    mutate(if(editing==null)"/comments" else "/comments/${editing.id}","POST",payload){draft="";reply=null;edit=null;pendingId=UUID.randomUUID().toString()}
                 }){Icon(Icons.Filled.Send,"Send comment")}
             }
             Text("Comments are reviewed before appearing publicly.",style=MaterialTheme.typography.labelSmall,color=Color(0xFFB6C3D5))
