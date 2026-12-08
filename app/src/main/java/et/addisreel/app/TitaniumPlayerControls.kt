@@ -4,6 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -64,7 +72,16 @@ private fun timeLabel(ms:Long):String {
     val action=rememberSocialAction(social,seriesId,episode,onSave)
     val overlayOpen=social.commentsOpen||social.shareOpen||settings||social.busy||savePending
     val silver=AddisCinema.accent
+    // Independent motion planes: no player recreation, geometry animation or video relayout.
     val fade=if(reduced)0 else 180
+    val enterMs=if(reduced)0 else 240
+    val exitMs=if(reduced)0 else 160
+    val centerEnter=if(reduced)EnterTransition.None else fadeIn(tween(enterMs))+scaleIn(tween(enterMs,easing=FastOutSlowInEasing),initialScale=.94f)
+    val centerExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+scaleOut(tween(exitMs,easing=FastOutSlowInEasing),targetScale=.97f)
+    val topEnter=if(reduced)EnterTransition.None else fadeIn(tween(enterMs))+slideInVertically(tween(enterMs,easing=LinearOutSlowInEasing)){ -it/5 }
+    val topExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+slideOutVertically(tween(exitMs,easing=FastOutSlowInEasing)){ -it/5 }
+    val footerEnter=if(reduced)EnterTransition.None else fadeIn(tween(enterMs))+slideInVertically(tween(enterMs,easing=LinearOutSlowInEasing)){ it/8 }
+    val footerExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+slideOutVertically(tween(exitMs,easing=FastOutSlowInEasing)){ it/8 }
     fun interact(){visible=true;interaction++}
     val currentTap by rememberUpdatedState({visible=!visible;interaction++})
     val currentDoubleTap by rememberUpdatedState({
@@ -119,14 +136,14 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick=onReplay){Icon(Icons.Default.Replay,null,tint=silver);Spacer(Modifier.width(6.dp));Text("Replay",color=silver)}
                 }
             }
-        }else AnimatedVisibility(controlVisible,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
+        }else AnimatedVisibility(controlVisible&&!overlayOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
             Row(Modifier.background(Color(0x80101318),RoundedCornerShape(28.dp)).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={interact();player.seekTo((player.currentPosition-10_000).coerceAtLeast(0))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
                 IconButton(onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
                 IconButton(onClick={interact();val duration=player.duration;if(duration>0)player.seekTo((player.currentPosition+10_000).coerceAtMost(duration))}){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
             }
         }
-        AnimatedVisibility(visible||ended,Modifier.align(Alignment.TopCenter),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
+        AnimatedVisibility((visible||ended)&&!overlayOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick=onCinema){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White)}
                 Spacer(Modifier.weight(1f))
@@ -134,11 +151,11 @@ private fun timeLabel(ms:Long):String {
                 IconButton(onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
-        if(showStory&&!compact){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),savePending=savePending)
+        AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),enter=footerEnter,exit=footerExit){
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending)
         }
-        if(showStory){
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=16.dp,end=if(compact)8.dp else 80.dp,bottom=geometry.footerBottom.dp),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
+        AnimatedVisibility(showStory,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=16.dp,end=if(compact)8.dp else 80.dp,bottom=geometry.footerBottom.dp),enter=footerEnter,exit=footerExit){
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
                 Text("EPISODE ${episode.toString().padStart(2,'0')} / $episodes",color=silver,style=AddisType.metadata,maxLines=1)
                 Text(title,color=AddisCinema.text,style=AddisScript.style(title,if(compact)AddisType.subtitle else AddisType.headline),maxLines=if(compact)1 else 2,overflow=TextOverflow.Ellipsis)
                 if(!compact&&genre.isNotBlank())Text(genre,color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -149,10 +166,12 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick=onEpisodes,contentPadding=PaddingValues(horizontal=6.dp)){Icon(Icons.Default.VideoLibrary,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(5.dp));Text("Episodes",color=silver)}
                 }
             }
-            if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),compact=true,savePending=savePending)
+        }
+        AnimatedVisibility(showStory&&compact,Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),enter=footerEnter,exit=footerExit){
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
-            PrestigeTimeline(player,controlVisible&&!ended&&!loading,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
+            PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!overlayOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
         }
         if(burst>0&&!reduced&&!clean){
             key(burst){PrestigeHeartBurst(Modifier.align(Alignment.Center))}
