@@ -4,7 +4,17 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import androidx.core.content.FileProvider
+import android.content.ClipData
+import android.net.Uri
+import java.io.File
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -199,7 +209,7 @@ internal class CinemaSocialState {
 @Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false){
     val actions:@Composable (androidx.compose.ui.unit.Dp)->Unit={width->
         val liked=state.summary?.liked==true
-        RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike,width)
+        RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF3B46) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike,width)
         RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.let(::shortCount)?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true},width)
         RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{state.shareOpen=true},width)
         RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave,width)
@@ -245,18 +255,18 @@ internal fun shortCount(n:Long):String=when{
             onClick()
         }.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Box(Modifier.size(28.dp).graphicsLayer{scaleX=scale;scaleY=scale},contentAlignment=Alignment.Center){
-            ThinRailGlyph(icon,if(enabled)tint else tint.copy(alpha=.5f),Modifier.size(23.dp))
+            ThinRailGlyph(icon,if(enabled)tint else tint.copy(alpha=.65f),Modifier.size(26.dp))
         }
         Spacer(Modifier.height(2.dp))
         Text(label,color=Color.White,style=AddisType.caption.copy(shadow=Shadow(Color.Black.copy(alpha=.85f),Offset(0f,1f),3f)),maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
-/** One uniform, thin outline family. Selected actions change tint, not stroke weight. */
+/** Optically balanced medium-weight outlines with fully filled selected states. */
 @Composable private fun ThinRailGlyph(icon:androidx.compose.ui.graphics.vector.ImageVector,tint:Color,modifier:Modifier){
     Canvas(modifier){
         val unit=size.width/24f
         scale(unit,unit,pivot=Offset.Zero){
-            val outline=Stroke(width=1.55f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+            val outline=Stroke(width=2.05f,cap=StrokeCap.Round,join=StrokeJoin.Round)
             when(icon){
                 Icons.Filled.Favorite,Icons.Filled.FavoriteBorder->{
                     val shape=Path().apply{
@@ -265,7 +275,7 @@ internal fun shortCount(n:Long):String=when{
                         cubicTo(15.4f,1.3f,22f,2.5f,22f,8.2f)
                         cubicTo(22f,13.5f,15f,18.4f,12f,21f);close()
                     }
-                    drawPath(shape,tint,style=outline)
+                    if(icon==Icons.Filled.Favorite)drawPath(shape,tint) else drawPath(shape,tint,style=outline)
                 }
                 Icons.Filled.ChatBubbleOutline->{
                     val shape=Path().apply{
@@ -277,49 +287,128 @@ internal fun shortCount(n:Long):String=when{
                     drawPath(shape,tint,style=outline)
                 }
                 Icons.Filled.Share->{
-                    drawLine(tint,Offset(7f,10.6f),Offset(16.6f,5.6f),1.55f,StrokeCap.Round)
-                    drawLine(tint,Offset(7f,13.4f),Offset(16.6f,18.4f),1.55f,StrokeCap.Round)
+                    drawLine(tint,Offset(7f,10.6f),Offset(16.6f,5.6f),2.05f,StrokeCap.Round)
+                    drawLine(tint,Offset(7f,13.4f),Offset(16.6f,18.4f),2.05f,StrokeCap.Round)
                     listOf(Offset(4.6f,12f),Offset(19.3f,4.3f),Offset(19.3f,19.7f)).forEach{drawCircle(tint,2.65f,it,style=outline)}
                 }
                 else->{
                     val shape=Path().apply{moveTo(6f,3f);lineTo(18f,3f);lineTo(18f,21f);lineTo(12f,17f);lineTo(6f,21f);close()}
-                    drawPath(shape,tint,style=outline)
+                    if(icon==Icons.Filled.Bookmark)drawPath(shape,tint) else drawPath(shape,tint,style=outline)
                 }
             }
         }
     }
 }
+private data class ShareDestination(val label:String,val pkg:String)
+private val messagingDestinations=listOf(ShareDestination("WhatsApp","com.whatsapp"),ShareDestination("Telegram","org.telegram.messenger"),ShareDestination("Messenger","com.facebook.orca"),ShareDestination("Messages","com.google.android.apps.messaging"))
+private val socialDestinations=listOf(ShareDestination("Facebook","com.facebook.katana"),ShareDestination("Instagram","com.instagram.android"),ShareDestination("TikTok","com.zhiliaoapp.musically"),ShareDestination("X","com.twitter.android"),ShareDestination("Snapchat","com.snapchat.android"))
+
+private fun shareTextIntent(subject:String,link:String,pkg:String?=null)=Intent(Intent.ACTION_SEND).apply{
+    type="text/plain";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,"$subject\nWatch on AddisReel\n$link")
+    if(pkg!=null)setPackage(pkg)
+}
+private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withContext(Dispatchers.IO){
+    CinemaSocialApi.path(series,1)
+    val conn=URL("https://addisreel-catalog.eddieaman475.workers.dev/v1/posters/"+series).openConnection() as HttpURLConnection
+    try{
+        conn.instanceFollowRedirects=false;conn.connectTimeout=6000;conn.readTimeout=7000
+        require(conn.responseCode==200)
+        val mime=conn.contentType.orEmpty().substringBefore(';')
+        val ext=when(mime){"image/jpeg"->"jpg";"image/png"->"png";"image/webp"->"webp";else->error("No public poster available")}
+        val dir=File(context.cacheDir,"share-previews").apply{mkdirs()}
+        dir.listFiles()?.filter{System.currentTimeMillis()-it.lastModified()>86400000L}?.forEach{it.delete()}
+        val file=File.createTempFile("poster-","."+ext,dir)
+        try{
+            conn.inputStream.use{input->file.outputStream().use{out->
+                val buf=ByteArray(16384);var total=0
+                while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=5*1024*1024);out.write(buf,0,n)}
+                require(total>0)
+            }}
+            FileProvider.getUriForFile(context,context.packageName+".updates",file)
+        }catch(e:Exception){file.delete();throw e}
+    }finally{conn.disconnect()}
+}
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun CinemaShareSheet(state:CinemaSocialState,series:String,episode:Int,title:String){
+@Composable internal fun CinemaShareSheet(state:CinemaSocialState,series:String,episode:Int,title:String,posterUrl:String?=null,description:String=""){
     if(!state.shareOpen||series.isBlank())return
     val context=LocalContext.current
-    fun share(link:String,subject:String){
-        state.shareOpen=false
-        val intent=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,subject);putExtra(Intent.EXTRA_TEXT,"$subject\n$link")}
-        context.startActivity(Intent.createChooser(intent,"Share AddisReel"))
+    val scope=rememberCoroutineScope()
+    val episodeLink=remember(series,episode){CinemaSocialApi.watchLink(series,episode)}
+    var fullSeries by remember(series,episode){mutableStateOf(false)}
+    var preparing by remember{mutableStateOf(false)}
+    val link=if(fullSeries)CinemaSocialApi.seriesLink(series) else episodeLink
+    val subject=if(fullSeries)title else "$title · Episode $episode"
+    val pm=context.packageManager
+    val available=remember(context){(messagingDestinations+socialDestinations).filter{shareTextIntent("","",it.pkg).resolveActivity(pm)!=null}}
+    fun send(pkg:String?=null){
+        val intent=shareTextIntent(subject,link,pkg)
+        try{context.startActivity(if(pkg==null)Intent.createChooser(intent,"Send to friends") else intent);state.shareOpen=false}
+        catch(_:android.content.ActivityNotFoundException){
+            try{context.startActivity(Intent.createChooser(shareTextIntent(subject,link),"Share AddisReel"));state.shareOpen=false}
+            catch(_:Exception){Toast.makeText(context,"No compatible sharing app",Toast.LENGTH_SHORT).show()}
+        }
     }
-    MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text),typography=AddisType.material){
+    MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
         ModalBottomSheet(onDismissRequest={state.shareOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 CinemaSheetHeading("Share the story","",onClose={state.shareOpen=false})
-                Text(title,style=AddisScript.style(title,AddisType.subtitle),maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text("Episode $episode",style=AddisType.caption,color=AddisCinema.muted)
-                HorizontalDivider(color=Color(0xFF394555))
-                ShareRow(Icons.Filled.PlayCircle,"This episode","Open directly at episode $episode"){share(CinemaSocialApi.watchLink(series,episode),"$title · Episode $episode")}
-                ShareRow(Icons.Filled.VideoLibrary,"Full series","Share the complete story"){share(CinemaSocialApi.seriesLink(series),title)}
-                ShareRow(Icons.Filled.ContentCopy,"Copy link","Copy the episode link"){
-                    val clip=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clip.setPrimaryClip(android.content.ClipData.newPlainText("AddisReel episode",CinemaSocialApi.watchLink(series,episode)))
-                    state.shareOpen=false
-                    Toast.makeText(context,"Episode link copied",Toast.LENGTH_SHORT).show()
+                Row(Modifier.fillMaxWidth().background(Color(0xFF232933),RoundedCornerShape(16.dp)).padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                    if(posterUrl!=null)AsyncImage(model=posterModel(posterUrl,160,240),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(52.dp,76.dp).clip(RoundedCornerShape(8.dp)))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(title,style=AddisScript.style(title,AddisType.action),maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(if(fullSeries)"Full series" else "Episode $episode",style=AddisType.caption,color=AddisCinema.muted)
+                        if(description.isNotBlank())Text(description,style=AddisScript.style(description,AddisType.caption),color=AddisCinema.muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text("Watch on AddisReel",style=AddisType.caption,color=AddisCinema.accent)
+                    }
                 }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    FilterChip(selected=!fullSeries,onClick={fullSeries=false},label={Text("This episode")})
+                    FilterChip(selected=fullSeries,onClick={fullSeries=true},label={Text("Full series")})
+                }
+                Text("Send to friends",style=AddisType.subtitle)
+                ShareRow(Icons.Filled.ChatBubbleOutline,"Friends & messages","Choose a contact or messaging app"){send()}
+                val messaging=available.filter{it in messagingDestinations}
+                if(messaging.isNotEmpty())ShareDestinationStrip(messaging,::send)
+                HorizontalDivider(color=Color(0xFF394555))
+                Text("Social media",style=AddisType.subtitle)
+                val socials=available.filter{it in socialDestinations}
+                if(socials.isNotEmpty())ShareDestinationStrip(socials,::send) else Text("More compatible apps are available in the system share menu.",style=AddisType.caption,color=AddisCinema.muted)
+                HorizontalDivider(color=Color(0xFF394555))
+                Text("Quick actions",style=AddisType.subtitle)
+                ShareRow(Icons.Filled.ContentCopy,"Copy link","Copy the selected watch link"){
+                    val clip=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clip.setPrimaryClip(ClipData.newPlainText("AddisReel",link));state.shareOpen=false
+                    Toast.makeText(context,"Link copied",Toast.LENGTH_SHORT).show()
+                }
+                if(posterUrl!=null)ShareRow(Icons.Filled.Image,if(preparing)"Preparing artwork…" else "Share preview artwork","Send the public poster and watch link"){
+                    if(!preparing){preparing=true;scope.launch{
+                        try{
+                            val uri=prepareShareArtwork(context,series)
+                            val intent=shareTextIntent(subject,link).apply{type=context.contentResolver.getType(uri)?:"image/*";putExtra(Intent.EXTRA_STREAM,uri);clipData=ClipData.newUri(context.contentResolver,"AddisReel poster",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                            context.startActivity(Intent.createChooser(intent,"Share movie artwork"));state.shareOpen=false
+                        }catch(e:CancellationException){throw e}catch(_:Exception){Toast.makeText(context,"Artwork unavailable. Sharing the watch link.",Toast.LENGTH_SHORT).show();send()}finally{preparing=false}
+                    }}
+                }
+                ShareRow(Icons.Filled.MoreHoriz,"More apps","Open Android sharing"){send()}
+            }
+        }
+    }
+}
+@Composable private fun ShareDestinationStrip(destinations:List<ShareDestination>,onShare:(String)->Unit){
+    val context=LocalContext.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        destinations.forEach{destination->
+            val icon=remember(destination.pkg){runCatching{context.packageManager.getApplicationIcon(destination.pkg).toBitmap(96,96).asImageBitmap()}.getOrNull()}
+            Column(Modifier.width(72.dp).heightIn(min=64.dp).clickable{onShare(destination.pkg)}.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
+                if(icon!=null)Image(icon,null,modifier=Modifier.size(38.dp)) else Icon(Icons.Filled.Share,null,modifier=Modifier.size(38.dp),tint=AddisCinema.accent)
+                Text(destination.label,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
     }
 }
 @Composable private fun ShareRow(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,subtitle:String,onClick:()->Unit){
-    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).heightIn(min=56.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-        Box(Modifier.size(42.dp).background(Color(0xFF232933),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=AddisCinema.accent,modifier=Modifier.size(22.dp))}
+    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).heightIn(min=48.dp).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Box(Modifier.size(36.dp).background(Color(0xFF232933),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=AddisCinema.accent,modifier=Modifier.size(20.dp))}
         Column(Modifier.weight(1f)){Text(title,style=AddisType.action);Text(subtitle,style=AddisType.caption,color=AddisCinema.muted)}
         Icon(Icons.Filled.ChevronRight,null,tint=AddisCinema.muted)
     }
