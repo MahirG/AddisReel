@@ -12,7 +12,7 @@ function browser(initial,records={series:[],episodes:[]}) {
     dataset:{},classList:{toggle(){}},handlers:{},
     addEventListener(name,fn){this.handlers[name]=fn;},
     replaceChildren(){this.children=[];},append(...xs){this.children=(this.children||[]).concat(xs);},
-    setAttribute(){},focus(){}
+    setAttribute(){},focus(){},closest(){return this},scrollIntoView(){}
   });
   const el=id=>{
     if(!elements.has(id))elements.set(id,createNode());
@@ -30,9 +30,9 @@ function browser(initial,records={series:[],episodes:[]}) {
     else {json={saved:true};code=200}
     return {ok:true,status:code,async json(){return json}};
   }
-  const doc={readyState:"complete",hidden:false,getElementById:el,querySelectorAll(){return[]},addEventListener(){}};
+  const doc={readyState:"complete",hidden:false,createElement:createNode,getElementById:el,querySelectorAll(){return[]},addEventListener(){}};
   const window={parseMovieFields,addisreelPassword:{newSalt(){return "AbCdEfGhIjKlMnOpQrStUv"},async deriveProof(){return "a".repeat(64)}},scrollTo(){},addEventListener(){}};
-  vm.runInNewContext(clientScript,{document:doc,window,navigator:{},fetch,Blob,console});
+  vm.runInNewContext(clientScript,{document:doc,window,navigator:{},fetch,Blob,console,setInterval:()=>1,clearInterval:()=>{},Option:function(text,value){return {text,value}}});
   const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
   return {el,calls,settle};
 }
@@ -114,4 +114,17 @@ test("Studio publishing guide preserves navigation and hides technical metrics",
  for(const tab of ["create","library","media"])assert.ok(guide.includes('data-go="'+tab+'"'),tab);
  assert.ok(guide.includes('href="/admin/rights"'));
  assert.match(studioHtml,/<details class="studioTools"><summary>Technical preparation statistics/);
+});
+
+test("Movie actions open the corresponding forms and preselect the existing movie",async()=>{
+ const series={id:"story",title:"A story",genre:"Drama",status:"draft",licensed:0};
+ const app=browser({authenticated:true,email:"admin@example.com"},{series:[series],episodes:[{series_id:"story",number:1,title:"Opening",status:"draft",licensed:0}]});
+ await app.settle();
+ const row=app.el("catalogList").children[0],body=row.children[1],actions=body.children[3];
+ assert.equal(actions.children[0].textContent,"Movie details");
+ actions.children[0].handlers.click();assert.equal(app.el("sid").value,"story");assert.equal(app.el("seriesForm").open,true);
+ actions.children[1].handlers.click();assert.equal(app.el("quickSeries").value,"story");
+ actions.children[2].handlers.click();assert.equal(app.el("mediaSeries").value,"story");assert.equal(app.el("poster").open,true);
+ const episodes=body.children[4];assert.equal(episodes.children[0].textContent,"1 episode · Manage episodes");
+ assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
 });
