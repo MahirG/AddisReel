@@ -23,6 +23,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -177,7 +184,7 @@ private fun timeLabel(ms:Long):String {
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
-        AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=edge-4.dp,bottom=railBottom),enter=footerEnter,exit=footerExit){
+        AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=railBottom),enter=footerEnter,exit=footerExit){
             CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending)
         }
         AnimatedVisibility(showStory,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=edge,end=if(compact)8.dp else (PrestigePolicy.railWidth+PrestigePolicy.edgeInset+8f).dp,bottom=geometry.footerBottom.dp),enter=footerEnter,exit=footerExit){
@@ -225,7 +232,7 @@ private fun timeLabel(ms:Long):String {
         }
     }
     CinemaCommentsSheet(social,seriesId,episode)
-    CinemaShareSheet(social,seriesId,episode,title)
+    CinemaShareSheet(social,seriesId,episode,title,posterUrl,description)
 }
 
 @Composable private fun PrestigeHeartBurst(modifier:Modifier,reduced:Boolean,onFinished:()->Unit){
@@ -236,7 +243,7 @@ private fun timeLabel(ms:Long):String {
         latestFinished()
     }
     val p=progress.value
-    Icon(Icons.Default.Favorite,null,tint=Color(0xFFFF667E),modifier=modifier.size(124.dp).graphicsLayer{
+    Icon(Icons.Default.Favorite,null,tint=Color(0xFFFF3B46),modifier=modifier.size(124.dp).graphicsLayer{
         if(!reduced){
             val pop=if(p<.26f).55f+(.65f*p/.26f) else 1.2f-.2f*((p-.26f)/.74f)
             scaleX=pop;scaleY=pop
@@ -255,32 +262,51 @@ private fun timeLabel(ms:Long):String {
         while(true){position=player.currentPosition.coerceAtLeast(0);duration=player.duration.coerceAtLeast(0);buffered=player.bufferedPosition.coerceAtLeast(0);delay(250)}
     }
     val latestDragCallback by rememberUpdatedState(onDragging)
-    LaunchedEffect(expanded){if(!expanded&&dragging){dragging=false;latestDragCallback(false)}}
+    fun cancelDrag(){if(dragging){dragging=false;latestDragCallback(false)}}
+    fun seek(fraction:Float):Boolean{
+        if(duration<=0||!player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))return false
+        val target=(fraction.coerceIn(0f,1f)*duration.toDouble()).toLong().coerceIn(0,duration)
+        player.seekTo(target);position=target;return true
+    }
+    val latestSeek by rememberUpdatedState<(Float)->Boolean>({seek(it)})
+    LaunchedEffect(expanded){if(!expanded)cancelDrag()}
     DisposableEffect(player){onDispose{if(dragging)latestDragCallback(false)}}
-    val max=duration.coerceAtLeast(1).toFloat()
     val canSeek=duration>0&&player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-    val current=if(dragging)draft.coerceIn(0f,max) else position.toFloat().coerceIn(0f,max)
     val fraction=PremiumPlayerPolicy.fraction(position,duration)
+    val current=if(dragging)(draft*duration.toDouble()).toLong() else position
     val reduced=AddisMotion.isReduced()
-    // Smooth the passive meter only; seeking and slider input stay immediate and accurate.
-    val shownFraction by animateFloatAsState(targetValue=fraction,animationSpec=if(reduced||expanded||dragging)snap() else tween(180,easing=LinearEasing),label="passive playback progress")
+    val shown by animateFloatAsState(if(dragging)draft else fraction,animationSpec=if(reduced||dragging)snap() else tween(180,easing=LinearEasing),label="Cinema progress")
     val silver=AddisCinema.accent
     Column(modifier){
         if(expanded){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text(timeLabel(current.toLong()),color=Color.White,style=AddisType.caption)
+                Text(timeLabel(current),color=Color.White,style=AddisType.caption)
                 Spacer(Modifier.weight(1f))
-                Text("-"+timeLabel((duration-current.toLong()).coerceAtLeast(0)),color=Color.White,style=AddisType.caption)
+                Text("-"+timeLabel((duration-current).coerceAtLeast(0)),color=Color.White,style=AddisType.caption)
             }
-            Box(Modifier.fillMaxWidth().height(44.dp)){
-                LinearProgressIndicator(progress={(buffered/max).coerceIn(0f,1f)},modifier=Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=12.dp).height(2.dp),color=silver.copy(alpha=.4f),trackColor=Color.White.copy(alpha=.15f))
-            Slider(value=current,onValueChange={if(canSeek){if(!dragging)onDragging(true);dragging=true;draft=it}},onValueChangeFinished={if(dragging&&canSeek){val target=draft.toLong().coerceIn(0,duration);player.seekTo(target);position=target};dragging=false;onDragging(false)},enabled=canSeek,valueRange=0f..max,modifier=Modifier.fillMaxWidth().height(44.dp),colors=SliderDefaults.colors(thumbColor=silver,activeTrackColor=silver,inactiveTrackColor=Color.Transparent))
-            }
-        }else{
-            Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha=.2f))){
-                Box(Modifier.fillMaxHeight().fillMaxWidth((buffered/max).coerceIn(0f,1f)).background(Color.White.copy(alpha=.35f)))
-                Box(Modifier.fillMaxHeight().fillMaxWidth(shownFraction.coerceIn(0f,1f)).background(silver))
-            }
+        }
+        val interaction=if(expanded&&canSeek)Modifier.semantics{
+            contentDescription="Playback progress"
+            progressBarRangeInfo=ProgressBarRangeInfo(if(dragging)draft else fraction,0f..1f)
+            setProgress{value->latestSeek(value)}
+        }.pointerInput(player,canSeek){
+            detectTapGestures(onTap={p->latestSeek((p.x/size.width.coerceAtLeast(1)).coerceIn(0f,1f))})
+        }.pointerInput(player,canSeek){
+            detectHorizontalDragGestures(
+                onDragStart={p->dragging=true;draft=(p.x/size.width.coerceAtLeast(1)).coerceIn(0f,1f);latestDragCallback(true)},
+                onHorizontalDrag={change,_->change.consume();draft=(change.position.x/size.width.coerceAtLeast(1)).coerceIn(0f,1f)},
+                onDragEnd={latestSeek(draft);cancelDrag()},
+                onDragCancel={cancelDrag()}
+            )
+        }else Modifier
+        Canvas(Modifier.fillMaxWidth().height(if(expanded)44.dp else 2.dp).then(interaction)){
+            val y=if(expanded)size.height*.65f else size.height/2
+            val width=1.8.dp.toPx()
+            val left=width/2;val right=(size.width-width/2).coerceAtLeast(left)
+            fun line(f:Float,color:Color){val x=left+(right-left)*f.coerceIn(0f,1f);if(x>left)drawLine(color,Offset(left,y),Offset(x,y),width,StrokeCap.Round)}
+            line(1f,Color.White.copy(alpha=.25f))
+            line(PremiumPlayerPolicy.fraction(buffered,duration),Color.White.copy(alpha=.25f))
+            line(shown,silver)
         }
     }
 }
