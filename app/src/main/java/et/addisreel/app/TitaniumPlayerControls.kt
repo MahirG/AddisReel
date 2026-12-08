@@ -459,12 +459,38 @@ private fun timeLabel(ms:Long):String {
         }else if(!ended&&controlVisible){
             PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
         }
-        // Decorative, non-interactive player overlays. Keep them independent of control visibility.
-        if(!ended&&!modalOpen){
-            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=160.dp)
-                CinemaBrandWatermark(Modifier.align(Alignment.TopStart).padding(start=edge,top=watermarkPlacement.top.dp))
-            if(watermarkPlacement.showLower&&maxWidth>=48.dp)
-                CinemaBrandWatermark(Modifier.align(Alignment.BottomEnd).padding(end=edge,bottom=watermarkPlacement.bottom.dp),reverse=true)
+        // Use actual playing time, not wall time while paused or backgrounded.
+        // Keep both marks non-interactive and outside all measured control regions.
+        val lowerFits=watermarkPlacement.showLower
+        val upperFits=maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight
+        val twoAcross=maxWidth.value>=2*(PrestigePolicy.watermarkWidth+PrestigePolicy.edgeInset)
+        var pair by remember(seriesId,episode){mutableStateOf(0 to 3)}
+        var playedMs by remember(seriesId,episode){mutableLongStateOf(0L)}
+        LaunchedEffect(playing,ended,modalOpen,lowerFits,twoAcross){
+            if(!playing||ended||modalOpen)return@LaunchedEffect
+            while(true){
+                delay(1000)
+                playedMs+=1000L
+                if(playedMs>=PrestigePolicy.WATERMARK_INTERVAL_MS){
+                    playedMs=0L
+                    pair=PrestigePolicy.nextWatermarkPair(pair,lowerFits,kotlin.random.Random.nextInt())
+                }
+            }
+        }
+        if(!ended&&!modalOpen&&upperFits&&maxWidth>=160.dp){
+            val safePair=if(!lowerFits&&pair.first>=2)1 to 0 else pair
+            val corners=PrestigePolicy.watermarkPairs(lowerFits)
+            val current=if(safePair in corners)safePair else corners.first()
+            val positions=if(!lowerFits&&!twoAcross)listOf(current.first) else listOf(current.first,current.second)
+            positions.forEach{slot->
+                val right=slot==1||slot==3
+                val lower=slot>=2
+                val alignment=when(slot){0->Alignment.TopStart;1->Alignment.TopEnd;2->Alignment.BottomStart;else->Alignment.BottomEnd}
+                CinemaBrandWatermark(
+                    Modifier.align(alignment).padding(start=if(right)0.dp else edge,end=if(right)edge else 0.dp,
+                        top=if(lower)0.dp else watermarkPlacement.top.dp,bottom=if(lower)watermarkPlacement.bottom.dp else 0.dp),
+                    reverse=right)
+            }
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             val volume=levelHud==PrestigePolicy.Adjustment.VOLUME
