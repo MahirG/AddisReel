@@ -15,9 +15,9 @@ async function objectDigest(media,key) {
   await file.body.pipeTo(stream);
   return hex(await stream.digest);
 }
-export async function videoDigests(env,id,n,prefix) {
+export async function videoDigests(env,id,n,prefix,verifiedOptimized=false) {
   const hashes=new Set();
-  for(const key of [`ingest/${id}/${n}/source.bin`,prefix+"/video.mp4",prefix+"/optimized.mp4"]) {
+  for(const key of [`ingest/${id}/${n}/source.bin`,prefix+"/video.mp4",...(verifiedOptimized?[prefix+"/optimized.mp4"]:[])]) {
     const digest=await objectDigest(env.MEDIA,key);
     if(digest)hashes.add(digest);
   }
