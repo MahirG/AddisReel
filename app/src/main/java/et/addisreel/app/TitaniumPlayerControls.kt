@@ -181,7 +181,7 @@ private fun timeLabel(ms:Long):String {
         }
         }
     }
-    CinemaCommentsSheet(social,player,seriesId,episode)
+    CinemaCommentsSheet(social,seriesId,episode)
     CinemaShareSheet(social,seriesId,episode,title)
 }
 
