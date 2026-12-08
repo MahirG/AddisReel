@@ -37,6 +37,7 @@ private fun timeLabel(ms:Long):String {
     var duration by remember(player){mutableLongStateOf(0)}
     var playing by remember(player){mutableStateOf(player.isPlaying)}
     var buffered by remember(player){mutableLongStateOf(0)}
+    var shortEdge by remember(player){mutableIntStateOf(0)}
     var dragging by remember(player){mutableStateOf(false)}
     var dragPosition by remember(player){mutableFloatStateOf(0f)}
     var settings by remember(player){mutableStateOf(false)}
@@ -48,6 +49,7 @@ private fun timeLabel(ms:Long):String {
             duration=player.duration.coerceAtLeast(0)
             buffered=player.bufferedPosition.coerceAtLeast(0)
             playing=player.isPlaying
+            shortEdge=player.videoFormat?.let { minOf(it.width,it.height).coerceAtLeast(0) } ?: 0
             delay(250)
         }
     }
@@ -87,7 +89,7 @@ private fun timeLabel(ms:Long):String {
                     Box{
                         IconButton(onClick={interact();settings=true}){Icon(Icons.Default.Settings,"Playback settings",tint=silver)}
                         DropdownMenu(expanded=settings,onDismissRequest={settings=false;interact()}){
-                            Text("Quality",modifier=Modifier.padding(12.dp),style=MaterialTheme.typography.labelMedium)
+                            Text(if(shortEdge>0) "Quality · ${shortEdge}p" else "Quality",modifier=Modifier.padding(12.dp),style=MaterialTheme.typography.labelMedium)
                             listOf("Auto","Data saver","High").forEach{mode->DropdownMenuItem(text={Text(if(quality==mode)"✓ $mode" else mode)},onClick={onQuality(mode);settings=false;interact()})}
                             HorizontalDivider()
                             listOf(.75f,1f,1.25f,1.5f).forEach{rate->DropdownMenuItem(text={Text(if(speed==rate)"✓ ${rate}×" else "${rate}×")},onClick={onSpeed(rate);settings=false;interact()})}
