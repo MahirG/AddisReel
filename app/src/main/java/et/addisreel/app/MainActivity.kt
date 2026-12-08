@@ -581,10 +581,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             val watched=preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
             val resume=savedResumeEpisode(drama)
             val finished=PlaybackPolicy.isFullyWatched(watched,drama.episodes)
-            ModalBottomSheet(onDismissRequest={detailDrama=null},containerColor=AddisColors.surface,
+            ModalBottomSheet(onDismissRequest={detailDrama=null},containerColor=AddisColors.surface,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
                 dragHandle={BottomSheetDefaults.DragHandle(color=Gold)}) {
                 LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),
                     verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    item {CinemaSheetHeading("Story details","",onClose={detailDrama=null})}
                     item {
                         Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(AddisRadius.card))
                             .background(AddisColors.posterPlaceholder),contentAlignment=Alignment.Center){
@@ -644,12 +645,16 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         if (showEpisodes) {
             ModalBottomSheet(
                 onDismissRequest = { showEpisodes = false },
-                containerColor = AddisColors.elevated,
+                containerColor = AddisColors.surface,
+                shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),
+                sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
                 dragHandle = { BottomSheetDefaults.DragHandle(color = Gold) }
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = AddisSpacing.comfortable)) {
-                    Text(selected.title, fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong)
-                    Text("${selected.episodes} short episodes · Select an episode", color = Gold, fontSize = AddisTypeSize.caption)
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=16.dp)){
+                val columns=if(maxWidth>=520.dp)6 else if(LocalDensity.current.fontScale>=1.5f||maxWidth<280.dp)3 else 4
+                Column(Modifier.fillMaxWidth().heightIn(max=maxHeight)) {
+                    CinemaSheetHeading("Episodes",selected.title,onClose={showEpisodes=false})
+                    Text("${selected.episodes} short episodes",color=AddisColors.textSecondary,style=AddisType.caption)
                     val lastReached = savedResumeEpisode(selected)
                     // Only completed episodes count as watched; jumping ahead is not completion.
                     val watchedEpisodes = preferences.getStringSet("watched_" + selected.title, emptySet())?.toSet().orEmpty()
@@ -669,11 +674,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                     )
                     Spacer(Modifier.height(14.dp))
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 450.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f,fill=false),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items((1..selected.episodes).toList().chunked(4)) { numbers ->
+                        items((1..selected.episodes).toList().chunked(columns)) { numbers ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 numbers.forEach{number->
                                     val active=number==episode
@@ -685,10 +690,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                         }
                                     }
                                 }
-                                repeat(4-numbers.size){Spacer(Modifier.weight(1f))}
+                                repeat(columns-numbers.size){Spacer(Modifier.weight(1f))}
                             }
                         }
                     }
+                }
                 }
             }
         }
