@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -653,7 +654,10 @@ private fun AddisReelApp() {
         }) { padding ->
             // Keep tablet UI centered and readable rather than stretching cards,
             // captions and player controls edge-to-edge across huge widths.
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val ambientBase = AddisColors.background
+            val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .14f else .09f)
+            val ambient = remember(ambientBase,ambientMiddle) { Brush.verticalGradient(listOf(ambientBase,ambientMiddle,ambientBase)) }
+            Box(Modifier.fillMaxSize().padding(padding).background(if(tab==0) Brush.verticalGradient(listOf(AddisCinema.playerBackground,AddisCinema.playerBackground)) else ambient), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight()) {
                     when(tab) {
                     0 -> {
@@ -1066,10 +1070,10 @@ private fun AddisReelApp() {
                                                 placeholder = ColorPainter(AddisColors.posterPlaceholder),
                                                 error = ColorPainter(AddisColors.posterPlaceholder))
                                             }
-                                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color(0x110C0C10), 0.42f to Color.Transparent, 0.68f to Color(0x88201A1C), 1f to Color(0xEE09090E)))))
+                                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colorStops = arrayOf(0f to Color(0x110C0C10), 0.42f to Color.Transparent, 0.68f to Color(0x88232933), 1f to Color(0xEE09090E)))))
                                             Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                                                Text(if(featured.id.isNotBlank()) "YOUR FEATURED STORY" else "CATALOG PREVIEW", color = Color(0xFFFFC857), fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.caption, letterSpacing = 1.sp)
-                                                Text(featured.title, fontSize=28.sp, color=Color.White, fontWeight=AddisTypeWeight.strong, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                                Text(if(featured.id.isNotBlank()) "YOUR FEATURED STORY" else "CATALOG PREVIEW", color = AddisCinema.accent, fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.caption, letterSpacing = 1.sp)
+                                                Text(featured.title, style=AddisScript.style(featured.title, AddisType.display), color=AddisCinema.text, maxLines=2, overflow=TextOverflow.Ellipsis)
                                             }
                                         }
                                         Column(Modifier.padding(horizontal = 18.dp, vertical = AddisSpacing.compact), verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
@@ -1508,7 +1512,7 @@ private fun AddisReelApp() {
                 if (drama.id.isNotBlank()) {
                     Surface(
                         modifier = Modifier.align(Alignment.TopStart).padding(7.dp),
-                        color = Color(0xD9211C12),
+                        color = Color(0xD9232933),
                         shape = RoundedCornerShape(AddisRadius.small)
                     ) {
                         Text(
