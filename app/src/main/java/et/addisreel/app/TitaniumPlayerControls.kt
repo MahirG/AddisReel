@@ -8,6 +8,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +42,7 @@ private fun timeLabel(ms:Long):String {
 @Composable internal fun TitaniumPlayerControls(
     player:ExoPlayer, episode:Int, episodes:Int, cinema:Boolean,
     title:String, genre:String, description:String, seriesId:String, saved:Boolean, onSave:(Boolean)->Unit,onDetails:()->Unit,
-    loading:Boolean, ended:Boolean, nextCountdown:Int, onReplay:()->Unit,
+    loading:Boolean, ended:Boolean, nextCountdown:Int, onReplay:()->Unit, savePending:Boolean,
     onOverlayChanged:(Boolean)->Unit, onSubtitleInset:(Float)->Unit,
     quality:String, speed:Float, subtitles:Boolean, fill:Boolean, autoNext:Boolean,
     onCinema:()->Unit, onPrevious:()->Unit,onNext:()->Unit,onEpisodes:()->Unit,
@@ -56,7 +59,7 @@ private fun timeLabel(ms:Long):String {
     val reduced=AddisMotion.isReduced()
     val social=rememberCinemaSocial(seriesId,episode,loading)
     val action=rememberSocialAction(social,seriesId,episode,onSave)
-    val overlayOpen=social.commentsOpen||social.shareOpen||settings||social.busy
+    val overlayOpen=social.commentsOpen||social.shareOpen||settings||social.busy||savePending
     val silver=AddisCinema.accent
     val fade=if(reduced)0 else 180
     fun interact(){visible=true;interaction++}
@@ -80,10 +83,11 @@ private fun timeLabel(ms:Long):String {
     DisposableEffect(player){onDispose{latestOverlay(false)}}
     BackHandler(enabled=clean&&!social.commentsOpen&&!social.shareOpen&&!settings){clean=false;interact()}
     BoxWithConstraints(modifier.fillMaxSize()){
-        val compact=maxHeight<480.dp||maxWidth<300.dp||LocalDensity.current.fontScale>=1.5f
+        val wideShort=maxWidth>maxHeight*1.25f && maxHeight<480.dp
+        val compact=wideShort||maxHeight<520.dp||maxWidth<300.dp||LocalDensity.current.fontScale>=1.5f
         val showStory=!clean||ended
         val controlVisible=(visible||ended)&&!loading
-        val reserve=if(compact)110.dp else 136.dp
+        val reserve=if(compact)116.dp else 144.dp
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(if(!showStory).08f else if(compact).22f else .30f)
         }
@@ -94,14 +98,14 @@ private fun timeLabel(ms:Long):String {
         }
         // Keep the center playback cluster centered, independent of editorial height.
         if(ended){
-            Box(Modifier.align(Alignment.Center).padding(start=16.dp,end=if(compact)16.dp else 64.dp,bottom=if(compact)84.dp else 52.dp)){
-                Column(Modifier.background(Color(0xDD101318),RoundedCornerShape(20.dp)).padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Box(Modifier.align(Alignment.Center).padding(start=16.dp,end=if(compact)16.dp else 64.dp,bottom=if(wideShort)64.dp else if(compact)108.dp else 76.dp)){
+                Column(Modifier.background(Color(0xDD101318),RoundedCornerShape(20.dp)).padding(if(compact)8.dp else 14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 6.dp)){
                     Text(if(episode<episodes)"Episode complete" else "Series complete",style=AddisType.subtitle,color=Color.White)
                     if(episode<episodes){
                         Text(if(autoNext) "Next episode · $nextCountdown" else "Continue the story",color=AddisCinema.muted,style=AddisType.caption)
                         LinearProgressIndicator(progress={if(autoNext)(3-nextCountdown).coerceIn(0,3)/3f else 0f},modifier=Modifier.width(110.dp).height(2.dp),color=silver,trackColor=Color.White.copy(alpha=.15f))
                         FilledTonalButton(onClick=onNext,colors=ButtonDefaults.filledTonalButtonColors(containerColor=silver,contentColor=Color(0xFF101318))){Icon(Icons.Default.PlayArrow,null);Text("Next episode")}
-                        TextButton(onClick=onAutoNext){Text(if(autoNext)"Pause autoplay" else "Enable autoplay",color=silver)}
+                        if(!compact)TextButton(onClick=onAutoNext){Text(if(autoNext)"Pause autoplay" else "Enable autoplay",color=silver)}
                     }
                     TextButton(onClick=onReplay){Icon(Icons.Default.Replay,null,tint=silver);Spacer(Modifier.width(6.dp));Text("Replay",color=silver)}
                 }
@@ -122,13 +126,13 @@ private fun timeLabel(ms:Long):String {
             }
         }
         if(showStory&&!compact){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve))
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),savePending=savePending)
         }
         if(showStory){
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=16.dp,end=if(compact)16.dp else 80.dp,bottom=if(compact)92.dp else 44.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=16.dp,end=if(compact)8.dp else 80.dp,bottom=if(wideShort)62.dp else if(compact)126.dp else 64.dp),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
                 Text("EPISODE ${episode.toString().padStart(2,'0')} / $episodes",color=silver,style=AddisType.metadata,maxLines=1)
-                Text(title,color=AddisCinema.text,style=AddisScript.style(title,if(compact)AddisType.subtitle else AddisType.headline),maxLines=2,overflow=TextOverflow.Ellipsis)
-                if(genre.isNotBlank())Text(genre,color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(title,color=AddisCinema.text,style=AddisScript.style(title,if(compact)AddisType.subtitle else AddisType.headline),maxLines=if(compact)1 else 2,overflow=TextOverflow.Ellipsis)
+                if(!compact&&genre.isNotBlank())Text(genre,color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(!compact&&description.isNotBlank())Text(description,color=AddisCinema.text,style=AddisScript.style(description,AddisType.caption),maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.clickable(onClick=onDetails))
                 Row(verticalAlignment=Alignment.CenterVertically){
                     if(!compact)TextButton(onClick=onDetails,contentPadding=PaddingValues(horizontal=4.dp)){Text("More",color=silver);Icon(Icons.Default.ExpandMore,null,tint=silver,modifier=Modifier.size(18.dp))}
@@ -136,7 +140,7 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick=onEpisodes,contentPadding=PaddingValues(horizontal=6.dp)){Icon(Icons.Default.VideoLibrary,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(5.dp));Text("Episodes",color=silver)}
                 }
             }
-            if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=28.dp),compact=true)
+            if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
             PrestigeTimeline(player,controlVisible&&!ended&&!loading,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
@@ -147,13 +151,13 @@ private fun timeLabel(ms:Long):String {
     }
     if(settings){
         ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text){
-            Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Playback",style=AddisType.headline)
                 val edge=player.videoFormat?.let{minOf(it.width,it.height)}?:0
                 Text(if(edge>0)"Quality · ${edge}p" else "Quality",color=AddisCinema.muted)
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)})}}
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)})}}
                 Text("Speed",color=AddisCinema.muted)
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")})}}
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")})}}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Subtitles",Modifier.weight(1f));Switch(checked=subtitles,onCheckedChange={onSubtitles()})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()})}
@@ -196,7 +200,10 @@ private fun timeLabel(ms:Long):String {
                 Spacer(Modifier.weight(1f))
                 Text("-"+timeLabel((duration-current.toLong()).coerceAtLeast(0)),color=Color.White,style=AddisType.caption)
             }
-            Slider(value=current,onValueChange={dragging=true;draft=it;onDragging(true)},onValueChangeFinished={if(dragging)player.seekTo(draft.toLong());dragging=false;onDragging(false)},enabled=duration>0,valueRange=0f..max,modifier=Modifier.fillMaxWidth().height(34.dp),colors=SliderDefaults.colors(thumbColor=silver,activeTrackColor=silver,inactiveTrackColor=Color.White.copy(alpha=.15f)))
+            Box(Modifier.fillMaxWidth().height(44.dp)){
+                LinearProgressIndicator(progress={(buffered/max).coerceIn(0f,1f)},modifier=Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=12.dp).height(2.dp),color=silver.copy(alpha=.4f),trackColor=Color.White.copy(alpha=.15f))
+            Slider(value=current,onValueChange={dragging=true;draft=it;onDragging(true)},onValueChangeFinished={if(dragging)player.seekTo(draft.toLong());dragging=false;onDragging(false)},enabled=duration>0,valueRange=0f..max,modifier=Modifier.fillMaxWidth().height(44.dp),colors=SliderDefaults.colors(thumbColor=silver,activeTrackColor=silver,inactiveTrackColor=Color.Transparent))
+            }
         }else{
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha=.2f))){
                 Box(Modifier.fillMaxHeight().fillMaxWidth((buffered/max).coerceIn(0f,1f)).background(Color.White.copy(alpha=.35f)))
