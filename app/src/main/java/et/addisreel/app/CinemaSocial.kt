@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -105,10 +108,10 @@ internal class CinemaSocialState {
         }
     }
 }
-@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier){
+@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false){
     val context=LocalContext.current
     val accent=Color(0xFFD6E2F4)
-    Column(modifier.width(64.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+    val actions:@Composable ()->Unit={
         val liked=state.summary?.liked==true
         RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.toString()?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF667E) else Color.White,series.isNotBlank()&&!state.busy,onLike)
         RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.toString()?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true})
@@ -119,11 +122,15 @@ internal class CinemaSocialState {
         })
         RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,"Save",if(saved)"Remove saved story" else "Save story",if(saved)accent else Color.White,!state.busy,onSave)
     }
+    if(compact)Row(modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions()}
+    else Column(modifier.width(64.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){actions()}
 }
 @Composable private fun RailAction(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,description:String,tint:Color,enabled:Boolean,onClick:()->Unit){
     Column(horizontalAlignment=Alignment.CenterHorizontally){
+        val selected=icon==Icons.Filled.Favorite||icon==Icons.Filled.Bookmark
+        val scale by animateFloatAsState(if(selected&&!AddisMotion.isReduced())1.10f else 1f,animationSpec=spring(),label="reaction scale")
         IconButton(onClick=onClick,enabled=enabled,modifier=Modifier.size(48.dp)){
-            Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(27.dp))
+            Icon(icon,description,tint=if(enabled)tint else tint.copy(alpha=.5f),modifier=Modifier.size(27.dp).graphicsLayer{scaleX=scale;scaleY=scale})
         }
         Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,maxLines=1)
     }
