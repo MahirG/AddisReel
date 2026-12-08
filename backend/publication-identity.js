@@ -17,7 +17,7 @@ async function objectDigest(media,key) {
 }
 export async function videoDigests(env,id,n,prefix,verifiedOptimized=false) {
   const hashes=new Set();
-  for(const key of [prefix+"/source.bin",prefix+"/source.mp4"]) {
+  for(const key of [prefix+"/source.bin",prefix+"/source.mp4",prefix+"/video.mp4"]) {
     const digest=await objectDigest(env.MEDIA,key);
     if(digest)hashes.add(digest);
   }
