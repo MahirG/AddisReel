@@ -5,7 +5,7 @@ import { clientScript } from "../client.js";
 import { studioHtml } from "../studio.js";
 import { parseMovieFields } from "../importer.js";
 
-function browser(initial,records={series:[],episodes:[]}) {
+function browser(initial,records={series:[],episodes:[]},rejectSave=false) {
   const elements=new Map(),calls=[];
   const createNode=()=>({
     hidden:false,value:"",textContent:"",checked:false,disabled:false,
@@ -21,6 +21,7 @@ function browser(initial,records={series:[],episodes:[]}) {
   async function fetch(path,opts={}) {
     calls.push({path,method:opts.method||"GET"});
     let json,code=200;
+    if(path==="/v1/admin/series"&&opts.method==="POST"&&rejectSave)return {ok:false,status:409,async json(){return {error:"Save blocked"}}};
     if(path==="/v1/auth/session")json=initial;
     else if(path==="/v1/admin/series")json=records;
     else if(path==="/v1/auth/logout")json={authenticated:false};
@@ -143,4 +144,19 @@ test("Selected movie checklist retains identity without publishing anything",asy
  panel.children[3].children[2].handlers.click();assert.equal(app.el("sid").value,"story");
  panel.children[6].children[2].handlers.click();assert.equal(app.el("enum").value,1);
  assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
+});
+
+test("Save and continue advances only after confirmed server save",async()=>{
+ for(const reject of [false,true]){
+  const movie={id:"story",title:"A story",genre:"Drama",description:"Synopsis",status:"draft",licensed:0};
+  const app=browser({authenticated:true,email:"admin@example.com"},{series:[movie],episodes:[{series_id:"story",number:1,title:"Opening",status:"draft",licensed:0}]},reject);
+  await app.settle();
+  app.el("catalogList").children[0].children[1].children[3].children.find(x=>x.textContent==="Publishing checklist").handlers.click();
+  app.el("movieGuide").children[3].children[2].handlers.click();
+  assert.match(app.el("guidedProgress").textContent,/Step 2 of 6/);
+  await app.el("seriesForm").handlers.submit({preventDefault(){}});
+  assert.match(app.el("guidedProgress").textContent,reject?/Step 2 of 6/:/Step 3 of 6/);
+  if(reject)assert.match(app.el("createNotice").textContent,/Save blocked/);
+  else assert.equal(app.el("mediaSeries").value,"story");
+ }
 });
