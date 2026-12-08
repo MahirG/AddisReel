@@ -38,6 +38,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,12 +72,12 @@ private fun timeLabel(ms:Long):String {
     var interaction by remember(player){mutableIntStateOf(0)}
     var playing by remember(player){mutableStateOf(player.isPlaying)}
     var wantsPlayback by remember(player){mutableStateOf(player.playWhenReady)}
-    var canSeek by remember(player){mutableStateOf(player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))}
+    var canTogglePlayback by remember(player){mutableStateOf(player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))}
     var resolution by remember(player){mutableIntStateOf(player.videoFormat?.let{minOf(it.width,it.height)}?:0)}
     var dragging by remember(player){mutableStateOf(false)}
     var settings by remember(player){mutableStateOf(false)}
     var clean by remember(player){mutableStateOf(false)}
-    var burst by remember(player){mutableIntStateOf(0)}
+    var burst by remember(player,seriesId,episode){mutableIntStateOf(0)}
     val reduced=AddisMotion.isReduced()
     val social=rememberCinemaSocial(seriesId,episode,loading)
     val action=rememberSocialAction(social,seriesId,episode,onSave)
@@ -90,11 +95,16 @@ private fun timeLabel(ms:Long):String {
     val footerEnter=if(reduced)EnterTransition.None else fadeIn(tween(enterMs))+slideInVertically(tween(enterMs,easing=LinearOutSlowInEasing)){ it/8 }
     val footerExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+slideOutVertically(tween(exitMs,easing=FastOutSlowInEasing)){ it/8 }
     fun interact(){visible=true;interaction++}
-    val currentTap by rememberUpdatedState({if(!modalOpen&&!dragging){visible=!visible;interaction++}})
+    val currentTap by rememberUpdatedState({
+        if(PrestigePolicy.canTogglePlayback(modalOpen,dragging,loading,ended,canTogglePlayback)){
+            if(player.playWhenReady)player.pause() else player.play()
+            interact()
+        }
+    })
     val currentDoubleTap by rememberUpdatedState({
-        if(!modalOpen&&!dragging&&!loading&&!ended&&!clean&&seriesId.isNotBlank()&&!social.likeBusy){
-            if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++
-            if(social.summary?.liked!=true)action("like",true)
+        if(PrestigePolicy.acceptDoubleTap(modalOpen,dragging,loading,ended,seriesId.isNotBlank(),social.likeBusy,social.summary?.liked==true)){
+            burst++
+            action("like",true)
         }
     })
     DisposableEffect(player){
@@ -102,7 +112,7 @@ private fun timeLabel(ms:Long):String {
             override fun onEvents(player:Player,events:Player.Events){
                 playing=player.isPlaying
                 wantsPlayback=player.playWhenReady
-                canSeek=player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                canTogglePlayback=player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)
             }
             override fun onVideoSizeChanged(videoSize:androidx.media3.common.VideoSize){
                 resolution=minOf(videoSize.width,videoSize.height)
@@ -129,7 +139,7 @@ private fun timeLabel(ms:Long):String {
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(geometry.subtitleInset)
         }
-        Box(Modifier.matchParentSize().pointerInput(player){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})})
+        Box(Modifier.matchParentSize().semantics{contentDescription=if(wantsPlayback)"Pause movie" else "Play movie";role=Role.Button;onClick{currentTap();true}}.pointerInput(player,seriesId,episode){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})})
         // Gradient is an independent, non-interactive plane, not a container for every action.
         AnimatedVisibility(showStory,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             Box(Modifier.fillMaxWidth().height(if(compact)146.dp else 214.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.45f),Color.Black.copy(alpha=.88f)))))
@@ -154,11 +164,10 @@ private fun timeLabel(ms:Long):String {
                 }
             }
         }else AnimatedVisibility(controlVisible&&!modalOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
-            Row(Modifier.background(Color(0x80101318),RoundedCornerShape(28.dp)).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-                SignatureIconButton(enabled=canSeek,haptic=true,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,-10_000))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
-                SignatureIconButton(haptic=true,onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
-                SignatureIconButton(enabled=canSeek,haptic=true,onClick={interact();player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,10_000))}){Icon(Icons.Default.Forward10,"Forward 10 seconds",tint=silver)}
-            }
+            // Visual only: the common video gesture surface handles both single and double taps.
+            // Keeping this glyph non-interactive avoids swallowing a double tap over the center.
+            Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(48.dp))
+
         }
         AnimatedVisibility((visible||ended)&&!modalOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
             Row(Modifier.fillMaxWidth().padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
@@ -169,7 +178,7 @@ private fun timeLabel(ms:Long):String {
             }
         }
         AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=edge-4.dp,bottom=railBottom),enter=footerEnter,exit=footerExit){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending)
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending)
         }
         AnimatedVisibility(showStory,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=edge,end=if(compact)8.dp else (PrestigePolicy.railWidth+PrestigePolicy.edgeInset+8f).dp,bottom=geometry.footerBottom.dp),enter=footerEnter,exit=footerExit){
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
@@ -184,13 +193,13 @@ private fun timeLabel(ms:Long):String {
             }
         }
         AnimatedVisibility(showStory&&compact,Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),enter=footerEnter,exit=footerExit){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
             PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
         }
-        if(burst>0&&!reduced&&!clean){
-            key(burst){PrestigeHeartBurst(Modifier.align(Alignment.Center))}
+        if(burst>0&&!modalOpen){
+            key(seriesId,episode,burst){PrestigeHeartBurst(Modifier.align(Alignment.Center),reduced){burst=0}}
         }
     }
     if(settings){
@@ -219,12 +228,20 @@ private fun timeLabel(ms:Long):String {
     CinemaShareSheet(social,seriesId,episode,title)
 }
 
-@Composable private fun PrestigeHeartBurst(modifier:Modifier){
+@Composable private fun PrestigeHeartBurst(modifier:Modifier,reduced:Boolean,onFinished:()->Unit){
     val progress=remember{Animatable(0f)}
-    LaunchedEffect(Unit){progress.animateTo(1f,tween(380))}
+    val latestFinished by rememberUpdatedState(onFinished)
+    LaunchedEffect(Unit){
+        if(reduced)delay(300) else progress.animateTo(1f,tween(620,easing=LinearEasing))
+        latestFinished()
+    }
     val p=progress.value
-    if(p<1f)Icon(Icons.Default.Favorite,null,tint=Color(0xFFFF667E),modifier=modifier.size(86.dp).graphicsLayer{
-        scaleX=.6f+1.0f*p;scaleY=scaleX;alpha=if(p<.35f)p/.35f else (1f-p)/.65f
+    Icon(Icons.Default.Favorite,null,tint=Color(0xFFFF667E),modifier=modifier.size(124.dp).graphicsLayer{
+        if(!reduced){
+            val pop=if(p<.26f).55f+(.65f*p/.26f) else 1.2f-.2f*((p-.26f)/.74f)
+            scaleX=pop;scaleY=pop
+            alpha=when{p<.12f->p/.12f;p>.65f->(1f-p)/.35f;else->1f}
+        }
     })
 }
 
