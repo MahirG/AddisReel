@@ -320,6 +320,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     var discoverOnlySaved by remember { mutableStateOf(false) }
     var discoverOnlyUnwatched by remember { mutableStateOf(false) }
     var libraryFilter by remember { mutableStateOf("Saved") }
+    var personalName by remember { mutableStateOf(preferences.getString("personal_cinema_name","").orEmpty()) }
     var confirmClearHistory by remember { mutableStateOf(false) }
     var libraryCompletionRevision by remember { mutableIntStateOf(0) }
     var detailDrama by remember { mutableStateOf<Drama?>(null) }
@@ -1179,121 +1180,78 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         }
                     }
                     2 -> {
-                        Header(stringResource(R.string.library_heading))
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                .padding(horizontal = AddisSpacing.standard, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(AddisSpacing.small)
-                        ) {
-                            listOf("Saved", "History", "Completed").forEach { filter ->
-                                AddisChoiceChip(
-                                    selected = libraryFilter == filter,
-                                    onClick = { libraryFilter = filter },
-                                    label = { Text(filter) }
-                                )
+                        val personalStories=remember(catalog,saved,viewingHistory,libraryCompletionRevision){
+                            catalog.filter{it.id.isNotBlank()}.distinctBy{it.id}.map{drama->
+                                PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory)
                             }
                         }
-                        if (libraryFilter == "History" && viewingHistory.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = AddisSpacing.standard), horizontalArrangement = Arrangement.End) {
-                                AddisTextButton(onClick = {
-                                    confirmClearHistory = true
-                                }) {
-                                    Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Clear viewing history")
+                        val insights=remember(personalStories){PersonalCinemaPolicy.insights(personalStories)}
+                        val storyById=remember(personalStories){personalStories.associateBy{it.key}}
+                        val libraryTitles=when(libraryFilter){
+                            "History"->viewingHistory.mapNotNull{title->catalog.find{it.id.isNotBlank()&&it.title==title}}
+                            "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.episodes)}==true}
+                            "Continue"->catalog.filter{drama->storyById[drama.id]?.let{(it.recent||it.completed.any{n->(n.toIntOrNull()?:0) in 1..it.episodes})&&!PlaybackPolicy.isFullyWatched(it.completed,it.episodes)}==true}.sortedBy{viewingHistory.indexOf(it.title).let{index->if(index<0)Int.MAX_VALUE else index}}
+                            else->catalog.filter{it.title in saved&&it.id.isNotBlank()}
+                        }.distinctBy{it.id}
+                        LazyColumn(Modifier.fillMaxSize().nestedScroll(dockScroll),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                            item(key="personal-heading"){
+                                AddisSectionTitle("Personal Cinema")
+                            }
+                            item(key="personal-summary"){
+                                PersonalCinemaHeader(personalName,insights,onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},onSaved={libraryFilter="Saved"},onCompleted={libraryFilter="Completed"},onContinue={libraryFilter="Continue"},onHistory={libraryFilter="History"})
+                            }
+                            item(key="personal-filters"){
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    listOf("Saved","Continue","History","Completed").forEach{filter->
+                                        AddisChoiceChip(selected=libraryFilter==filter,onClick={libraryFilter=filter},label={Text(filter)})
+                                    }
                                 }
                             }
-                        }
-                        if (libraryFilter == "Saved") catalog.find { it.title == recentlyWatched }?.let { recent ->
-                            val recentWatched = preferences.getStringSet("watched_" + recent.title, emptySet())?.toSet().orEmpty()
-                            val recentCompleted = PlaybackPolicy.isFullyWatched(recentWatched, recent.episodes)
-                            val resumeEpisode = PlaybackPolicy.resumeEpisode(
-                                preferences.getInt("episode_" + recent.title, 1), recent.episodes, recentWatched
-                            )
-                            Card(
-                                onClick = { selectDrama(recent); selectEpisode(if (recentCompleted) 1 else resumeEpisode); tab = 0 },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = AddisSpacing.standard, vertical = 6.dp),
-                                colors = CardDefaults.cardColors(containerColor = AddisColors.elevated),
-                                shape = RoundedCornerShape(AddisRadius.large)
-                            ) {
-                                Row(Modifier.padding(AddisSpacing.standard), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(72.dp,100.dp).clip(RoundedCornerShape(AddisRadius.medium)).background(AddisColors.posterPlaceholder), contentAlignment=Alignment.Center) {
-                                        if(recent.posterUrl!=null) AsyncImage(model=posterModel(recent.posterUrl,320,480),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
-                                        else Icon(Icons.Default.PlayCircle, contentDescription=null,tint=Gold,modifier=Modifier.size(32.dp))
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(if (recentCompleted) "WATCH AGAIN" else "CONTINUE WATCHING", color = Gold, fontSize = AddisTypeSize.micro, fontWeight = AddisTypeWeight.strong)
-                                        Text(recent.title, fontWeight = AddisTypeWeight.strong)
-                                        Text(if (recentCompleted) "Start again from episode 1" else "Resume episode $resumeEpisode of ${recent.episodes}", fontSize = AddisTypeSize.caption, color = AddisColors.textSecondary)
-                                    }
-                                    Icon(Icons.Default.ChevronRight, contentDescription = if (recentCompleted) "Watch series again" else "Resume series", tint = Gold)
+                            if(libraryFilter=="History"&&viewingHistory.isNotEmpty())item(key="history-clear"){
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                                    AddisTextButton(onClick={confirmClearHistory=true}){Icon(Icons.Default.DeleteSweep,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Clear viewing history")}
                                 }
                             }
-                        }
-                        // Recompose when a completed episode is persisted.
-                        val completionRevision = libraryCompletionRevision
-                        val libraryTitles = when (libraryFilter) {
-                            "History" -> viewingHistory.mapNotNull { title -> catalog.find { it.title == title } }
-                            "Completed" -> catalog.filter { drama ->
-                                // Read the revision so completion updates invalidate this view.
-                                @Suppress("UNUSED_VARIABLE") val revision = completionRevision
-                                val completed = preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
-                                drama.episodes > 0 && (1..drama.episodes).all { it.toString() in completed }
-                            }
-                            else -> catalog.filter { it.title in saved }
-                        }
-                        if (libraryTitles.isEmpty()) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(AddisSpacing.compact)
-                            ) {
-                                Icon(if (libraryFilter == "History") Icons.Default.History else if (libraryFilter == "Completed") Icons.Default.CheckCircle else Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(52.dp), tint = Gold)
-                                Text(when (libraryFilter) { "History" -> "No recently watched dramas"; "Completed" -> "No completed dramas yet"; else -> "Your collection starts here" }, fontSize = AddisTypeSize.title, fontWeight = AddisTypeWeight.strong)
-                                Text(when (libraryFilter) { "History" -> "Stories you start watching will appear here."; "Completed" -> "Complete a series to add it to your finished stories."; else -> "Bookmark the stories you love and return anytime." }, color = AddisColors.textSecondary)
-                                AddisButton(onClick = { tab = 1 }) { Text("Discover Stories") }
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.nestedScroll(dockScroll),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(AddisSpacing.compact)
-                            ) {
-                                item { Text("${libraryTitles.size} ${libraryFilter.lowercase()} dramas", color = AddisColors.textSecondary) }
-                                items(libraryTitles) { drama ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(AddisSpacing.micro)) {
-                                        val started = drama.title in viewingHistory
-                                        val fullyWatched = PlaybackPolicy.isFullyWatched(
-                                            preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty(),
-                                            drama.episodes
-                                        )
-                                        val continueEpisode = savedResumeEpisode(drama)
-                                        DramaRow(drama, resumeEpisode = if (started) continueEpisode else null) {
-                                            selectDrama(drama); tab = 0
-                                        }
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                when {
-                                                    fullyWatched -> "Watch again · Episode 1"
-                                                    started -> "Continue · Episode $continueEpisode of ${drama.episodes}"
-                                                    else -> "Start watching · Episode 1"
-                                                }, color = Gold, fontSize = AddisTypeSize.caption,
-                                                modifier = Modifier.weight(1f), maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (libraryFilter == "Saved") {
-                                                AddisTextButton(onClick = { toggleSaved(drama.title) }) {
-                                                    Icon(Icons.Default.BookmarkRemove, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Text("Remove")
-                                                }
-                                            }
+                            if(libraryTitles.isEmpty())item(key="library-empty"){
+                                Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                    Icon(when(libraryFilter){"History"->Icons.Default.History;"Completed"->Icons.Default.CheckCircle;"Continue"->Icons.Default.PlayCircle;else->Icons.Default.BookmarkBorder},null,tint=Gold,modifier=Modifier.size(44.dp))
+                                    Text(when(libraryFilter){"History"->"No recent stories";"Completed"->"No completed series yet";"Continue"->"Nothing in progress";else->"Your collection starts here"},style=AddisType.subtitle,textAlign=TextAlign.Center)
+                                    Text(when(libraryFilter){"History"->"Stories you start watching appear here.";"Completed"->"Finished stories are kept here.";"Continue"->"Start a story and return to the same episode.";else->"Bookmark the stories you love."},style=AddisType.description,color=AddisColors.textSecondary,textAlign=TextAlign.Center)
+                                    AddisButton(onClick={tab=1;clearDiscovery()}){Text("Discover stories")}
+                                }
+                            }else{
+                                item(key="collection-count"){Text("${libraryTitles.size} available stories",style=AddisType.caption,color=AddisColors.textSecondary)}
+                                items(libraryTitles,key={"personal-"+it.id}){drama->
+                                    val watched=storyById[drama.id]?.completed.orEmpty()
+                                    val complete=PlaybackPolicy.isFullyWatched(watched,drama.episodes)
+                                    val resume=savedResumeEpisode(drama)
+                                    val started=drama.title in viewingHistory||watched.isNotEmpty()
+                                    val mediaKey=drama.id+"_episode_"+resume
+                                    val position=playbackPreferences.getLong("position_"+mediaKey,0L)
+                                    val duration=playbackPreferences.getLong("duration_"+mediaKey,0L)
+                                    val progress=PlaybackPolicy.seriesProgress(watched,drama.episodes,resume,position,duration)
+                                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                        DramaRow(drama,if(started)resume else null){selectDrama(drama);tab=0}
+                                        if(started)LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=Gold,trackColor=AddisColors.border)
+                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                            Text(when{complete->"Completed · Watch again";started->"Resume episode $resume"+if(position>=5000L)" · ${position/60000}:${((position/1000)%60).toString().padStart(2,'0')}" else "";else->"Start episode 1"},style=AddisType.caption,color=Gold,modifier=Modifier.weight(1f))
+                                            if(libraryFilter=="Saved")TextButton(onClick={toggleSaved(drama.title)},enabled=drama.title !in pendingSaved){Icon(Icons.Default.BookmarkRemove,null,Modifier.size(16.dp));Text("Remove")}
                                         }
                                     }
+                                }
+                            }
+                            item(key="personal-privacy"){
+                                Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                    HorizontalDivider(color=AddisColors.border)
+                                    Text("Your preferences",style=AddisType.subtitle)
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Column(Modifier.weight(1f)){
+                                            Text("Personalized discovery",style=AddisType.action)
+                                            Text("Uses viewing history on this device.",style=AddisType.caption,color=AddisColors.textSecondary)
+                                        }
+                                        Switch(checked=personalizedDiscovery,onCheckedChange={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()})
+                                    }
+                                    Text("Your viewing records and profile name stay on this device. Social bookmarks use the installation identity.",style=AddisType.caption,color=AddisColors.textMuted)
                                 }
                             }
                         }
