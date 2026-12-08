@@ -106,7 +106,7 @@ public final class StudioActivity extends Activity {
         activityBell.setTextColor(Color.rgb(214,226,244));
         activityBell.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(57,69,85)));
         top.addView(activityBell,new LinearLayout.LayoutParams(dp(76),dp(48)));
-        uploadButton=new Button(this);uploadButton.setText("Upload MP4");uploadButton.setAllCaps(false);
+        uploadButton=new Button(this);uploadButton.setText("Upload movie");uploadButton.setAllCaps(false);
         uploadButton.setTextSize(12);uploadButton.setTextColor(Color.rgb(16,19,24));
         uploadButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(214,226,244)));
         top.addView(uploadButton,new LinearLayout.LayoutParams(dp(104),dp(48)));
@@ -213,7 +213,7 @@ public final class StudioActivity extends Activity {
                     chosenEpisodeNumber=context.optInt("nextEpisodeNumber",0);
                     if(!chosenSeriesId.matches("[a-z0-9][a-z0-9-]{0,63}")||
                        chosenEpisodeNumber<1||chosenEpisodeNumber>10000){
-                        message("In Create & edit, select a series and tap Save & continue. Then tap Upload MP4.");return;
+                        message("In Create & edit, select a series and tap Save & continue. Then tap Upload movie.");return;
                     }
                     Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     // Accept Android providers that label MP4 files as generic videos.
@@ -255,10 +255,10 @@ public final class StudioActivity extends Activity {
             }catch(Exception ignored){}
         }
         if(name==null||name.trim().isEmpty())name="episode.mp4";
-        if(!name.toLowerCase(Locale.ROOT).endsWith(".mp4")){
+        if(!UploadEngine.supportedMovie(name)){
             String mime=getContentResolver().getType(uri);
             if("video/mp4".equalsIgnoreCase(mime))name=name+".mp4";
-            else{message("This video is not MP4. Convert it to MP4 first.");return;}
+            else{message("Unsupported movie format. Choose MP4, MOV, MKV, AVI, WebM or another supported video.");return;}
         }
         if(size<1){message("Android could not read this video's size. Save the MP4 to local Files and select it again.");return;}
         if(size>1024L*1024*1024){message("This MP4 exceeds the 1 GB upload limit.");return;}
@@ -266,7 +266,7 @@ public final class StudioActivity extends Activity {
         final long finalSize=size;
         EditText editor=new EditText(this);
         editor.setSingleLine(true);
-        String suggested=name.replaceFirst("(?i)\\.mp4$","").replace('_',' ').trim();
+        String suggested=name.replaceFirst("\\.[^.]+$","").replace('_',' ').trim();
         if(suggested.length()>150)suggested=suggested.substring(0,150);
         editor.setText(suggested.isEmpty()?"Episode "+chosenEpisodeNumber:suggested);
         LinearLayout wrapper=new LinearLayout(this);
@@ -329,14 +329,14 @@ public final class StudioActivity extends Activity {
     private void refreshUploadState(){
         JSONObject info=UploadStore.read(this);
         int notifications=ActivityJournal.unread(this);
-        activityBell.setText(notifications>0?"🔔 "+Math.min(notifications,99):"🔔");
+        activityBell.setText(notifications>0?"Activity "+Math.min(notifications,99):"Activity");
         if(info==null){
             transferTitle.setText("STUDIO READY");
-            transferText.setText("Choose a saved series, then upload an MP4");
+            transferText.setText("Choose a saved series, then upload a movie");
             transferProgress.setVisibility(View.GONE);
             pauseButton.setVisibility(View.GONE);
             resumeButton.setVisibility(View.GONE);
-            uploadButton.setText("Upload MP4");
+            uploadButton.setText("Upload movie");
             if(activityCenter!=null)activityCenter.update();
             return;
         }
@@ -372,7 +372,7 @@ public final class StudioActivity extends Activity {
             transferTitle.setText("EPISODE "+episode+" · "+state.toUpperCase(Locale.ROOT));
             transferText.setText(message);
         }
-        uploadButton.setText(done?"Upload MP4":"View upload");
+        uploadButton.setText(done?"Upload movie":"View upload");
         boolean remoteBusy=done&&("queued".equals(jobState)||
             "processing".equals(jobState)||jobState.isEmpty());
         transferProgress.setVisibility(View.VISIBLE);
