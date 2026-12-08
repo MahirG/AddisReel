@@ -780,7 +780,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
                                     TitaniumPlayerControls(
                                         player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
-                                        title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
+                                        title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,posterUrl=selected.posterUrl,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
                                         onSave={active->requestSaved(selected,active,episode)}, onDetails={detailDrama=selected},
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
                                         onCinema={if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true}, onPrevious={if(episode>1)selectEpisode(episode-1)},
