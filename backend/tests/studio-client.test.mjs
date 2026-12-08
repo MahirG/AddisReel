@@ -12,7 +12,7 @@ function browser(initial,records={series:[],episodes:[]},rejectSave=false) {
     dataset:{},classList:{toggle(){}},handlers:{},
     addEventListener(name,fn){this.handlers[name]=fn;},
     replaceChildren(){this.children=[];},append(...xs){this.children=(this.children||[]).concat(xs);},
-    setAttribute(){},focus(){},closest(){return this},scrollIntoView(){}
+    setAttribute(){},removeAttribute(name){delete this[name]},focus(){},closest(){return this},scrollIntoView(){},pause(){},load(){}
   });
   const el=id=>{
     if(!elements.has(id))elements.set(id,createNode());
@@ -32,10 +32,10 @@ function browser(initial,records={series:[],episodes:[]},rejectSave=false) {
     return {ok:true,status:code,async json(){return json}};
   }
   const doc={readyState:"complete",hidden:false,createElement:createNode,getElementById:el,querySelectorAll(){return[]},addEventListener(){}};
-  const window={parseMovieFields,addisreelPassword:{newSalt(){return "AbCdEfGhIjKlMnOpQrStUv"},async deriveProof(){return "a".repeat(64)}},scrollTo(){},addEventListener(){}};
+  const revoked=[],window={URL:{createObjectURL:()=> "blob:local-preview",revokeObjectURL:url=>revoked.push(url)},parseMovieFields,addisreelPassword:{newSalt(){return "AbCdEfGhIjKlMnOpQrStUv"},async deriveProof(){return "a".repeat(64)}},scrollTo(){},addEventListener(){}};
   vm.runInNewContext(clientScript,{document:doc,window,navigator:{},fetch,Blob,console,setInterval:()=>1,clearInterval:()=>{},Option:function(text,value){return {text,value}}});
   const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
-  return {el,calls,settle};
+  return {el,calls,settle,revoked};
 }
 
 test("PWA has setup/login/account screens and no token storage",()=>{
@@ -159,4 +159,22 @@ test("Save and continue advances only after confirmed server save",async()=>{
   if(reject)assert.match(app.el("createNotice").textContent,/Save blocked/);
   else assert.equal(app.el("mediaSeries").value,"story");
  }
+});
+
+test("Titanium Fluidity preserves single upload controls and previews local selections",async()=>{
+ const app=browser({authenticated:true,email:"admin@example.com"});
+ await app.settle();
+ for(const id of ["guidedStepMeter","globalTransfer","globalTransferMeter","localVideoPreview","localPosterPreview","quickVideo","quickStart","transferProgress"]){
+  assert.equal((studioHtml.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ }
+ app.el("quickVideo").files=[{name:"episode.mp4",size:1024,type:"video/mp4"}];
+ app.el("quickVideo").handlers.change();
+ assert.equal(app.el("videoPreviewPanel").hidden,false);
+ assert.equal(app.el("localVideoPreview").src,"blob:local-preview");
+ assert.equal(app.el("videoPreviewName").textContent,"episode.mp4");
+ app.el("quickVideo").files=[];
+ app.el("quickVideo").handlers.change();
+ assert.equal(app.el("videoPreviewPanel").hidden,true);
+ assert.deepEqual(app.revoked,["blob:local-preview"]);
+ assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
 });
