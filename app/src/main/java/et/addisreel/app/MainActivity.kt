@@ -26,6 +26,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -288,6 +290,15 @@ private fun AddisReelApp() {
     var autoNextEnabled by remember { mutableStateOf(preferences.getBoolean("cinema_auto_next", true)) }
     var discoverQuery by remember { mutableStateOf("") }
     var homeSearchExpanded by remember { mutableStateOf(false) }
+    var dockVisible by remember { mutableStateOf(true) }
+    var premiumSection by remember { mutableIntStateOf(0) }
+    var premiumRequest by remember { mutableIntStateOf(0) }
+    fun navigatePremium(section:Int) { premiumSection=section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
+    fun clearDiscovery(){homeSearchExpanded=false;discoverQuery=""}
+    LaunchedEffect(tab,homeSearchExpanded){dockVisible=true}
+    val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
+    val keepDock=LocalDensity.current.fontScale>=1.5f || AddisMotion.isReduced()
+    val dockScroll=rememberTitaniumScrollObserver((tab==1 || tab==2)&&!homeSearchExpanded&&!keepDock){dockVisible=it}
     var discoverGenre by remember { mutableStateOf("All") }
     var discoverSort by remember { mutableStateOf("Featured") }
     var discoverOnlySaved by remember { mutableStateOf(false) }
@@ -627,30 +638,37 @@ private fun AddisReelApp() {
                 }
             }
         }
-        Scaffold(containerColor=AddisColors.background, bottomBar={
-            if (!cinemaMode || tab != 0) NavigationBar(containerColor=AddisColors.navigation, tonalElevation=0.dp) {
-                listOf(
-                    Triple(stringResource(R.string.nav_watch), Icons.Default.PlayCircle, 0),
-                    Triple(stringResource(R.string.nav_home), Icons.Default.Home, 1),
-                    Triple(stringResource(R.string.nav_library), Icons.Default.Bookmark, 2),
-                    Triple(stringResource(R.string.nav_premium), Icons.Default.Diamond, 3)
-                ).forEach { (name,icon,index) ->
-                    NavigationBarItem(
-                        selected=tab==index,
-                        onClick={tab=index; if(index!=0) cinemaMode=false},
-                        icon={Icon(icon,contentDescription=name, modifier=Modifier.size(23.dp))},
-                        label=if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400 && androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.8f) null else ({ Text(name, style=AddisScript.style(name, MaterialTheme.typography.labelMedium), maxLines=1, softWrap=false, overflow=TextOverflow.Ellipsis) }),
-                        alwaysShowLabel=false,
-                        colors=NavigationBarItemDefaults.colors(
-                            selectedIconColor=AddisColors.current.onAccent,
-                            selectedTextColor=Gold,
-                            unselectedIconColor=AddisColors.textMuted,
-                            unselectedTextColor=AddisColors.textMuted,
-                            indicatorColor=Gold
-                        )
+        Scaffold(containerColor=AddisColors.background, topBar={
+            if (!(tab==0 && cinemaMode)) {
+                Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                    TitaniumViewerHeader(
+                        searching=tab==1 && homeSearchExpanded,
+                        onSearch={
+                            if(tab==1 && homeSearchExpanded){clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
+                            else{tab=1;cinemaMode=false;homeSearchExpanded=true}
+                        },
+                        onPremieres={navigatePremium(0)},
+                        onHome={tab=1;cinemaMode=false;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false;dockVisible=true},
+                        onLibrary={tab=2;cinemaMode=false;dockVisible=true},
+                        onStudio={navigatePremium(1)},onSettings={navigatePremium(2)},onUpdates={navigatePremium(2)}
                     )
                 }
             }
+        }, bottomBar={
+            if (!(tab==0 && cinemaMode)) TitaniumViewerDock(
+                route=when(tab){0->2;1->if(homeSearchExpanded)1 else 0;2->3;else->4},
+                visible=(dockVisible||keepDock||tab==0||tab==3)&&!keyboardVisible,
+                onNavigate={route->
+                    cinemaMode=false;dockVisible=true
+                    when(route){
+                        0->{tab=1;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
+                        1->{tab=1;homeSearchExpanded=true}
+                        2->tab=0
+                        3->tab=2
+                        4->navigatePremium(0)
+                    }
+                }
+            )
         }) { padding ->
             // Keep tablet UI centered and readable rather than stretching cards,
             // captions and player controls edge-to-edge across huge widths.
@@ -907,20 +925,6 @@ private fun AddisReelApp() {
                         }
                     }
                     1 -> {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = AddisSpacing.standard, vertical = AddisSpacing.small), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) {
-                                AddisSectionTitle("AddisReel")
-                                Text(stringResource(R.string.home_tagline),
-                                    style = AddisScript.style(stringResource(R.string.home_tagline), MaterialTheme.typography.bodySmall),
-                                    color = AddisColors.textSecondary, maxLines = 2)
-                            }
-                            AddisIconAction(onClick = {
-                                homeSearchExpanded = !homeSearchExpanded
-                                if (!homeSearchExpanded) { discoverQuery = ""; discoverGenre = "All"; discoverSort = "Featured"; discoverOnlySaved = false; discoverOnlyUnwatched = false }
-                            }) {
-                                Icon(if (homeSearchExpanded) Icons.Default.Close else Icons.Default.Search, contentDescription = if (homeSearchExpanded) "Close search" else stringResource(R.string.search_dramas), tint = Gold)
-                            }
-                        }
                         if (!remoteCatalogAvailable) Row(
                             Modifier.fillMaxWidth().padding(horizontal=AddisSpacing.compact, vertical=2.dp),
                             verticalAlignment=Alignment.CenterVertically
@@ -1050,6 +1054,7 @@ private fun AddisReelApp() {
                                 if (discoverOnlySaved || discoverOnlyUnwatched) AddisTextButton(onClick = { discoverOnlySaved = false; discoverOnlyUnwatched = false }) { Text("Reset") }
                             }
                             LazyColumn(
+                                modifier = Modifier.nestedScroll(dockScroll),
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(AddisSpacing.compact)
                             ) {
@@ -1386,6 +1391,7 @@ private fun AddisReelApp() {
                             }
                         } else {
                             LazyColumn(
+                                modifier = Modifier.nestedScroll(dockScroll),
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(AddisSpacing.compact)
                             ) {
@@ -1430,7 +1436,7 @@ private fun AddisReelApp() {
                     else -> {
                         // Build 26: dedicated, independently scrollable premium experience.
                         // Preserves access to update installation and secure Creator Studio.
-                        PremiumExperience(onExplore = { tab = 1 })
+                        PremiumExperience(onExplore = { tab = 1; clearDiscovery() }, initialSection=premiumSection, navigationRequest=premiumRequest)
                     }
                 }
             }
