@@ -1000,6 +1000,26 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     }
                                 }
 
+                                if(discoverQuery.isNotBlank()||discoverOnlySaved||discoverOnlyUnwatched||discoverMood!="All")item { Text("${filtered.size} titles"+if(discoverMood!="All")" · $discoverMood" else "",style=AddisType.caption,color=AddisColors.textSecondary) }
+                                if (filtered.isEmpty()) {
+                                    item {
+                                        Column(Modifier.fillMaxWidth().padding(AddisSpacing.section), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(Icons.Default.SearchOff, contentDescription = null, tint = Gold, modifier = Modifier.size(44.dp))
+                                            Spacer(Modifier.height(12.dp))
+                                            Text("No stories found", fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.title, lineHeight = AddisLineHeight.headline)
+                                            Text("Try a different title, genre, or filter.", color = AddisColors.textSecondary, fontSize = AddisTypeSize.bodySmall, lineHeight = AddisLineHeight.description, textAlign = TextAlign.Center)
+                                            AddisTextButton(onClick = { discoverQuery = ""; discoverGenre = "All"; discoverMood="All"; discoverOnlySaved = false; discoverOnlyUnwatched = false; discoverSort = "Featured" }) { Text("Clear filters") }
+                                        }
+                                    }
+                                }
+                                items(filtered.chunked(gridColumns), key={ row -> row.joinToString("|") { it.id.ifBlank { it.title } } }) { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { drama ->
+                                            SignaturePosterTile(drama, if(drama.title in viewingHistory) savedResumeEpisode(drama) else null, Modifier.weight(1f),compact=true) { detailDrama=drama }
+                                        }
+                                        repeat(gridColumns-row.size){Spacer(Modifier.weight(1f))}
+                                    }
+                                }
                                 if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && unfinishedHistory.isNotEmpty()) {
                                     item {
                                         Column(verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
@@ -1106,26 +1126,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                         }
                                     }
                                 }
-                                if(discoverQuery.isNotBlank()||discoverOnlySaved||discoverOnlyUnwatched||discoverMood!="All")item { Text("${filtered.size} titles"+if(discoverMood!="All")" · $discoverMood" else "",style=AddisType.caption,color=AddisColors.textSecondary) }
-                                if (filtered.isEmpty()) {
-                                    item {
-                                        Column(Modifier.fillMaxWidth().padding(AddisSpacing.section), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Icon(Icons.Default.SearchOff, contentDescription = null, tint = Gold, modifier = Modifier.size(44.dp))
-                                            Spacer(Modifier.height(12.dp))
-                                            Text("No stories found", fontWeight = AddisTypeWeight.strong, fontSize = AddisTypeSize.title, lineHeight = AddisLineHeight.headline)
-                                            Text("Try a different title, genre, or filter.", color = AddisColors.textSecondary, fontSize = AddisTypeSize.bodySmall, lineHeight = AddisLineHeight.description, textAlign = TextAlign.Center)
-                                            AddisTextButton(onClick = { discoverQuery = ""; discoverGenre = "All"; discoverMood="All"; discoverOnlySaved = false; discoverOnlyUnwatched = false; discoverSort = "Featured" }) { Text("Clear filters") }
-                                        }
-                                    }
-                                }
-                                items(filtered.chunked(gridColumns), key={ row -> row.joinToString("|") { it.id.ifBlank { it.title } } }) { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        row.forEach { drama ->
-                                            SignaturePosterTile(drama, if(drama.title in viewingHistory) savedResumeEpisode(drama) else null, Modifier.weight(1f),compact=true) { detailDrama=drama }
-                                        }
-                                        repeat(gridColumns-row.size){Spacer(Modifier.weight(1f))}
-                                    }
-                                }
+
                             }
                         }
                     }
