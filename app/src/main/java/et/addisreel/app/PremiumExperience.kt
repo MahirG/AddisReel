@@ -436,39 +436,55 @@ private fun PremiumStudio(){
     val context=LocalContext.current
     PremiumHeading(stringResource(R.string.premium_creator_heading),
         stringResource(R.string.premium_creator_description))
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Card(shape=RoundedCornerShape(AddisRadius.sheet),modifier=Modifier.fillMaxWidth(),
+        colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(AddisColors.accent.copy(alpha=.12f),AddisColors.elevated,AddisColors.surface))).padding(18.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Icon(Icons.Default.MovieFilter,null,tint=AddisColors.accent,modifier=Modifier.size(26.dp))
+                Text("CONTENT STUDIO",style=AddisType.metadata,color=AddisColors.accent)
+            }
+            Text("Create your next story",style=AddisType.headline,color=AddisColors.textPrimary)
+            Text("Choose a video or paste movie details in English or Amharic. Continue an existing series without entering its details again.",style=AddisType.description,color=AddisColors.textSecondary)
+            Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+                listOf("Choose the movie or episode","Confirm the details and upload","Review processing and rights before publication").forEachIndexed{index,label->
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        Box(Modifier.size(24.dp).background(AddisColors.background,RoundedCornerShape(50)),contentAlignment=Alignment.Center){
+                            Text((index+1).toString(),style=AddisType.caption,color=AddisColors.accent)
+                        }
+                        Text(label,style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.weight(1f))
+                    }
+                }
+            }
+            AddisButton(onClick={openStaff(context,"/admin")},modifier=Modifier.fillMaxWidth()){
+                Icon(Icons.Default.MovieFilter,null,modifier=Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open Content Studio")
+            }
+        }
+    }
+    Text("Production tools",style=AddisType.subtitle,color=AddisColors.textPrimary)
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         val routes=listOf(
-            Triple(R.string.studio_section_content,R.string.premium_tool_content,"/admin"),
             Triple(R.string.studio_section_creators,R.string.premium_tool_creators,"/admin/creators"),
             Triple(R.string.studio_section_rights,R.string.premium_tool_rights,"/admin/rights"),
             Triple(R.string.studio_section_premieres,R.string.premium_tool_premieres,"/admin/premieres")
         )
         routes.forEachIndexed{index,(title,subtitle,path)->
-            Surface(onClick={openStaff(context,path)},modifier=Modifier.fillMaxWidth().heightIn(min=78.dp),
-                shape=RoundedCornerShape(18.dp),color=AddisColors.surface){
-                Row(Modifier.padding(17.dp),verticalAlignment=Alignment.CenterVertically,
+            Surface(onClick={openStaff(context,path)},modifier=Modifier.fillMaxWidth().heightIn(min=68.dp),
+                shape=RoundedCornerShape(AddisRadius.large),color=AddisColors.surface){
+                Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Icon(
-                        when(index){
-                            0->Icons.Default.MovieFilter
-                            1->Icons.Default.AdminPanelSettings
-                            2->Icons.Default.Shield
-                            else->Icons.Default.CalendarMonth
-                        },contentDescription=null,tint=AddisColors.accent,modifier=Modifier.size(23.dp)
-                    )
+                    Icon(when(index){0->Icons.Default.AdminPanelSettings;1->Icons.Default.Shield;else->Icons.Default.CalendarMonth},
+                        contentDescription=null,tint=AddisColors.accent,modifier=Modifier.size(22.dp))
                     Column(Modifier.weight(1f)){
-                        Text(stringResource(title),style=MaterialTheme.typography.titleMedium,
-                            color=AddisColors.textPrimary)
-                        Text(stringResource(subtitle),style=MaterialTheme.typography.bodySmall,
-                            color=AddisColors.textSecondary)
+                        Text(stringResource(title),style=AddisType.action,color=AddisColors.textPrimary)
+                        Text(stringResource(subtitle),style=AddisType.caption,color=AddisColors.textSecondary)
                     }
-                    Icon(Icons.Default.ArrowForward,
-                        contentDescription=stringResource(R.string.premium_open),
-                        tint=AddisColors.textSecondary)
+                    Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textMuted)
                 }
             }
         }
     }
-    Text(stringResource(R.string.premium_owner_note),style=MaterialTheme.typography.bodySmall,
-        color=AddisColors.textMuted)
+    Text(stringResource(R.string.premium_owner_note),style=MaterialTheme.typography.bodySmall,color=AddisColors.textMuted)
 }
