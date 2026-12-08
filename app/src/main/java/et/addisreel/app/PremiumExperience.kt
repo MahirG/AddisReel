@@ -2,6 +2,10 @@ package et.addisreel.app
 
 import android.content.Context
 import android.content.Intent
+import android.provider.CalendarContract
+import android.os.SystemClock
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,7 +46,8 @@ internal data class PremiumPremiere(
     val title: String,
     val genre: String,
     val utc: Long,
-    val readyEpisodes: Int
+    val readyEpisodes: Int,
+    val description:String=""
 )
 
 internal object PremiereClock {
@@ -71,7 +76,9 @@ internal object PremiereClock {
 private const val PREMIERE_API="https://addisreel-catalog.eddieaman475.workers.dev/v1/premieres"
 private const val SAVED_PREFS="addisreel_premiere_bookmarks"
 
-private fun fetchPremieres():List<PremiumPremiere>{
+private data class PremiereSnapshot(val events:List<PremiumPremiere>,val serverUtc:Long,val receivedElapsed:Long)
+
+private fun fetchPremieres():PremiereSnapshot{
     val connection=URL(PREMIERE_API).openConnection() as HttpURLConnection
     connection.connectTimeout=7000
     connection.readTimeout=7000
@@ -80,9 +87,11 @@ private fun fetchPremieres():List<PremiumPremiere>{
     connection.setRequestProperty("Cache-Control","no-cache")
     try {
         check(connection.responseCode==200)
-        val data=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            .getJSONArray("premieres")
-        return buildList {
+        val response=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val received=SystemClock.elapsedRealtime()
+        val server=PremiereClock.parseUtc(response.getString("serverNow"))?:error("Invalid server time")
+        val data=response.getJSONArray("premieres")
+        val events=buildList {
             for(i in 0 until minOf(data.length(),24)){
                 val item=data.optJSONObject(i)?:continue
                 val id=item.optString("id")
@@ -90,9 +99,10 @@ private fun fetchPremieres():List<PremiumPremiere>{
                 val date=PremiereClock.parseUtc(item.optString("premiereAtUtc"))?:continue
                 if(!Regex("^[a-z0-9][a-z0-9-]{0,63}$").matches(id) || title.isBlank())continue
                 add(PremiumPremiere(id,title.take(150),item.optString("genre").take(80),
-                    date,item.optInt("readyEpisodes",0).coerceAtLeast(0)))
+                    date,item.optInt("readyEpisodes",0).coerceAtLeast(0),item.optString("description").take(600)))
             }
         }
+        return PremiereSnapshot(events.filter{it.utc>server}.distinctBy{it.id}.sortedBy{it.utc},server,received)
     }finally{connection.disconnect()}
 }
 
@@ -192,7 +202,7 @@ private fun PremiumHero(onExplore:()->Unit,onUpdates:()->Unit){
                 }
                 Button(onClick=onExplore,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
                     colors=ButtonDefaults.buttonColors(
-                        containerColor=Color(0xFFFFDC91),contentColor=Color(0xFF24190C))){
+                        containerColor=Color(0xFFD6E2F4),contentColor=Color(0xFF101318))){
                     Icon(Icons.Default.MovieFilter,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.premium_browse))
@@ -206,7 +216,7 @@ private fun PremiumHero(onExplore:()->Unit,onUpdates:()->Unit){
                 Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     Button(onClick=onExplore,modifier=Modifier.weight(1f).heightIn(min=48.dp),
                         colors=ButtonDefaults.buttonColors(
-                            containerColor=Color(0xFFFFDC91),contentColor=Color(0xFF24190C))){
+                            containerColor=Color(0xFFD6E2F4),contentColor=Color(0xFF101318))){
                         Icon(Icons.Default.MovieFilter,null,Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.premium_browse),maxLines=1,
@@ -232,109 +242,125 @@ private fun PremiumHeading(title:String,subtitle:String){
     }
 }
 
+/** Open an editable calendar event. Saving and alerts are controlled by the user's calendar. */
+private fun addPremiereCalendarEvent(context:Context,event:PremiumPremiere){
+    val intent=Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI).apply{
+        putExtra(CalendarContract.Events.TITLE,"AddisReel premiere · "+event.title)
+        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,event.utc)
+        putExtra(CalendarContract.EXTRA_EVENT_END_TIME,event.utc+30*60*1000L)
+        putExtra(CalendarContract.Events.DESCRIPTION,"Scheduled AddisReel premiere. Check the official premiere calendar for changes and availability. https://addisreel-catalog.eddieaman475.workers.dev/premieres")
+    }
+    try{context.startActivity(intent)}
+    catch(_:Exception){Toast.makeText(context,"No compatible calendar app found.",Toast.LENGTH_SHORT).show()}
+}
+
 @Composable
 private fun PremiumPremieres(){
     val context=LocalContext.current
     val prefs=remember(context){context.getSharedPreferences(SAVED_PREFS,Context.MODE_PRIVATE)}
     var saved by remember { mutableStateOf(prefs.getStringSet("saved",emptySet())?.toSet().orEmpty()) }
-    var list by remember { mutableStateOf<List<PremiumPremiere>>(emptyList()) }
+    var snapshot by remember { mutableStateOf<PremiereSnapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var expanded by remember { mutableStateOf<String?>(null) }
+    var savedOnly by remember { mutableStateOf(false) }
+    var boundaryRequested by remember { mutableStateOf(setOf<String>()) }
+    var clock by remember { mutableLongStateOf(0L) }
+    val confirmed=snapshot!=null&&!failed&&!loading
+    val events=snapshot?.events.orEmpty()
+    val visible=if(savedOnly)events.filter{it.id in saved} else events
     LaunchedEffect(refresh){
         loading=true;failed=false
-        try{list=withContext(Dispatchers.IO){fetchPremieres()}}
-        catch(_:Exception){failed=true}
+        try{
+            val next=withContext(Dispatchers.IO){fetchPremieres()}
+            snapshot=next
+            clock=PremiereSignaturePolicy.estimatedNow(next.serverUtc,next.receivedElapsed,SystemClock.elapsedRealtime())
+        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         finally{loading=false}
     }
-    LaunchedEffect(list){
-        while(list.any{it.utc>tick}){
+    LaunchedEffect(snapshot){
+        val current=snapshot?:return@LaunchedEffect
+        while(true){
+            clock=PremiereSignaturePolicy.estimatedNow(current.serverUtc,current.receivedElapsed,SystemClock.elapsedRealtime())
+            val due=current.events.filter{PremiereSignaturePolicy.shouldRefreshAtRelease(it.utc,clock,"${it.id}:${it.utc}" in boundaryRequested)}
+            if(due.isNotEmpty()){
+                boundaryRequested=boundaryRequested+due.map{"${it.id}:${it.utc}"}
+                refresh++
+            }
+            if(current.events.none{it.utc>clock})break
             delay(1000L)
-            tick=System.currentTimeMillis()
         }
     }
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        val compact=LocalConfiguration.current.screenWidthDp<400 && LocalDensity.current.fontScale>=1.65f
-        if(compact){
-            PremiumHeading(stringResource(R.string.premium_premieres_heading),
-                stringResource(R.string.premium_premieres_description))
-            TextButton(onClick={refresh++},enabled=!loading,modifier=Modifier.align(Alignment.End)){
-                Icon(Icons.Default.Refresh,null,Modifier.size(18.dp))
-                Text(stringResource(R.string.premium_refresh))
+    Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text("Premiere calendar",style=AddisType.headline,color=AddisColors.textPrimary)
+                Text("Official upcoming first releases",style=AddisType.caption,color=AddisColors.textSecondary)
             }
-        }else{
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){
-                    PremiumHeading(stringResource(R.string.premium_premieres_heading),
-                        stringResource(R.string.premium_premieres_description))
-                }
-                TextButton(onClick={refresh++},enabled=!loading){
-                    Icon(Icons.Default.Refresh,null,Modifier.size(18.dp))
-                    Text(stringResource(R.string.premium_refresh))
+            IconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Default.Refresh,"Refresh premieres",tint=AddisColors.accent)}
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FilterChip(selected=!savedOnly,onClick={savedOnly=false},label={Text("Upcoming")})
+            FilterChip(selected=savedOnly,onClick={savedOnly=true},label={Text("Saved")},leadingIcon={Icon(Icons.Default.BookmarkBorder,null,Modifier.size(16.dp))})
+        }
+        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if(failed){
+            PremiumInfo("Schedule unavailable","The last loaded schedule may be outdated. Refresh before adding a reminder.",Icons.Default.ErrorOutline)
+        }
+        if(visible.isEmpty()&&!loading&&!failed){
+            PremiumInfo(if(savedOnly)"No upcoming saved premieres" else "The next premiere is coming",if(savedOnly)"Save an announced premiere to find it here." else "New releases appear once their rights, episodes and schedule are confirmed.",Icons.Default.CalendarMonth)
+        }
+        visible.forEachIndexed{index,event->
+            val isSaved=event.id in saved
+            val upcoming=PremiereSignaturePolicy.upcoming(event.utc,clock)
+            Card(shape=RoundedCornerShape(AddisRadius.sheet),modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(AddisColors.elevated,AddisColors.surface))).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Icon(Icons.Default.MovieFilter,null,tint=AddisColors.accent,modifier=Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if(index==0&&!savedOnly)"NEXT PREMIERE" else "SCHEDULED PREMIERE",style=AddisType.metadata,color=AddisColors.accent,modifier=Modifier.weight(1f))
+                        IconButton(onClick={saved=if(isSaved)saved-event.id else saved+event.id;prefs.edit().putStringSet("saved",saved).apply()}){
+                            Icon(if(isSaved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(isSaved)"Remove saved premiere" else "Save premiere",tint=AddisColors.accent)
+                        }
+                    }
+                    Text(event.title,style=AddisScript.style(event.title,AddisType.headline),color=AddisColors.textPrimary)
+                    if(event.genre.isNotBlank())Text(event.genre,style=AddisType.metadata,color=AddisColors.textSecondary)
+                    if(event.description.isNotBlank())Text(event.description,style=AddisScript.style(event.description,AddisType.description),color=AddisColors.textSecondary,maxLines=4,overflow=TextOverflow.Ellipsis)
+                    HorizontalDivider(color=AddisColors.border.copy(alpha=.45f))
+                    if(upcoming){
+                        PremiereCountdown(event.utc,clock)
+                    }else Text("Scheduled time reached · check Explore for availability",style=AddisType.action,color=AddisColors.accent)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Icon(Icons.Default.CalendarMonth,null,tint=AddisColors.accent,modifier=Modifier.size(19.dp))
+                        Column(Modifier.weight(1f)){
+                            Text(displayTime(event.utc),style=AddisType.action,color=AddisColors.textPrimary)
+                            Text("Addis Ababa · "+displayTime(event.utc,true),style=AddisType.caption,color=AddisColors.textSecondary)
+                        }
+                    }
+                    Text("${event.readyEpisodes} episode(s) prepared for premiere",style=AddisType.caption,color=AddisColors.textSecondary)
+                    FilledTonalButton(onClick={addPremiereCalendarEvent(context,event)},enabled=PremiereSignaturePolicy.validReminder(event.utc,clock,confirmed),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                        Icon(Icons.Default.NotificationsNone,null,Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp));Text("Add calendar reminder")
+                    }
+                    Text("Save the event and choose its alert in your calendar. Schedule changes are not synced automatically.",style=AddisType.caption,color=AddisColors.textMuted)
                 }
             }
         }
-        when{
-            loading->LinearProgressIndicator(Modifier.fillMaxWidth())
-            failed->PremiumInfo(
-                stringResource(R.string.premium_premieres_failed_title),
-                stringResource(R.string.premium_premieres_failed),
-                Icons.Default.ErrorOutline)
-            list.isEmpty()->PremiumInfo(
-                stringResource(R.string.premium_premieres_empty_title),
-                stringResource(R.string.premium_premieres_empty_message),
-                Icons.Default.Schedule)
-            else->list.forEach{event->
-                val isSaved=event.id in saved
-                Card(shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth(),
-                    colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
-                    Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(stringResource(R.string.premium_exclusive_label),
-                                color=AddisColors.accent,style=MaterialTheme.typography.labelSmall,
-                                fontWeight=FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Text(stringResource(R.string.premium_ready_episodes,event.readyEpisodes),
-                                color=AddisColors.textSecondary,style=MaterialTheme.typography.labelSmall)
-                        }
-                        Text(event.title,style=MaterialTheme.typography.titleLarge,
-                            color=AddisColors.textPrimary)
-                        Text(displayTime(event.utc),style=MaterialTheme.typography.bodySmall,
-                            color=AddisColors.textSecondary)
-                        Text(
-                            if(event.utc>tick)PremiereClock.remaining(event.utc,tick)
-                            else stringResource(R.string.premium_launch_reached),
-                            color=AddisColors.accent,style=MaterialTheme.typography.headlineSmall,
-                            fontWeight=FontWeight.Bold
-                        )
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick={
-                                val value=if(isSaved)saved-event.id else saved+event.id
-                                saved=value;prefs.edit().putStringSet("saved",value).apply()
-                            }){
-                                Icon(if(isSaved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    null,Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(if(isSaved)R.string.premium_saved else R.string.premium_save))
-                            }
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick={expanded=if(expanded==event.id)null else event.id}){
-                                Text(stringResource(if(expanded==event.id)
-                                    R.string.premium_hide_details else R.string.premium_details))
-                                Icon(Icons.Default.ArrowForward,null,Modifier.size(16.dp))
-                            }
-                        }
-                        if(expanded==event.id){
-                            HorizontalDivider(color=AddisColors.border)
-                            Text(stringResource(R.string.premium_eat_label,displayTime(event.utc,true)),
-                                color=AddisColors.textSecondary,style=MaterialTheme.typography.bodyMedium)
-                            Text(stringResource(R.string.premium_save_disclaimer),
-                                color=AddisColors.textMuted,style=MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
+    }
+}
+
+@Composable
+private fun PremiereCountdown(target:Long,now:Long){
+    val values=PremiereSignaturePolicy.countdown(target,now)
+    val labels=listOf("Days","Hours","Min","Sec")
+    val compact=LocalDensity.current.fontScale>=1.5f
+    if(compact){
+        Text(PremiereClock.remaining(target,now),style=AddisType.headline,color=AddisColors.accent)
+    }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        values.forEachIndexed{index,value->
+            Column(Modifier.weight(1f).background(AddisColors.background,RoundedCornerShape(AddisRadius.medium)).padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Text(value.toString().padStart(2,'0'),style=AddisType.statistics,color=AddisColors.textPrimary,maxLines=1)
+                Text(labels[index],style=AddisType.caption,color=AddisColors.textMuted,maxLines=1)
             }
         }
     }
