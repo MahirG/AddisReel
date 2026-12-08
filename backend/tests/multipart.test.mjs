@@ -39,6 +39,7 @@ function fakeEnv({status="draft",licensed=0,existing=true}={}) {
           async abort(){session.active=false}
         };
       },
+      async head(key){return state.completed.get(key)||null},
       async delete(key){state.completed.delete(key)}
     }
   };
@@ -136,3 +137,14 @@ test("Missing upload session gets a resumable 409 error instead of a generic rej
   assert.equal(response.status,409);
   assert.match((await response.json()).error,/Invalid upload session/);
 });
+
+ test("MOV multipart source is isolated from public playback and queued for conversion",async()=>{
+ const {env,state}=fakeEnv(); const path="/v1/admin/uploads/example/1";
+ const start=await serve(env,make(path+"?action=start&source=1","POST",{name:"movie.mov",size:3})); assert.equal(start.status,200);
+ const {uploadId}=await start.json();
+ const part=await serve(env,make(path+"?action=part&source=1&partNumber=1&uploadId="+uploadId,"PUT",new Uint8Array([1,2,3]),"application/octet-stream"));
+ const done=await serve(env,make(path+"?action=finish&source=1&uploadId="+uploadId,"POST",{size:3,parts:[await part.json()]}));
+ assert.equal(done.status,200);assert.equal((await done.json()).format,"source");
+ assert.ok(state.completed.has("ingest/example/1/source.bin"));assert.ok(!state.completed.has("series/example/episodes/1/video.mp4"));
+ assert.equal((await serve(env,make(path+"?action=start&source=1","POST",{name:"unsafe.exe",size:3}))).status,400);
+ });
