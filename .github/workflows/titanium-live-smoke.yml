@@ -1,0 +1,62 @@
+name: Titanium live catalog verification
+on:
+  push:
+    branches: ['feature/addisreel-v200-titanium-premiere']
+    paths: ['.github/workflows/titanium-live-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify live catalog, existing playback and Studio proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error
+          root="https://addisreel-catalog.eddieaman475.workers.dev"
+          short="https://ar.eddieaman475.workers.dev"
+          def get(url,headers=None,expected=200):
+              req=urllib.request.Request(url,headers=headers or {})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as res:
+                      assert res.status==expected,(url,res.status)
+                      return res.read(),res.headers
+              except urllib.error.HTTPError as error:
+                  assert error.code==expected,(url,error.code)
+                  return error.read(),error.headers
+          for origin in (root,short):
+              data,_=get(origin+"/health/ready")
+              health=json.loads(data)
+              assert health["status"]=="ok" and "publication-identities" in health["checks"],health
+              print(origin,"ready:",health["checks"])
+              get(origin+"/v1/admin/upload-capabilities",expected=401)
+              get(origin+"/v1/processor/jobs/11111111-1111-4111-8111-111111111111/source",expected=401)
+          data,headers=get(root+"/v1/catalog")
+          series=json.loads(data)["series"]
+          assert isinstance(series,list)
+          etag=headers.get("ETag")
+          assert etag
+          get(root+"/v1/catalog",{"If-None-Match":etag},304)
+          tested=0
+          for show in series:
+              episodes,_=get(root+"/v1/series/"+show["id"]+"/episodes")
+              for e in json.loads(episodes)["episodes"]:
+                  playable,_=get(root+"/v1/play/"+show["id"]+"/"+str(e["number"]))
+                  obj=json.loads(playable)
+                  assert obj["format"] in ("mp4","hls")
+                  url=obj["playbackUrl"]
+                  assert url.startswith(root+"/v1/media/")
+                  req=urllib.request.Request(url,method="HEAD")
+                  with urllib.request.urlopen(req,timeout=25) as res:
+                      assert res.status==200
+                  tested+=1
+          print("Public series:",len(series),"playable episodes checked:",tested)
+          for channel in ("addisreel-updates","addisreel-studio-updates"):
+              data,_=get("https://"+channel+".eddieaman475.workers.dev/v1/latest")
+              release=json.loads(data)
+              print(channel,release["version"],release["versionCode"])
+          PY
