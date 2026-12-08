@@ -160,18 +160,20 @@ private fun timeLabel(ms:Long):String {
     }
     if(settings){
         MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-        ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text){
+        ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Playback",style=AddisType.headline)
+                CinemaSheetHeading("Playback","Make the cinema yours",onClose={settings=false;interact()})
                 val edge=player.videoFormat?.let{minOf(it.width,it.height)}?:0
                 Text(if(edge>0)"Quality · ${edge}p" else "Quality",color=AddisCinema.muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)})}}
-                Text("Speed",color=AddisCinema.muted)
+                HorizontalDivider(color=Color(0xFF394555));Text("Speed",style=AddisType.metadata,color=AddisCinema.muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")})}}
+                HorizontalDivider(color=Color(0xFF394555))
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Subtitles",Modifier.weight(1f));Switch(checked=subtitles,onCheckedChange={onSubtitles()})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()})}
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                HorizontalDivider(color=Color(0xFF394555))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(onClick={settings=false;onPrevious()},enabled=episode>1){Text("Previous episode")}
                     TextButton(onClick={settings=false;onNext()},enabled=episode<episodes){Text("Next episode")}
                 }
