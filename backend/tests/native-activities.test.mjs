@@ -15,7 +15,7 @@ test("Live Activity Center uses verified progression without fake optimizer perc
   const center=java("ActivityCenter");
   assert.match(center,/Verifying storage/);
   assert.match(center,/Waiting for optimizer/);
-  assert.match(center,/Optimizing on Windows PC/);
+  assert.match(center,/Optimizing on connected processor/);
   assert.match(center,/Checking output quality/);
   assert.match(center,/ready.*original/);
   assert.match(center,/confirmedBytes/);
@@ -32,6 +32,8 @@ test("Native event journal writes private, capped history and avoids raw credent
   assert.match(client,/\/v1\/admin\/optimization\/retry/);
   assert.match(client,/CookieManager\.getInstance/);
   assert.match(client,/hadPrevious/);
+  assert.match(client,/\/v1\/admin\/processing-jobs/);
+  assert.match(client,/error.status!==404/);
 });
 test("Real native multipart encoder journals independent stages and confirmed bytes",()=>{
   const engine=java("UploadEngine");
