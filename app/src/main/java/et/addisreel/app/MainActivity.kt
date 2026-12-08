@@ -65,6 +65,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -741,6 +742,18 @@ private fun AddisReelApp() {
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     if (episode < selected.episodes) selectEpisode(episode + 1)
+                                }, onExitCinema = { cinemaMode = false }, cinemaMode = cinemaMode, onControls = { activePlayer ->
+                                    TitaniumPlayerControls(
+                                        player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
+                                        quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
+                                        onCinema={cinemaMode=!cinemaMode}, onPrevious={if(episode>1)selectEpisode(episode-1)},
+                                        onNext={if(episode<selected.episodes)selectEpisode(episode+1)}, onEpisodes={showEpisodes=true},
+                                        onQuality={mode->videoQuality=mode;preferences.edit().putString("cinema_quality",mode).apply()},
+                                        onSpeed={speed->playbackSpeed=speed;preferences.edit().putFloat("cinema_playback_speed",speed).apply()},
+                                        onSubtitles={subtitlesEnabled=!subtitlesEnabled;preferences.edit().putBoolean("cinema_subtitles",subtitlesEnabled).apply()},
+                                        onFill={fillVideo=!fillVideo;preferences.edit().putBoolean("cinema_fill_video",fillVideo).apply()},
+                                        onAutoNext={autoNextEnabled=!autoNextEnabled;preferences.edit().putBoolean("cinema_auto_next",autoNextEnabled).apply()}
+                                    )
                                 })
                             } else {
                                 if (selected.posterUrl != null) {
@@ -776,111 +789,8 @@ private fun AddisReelApp() {
                                     Text("Swipe up for next episode · down for previous", fontSize = AddisTypeSize.micro, color=Color.Gray)
                                 }
                             }
-                            AddisIconAction(onClick = { cinemaMode = !cinemaMode }, modifier = Modifier.align(Alignment.TopEnd).padding(AddisSpacing.compact).background(Color(0x990C0C10), RoundedCornerShape(50))) {
+                            if (videoUrl == null) AddisIconAction(onClick = { cinemaMode = !cinemaMode }, modifier = Modifier.align(Alignment.TopEnd).padding(AddisSpacing.compact).background(Color(0x990C0C10), RoundedCornerShape(50))) {
                                 Icon(if (cinemaMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, contentDescription = if (cinemaMode) "Exit cinema mode" else "Cinema mode", tint = AddisCinema.accent)
-                            }
-                            // Two compact rows keep cinema controls usable on narrow phones.
-                            if (cinemaMode) {
-                                Column(
-                                    modifier = Modifier.align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = AddisSpacing.compact, vertical = AddisSpacing.compact)
-                                        .background(Color(0xE0101016), RoundedCornerShape(AddisRadius.sheet))
-                                        .padding(horizontal = AddisSpacing.small, vertical = AddisSpacing.micro),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                    AddisIconAction(
-                                        onClick = { selectEpisode(episode - 1) },
-                                        enabled = episode > 1
-                                    ) {
-                                        Icon(Icons.Default.SkipPrevious, contentDescription = "Previous episode", tint = if (episode > 1) AddisCinema.accent else Color.Gray)
-                                    }
-                                    Text(
-                                        "EP $episode / ${selected.episodes}",
-                                        color = Color.White,
-                                        fontSize = AddisTypeSize.caption,
-                                        fontWeight = AddisTypeWeight.strong
-                                    )
-                                    AddisIconAction(
-                                        onClick = { selectEpisode(episode + 1) },
-                                        enabled = episode < selected.episodes
-                                    ) {
-                                        Icon(Icons.Default.SkipNext, contentDescription = "Next episode", tint = if (episode < selected.episodes) AddisCinema.accent else Color.Gray)
-                                    }
-                                    AddisIconAction(onClick = { showEpisodes = true }) {
-                                        Icon(Icons.Default.VideoLibrary, contentDescription = "All episodes", tint = AddisCinema.accent)
-                                    }
-                                    }
-                                    HorizontalDivider(color = AddisColors.border, thickness = 1.dp)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AddisSpacing.small)
-                                    ) {
-                                    AddisIconAction(onClick = {
-                                        subtitlesEnabled = !subtitlesEnabled
-                                        preferences.edit().putBoolean("cinema_subtitles", subtitlesEnabled).apply()
-                                    }) {
-                                        Icon(
-                                            Icons.Default.ClosedCaption,
-                                            contentDescription = if (subtitlesEnabled) "Turn subtitles off" else "Turn subtitles on",
-                                            tint = if (subtitlesEnabled) AddisCinema.accent else Color.Gray
-                                        )
-                                    }
-                                    Box {
-                                        AddisTextButton(onClick = { qualityMenuExpanded = true }) {
-                                            Text(videoQuality, color = AddisCinema.accent, fontSize = AddisTypeSize.caption)
-                                        }
-                                        DropdownMenu(expanded = qualityMenuExpanded, onDismissRequest = { qualityMenuExpanded = false }) {
-                                            listOf("Auto", "Data saver", "High").forEach { mode ->
-                                                DropdownMenuItem(text = { Text(mode) }, onClick = {
-                                                    videoQuality = mode
-                                                    preferences.edit().putString("cinema_quality", mode).apply()
-                                                    qualityMenuExpanded = false
-                                                })
-                                            }
-                                        }
-                                    }
-                                    Box {
-                                        AddisTextButton(onClick = { speedMenuExpanded = true }) {
-                                            Text("${playbackSpeed}×", color = AddisCinema.accent, fontSize = AddisTypeSize.caption)
-                                        }
-                                        DropdownMenu(expanded = speedMenuExpanded, onDismissRequest = { speedMenuExpanded = false }) {
-                                            listOf(0.75f, 1f, 1.25f, 1.5f).forEach { speed ->
-                                                DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
-                                                    playbackSpeed = speed
-                                                    preferences.edit().putFloat("cinema_playback_speed", speed).apply()
-                                                    speedMenuExpanded = false
-                                                })
-                                            }
-                                        }
-                                    }
-                                    AddisIconAction(onClick = {
-                                        fillVideo = !fillVideo
-                                        preferences.edit().putBoolean("cinema_fill_video", fillVideo).apply()
-                                    }) {
-                                        Icon(
-                                            if (fillVideo) Icons.Default.FitScreen else Icons.Default.CropFree,
-                                            contentDescription = if (fillVideo) "Fit entire video" else "Fill screen",
-                                            tint = AddisCinema.accent
-                                        )
-                                    }
-                                    AddisIconAction(onClick = {
-                                        autoNextEnabled = !autoNextEnabled
-                                        preferences.edit().putBoolean("cinema_auto_next", autoNextEnabled).apply()
-                                    }) {
-                                        Icon(Icons.Default.Autorenew,
-                                            contentDescription = if (autoNextEnabled) "Turn autoplay off" else "Turn autoplay on",
-                                            tint = if (autoNextEnabled) AddisCinema.accent else Color.Gray
-                                        )
-                                    }
-                                    }
-                                }
                             }
                         }
                         if (!cinemaMode) Column(Modifier.weight(.72f).fillMaxWidth().background(AddisCinema.playerBackground).verticalScroll(rememberScrollState()).padding(AddisSpacing.standard)) {
@@ -1482,7 +1392,7 @@ private fun AddisReelApp() {
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, onControls: @Composable (ExoPlayer) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -1544,6 +1454,7 @@ private fun AddisReelApp() {
             )
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         ExoPlayer.Builder(context)
+            .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
             .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
@@ -1821,9 +1732,8 @@ private fun AddisReelApp() {
             factory = {
                 PlayerView(it).apply {
                     this.player = player
-                    useController = true
-                    controllerShowTimeoutMs = 2500
-                    controllerHideOnTouch = true
+                    useController = false
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     resizeMode = if (fillVideo) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                     keepScreenOn = true
                 }
@@ -1837,6 +1747,12 @@ private fun AddisReelApp() {
             },
             modifier = Modifier.fillMaxSize()
         )
+        if (!playbackEnded && !playbackError && !buffering && inForeground) onControls(player)
+        if (cinemaMode && (playbackEnded || playbackError || buffering)) {
+            IconButton(onClick=onExitCinema,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xB8101318),RoundedCornerShape(18.dp))) {
+                Icon(Icons.Default.FullscreenExit,"Exit cinema",tint=AddisCinema.accent)
+            }
+        }
         if (showBuffering && buffering && !playbackError && inForeground) {
             if (isOnline) {
                 TitaniumMovieLoading()
