@@ -3,6 +3,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PremiereSignaturePolicyTest {
+ @Test fun workerClockAcceptsMillisecondIsoUtc(){
+    val base=PremiereClock.parseUtc("2026-12-08T16:00:00Z")!!
+    assertEquals(base+123L,PremiereClock.parseServerUtc("2026-12-08T16:00:00.123Z"))
+    assertNull(PremiereClock.parseServerUtc("2026-02-31T16:00:00.123Z"))
+ }
  @Test fun serverTimeUsesMonotonicElapsedClock(){
     assertEquals(1_005_000L,PremiereSignaturePolicy.estimatedNow(1_000_000,20_000,25_000))
     assertEquals(1_000_000L,PremiereSignaturePolicy.estimatedNow(1_000_000,20_000,10_000))
