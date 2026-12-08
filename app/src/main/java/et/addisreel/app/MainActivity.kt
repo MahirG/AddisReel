@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,8 @@ import androidx.media3.ui.PlayerView
 
 private val Gold = Color(0xFFFFC857)
 private val Dark = Color(0xFF0C0C10)
+private val Panel = Color(0xFF19191F)
+private val Muted = Color(0xFFAAAAB5)
 private data class Drama(val title:String, val genre:String, val episodes:Int, val description:String, val url:String? = null, val id:String = "", val posterUrl:String? = null)
 private const val CATALOG_API = "https://addisreel-catalog.eddieaman475.workers.dev"
 private val previewCatalog = listOf(
@@ -110,6 +113,8 @@ private fun AddisReelApp() {
     var catalog by remember { mutableStateOf(previewCatalog) }
     var remoteCatalogAvailable by remember { mutableStateOf(false) }
     var episodeUrl by remember { mutableStateOf<String?>(null) }
+    var streamFailed by remember { mutableStateOf(false) }
+    var streamRetry by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var showEpisodes by remember { mutableStateOf(false) }
     var showFullDescription by remember { mutableStateOf(false) }
@@ -146,12 +151,18 @@ private fun AddisReelApp() {
             episode = preferences.getInt("episode_" + restored.title, 1).coerceIn(1, restored.episodes)
         }
     }
-    LaunchedEffect(selected.id, episode) {
+    LaunchedEffect(selected.id, episode, streamRetry) {
         episodeUrl = null
+        streamFailed = false
         if (selected.id.isNotBlank()) {
-            episodeUrl = runCatching {
-                withContext(Dispatchers.IO) { fetchEpisodeStream(selected.id, episode) }
-            }.getOrNull()
+            try {
+                episodeUrl = withContext(Dispatchers.IO) { fetchEpisodeStream(selected.id, episode) }
+                streamFailed = episodeUrl == null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                streamFailed = true
+            }
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
@@ -247,9 +258,9 @@ private fun AddisReelApp() {
             }
         }
         Scaffold(containerColor=Dark, bottomBar={
-            if (!cinemaMode || tab != 0) NavigationBar(containerColor=Color(0xFF141419)) {
+            if (!cinemaMode || tab != 0) NavigationBar(containerColor=Panel, tonalElevation=0.dp) {
                 listOf(Triple("Watch", Icons.Default.PlayCircle,0), Triple("Discover",Icons.Default.Search,1), Triple("Library",Icons.Default.Bookmark,2), Triple("Premium",Icons.Default.Diamond,3)).forEach { (name,icon,index) ->
-                    NavigationBarItem(selected=tab==index,onClick={tab=index},icon={Icon(icon,contentDescription=name)},label={Text(name)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Gold,selectedTextColor=Gold,indicatorColor=Color(0xFF333027)))
+                    NavigationBarItem(selected=tab==index,onClick={tab=index; cinemaMode=false},icon={Icon(icon,contentDescription=name, modifier=Modifier.size(23.dp))},label={Text(name, fontSize=11.sp, fontWeight=if(tab==index) FontWeight.SemiBold else FontWeight.Normal)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Gold,selectedTextColor=Gold,unselectedIconColor=Muted,unselectedTextColor=Muted,indicatorColor=Color(0xFF333027)))
                 }
             }
         }) { padding ->
@@ -261,6 +272,10 @@ private fun AddisReelApp() {
                             if (videoUrl != null) {
                                 Video(videoUrl, selected.title + "_episode_" + episode)
                             } else {
+                                if (selected.posterUrl != null) {
+                                    PosterArt(selected, Modifier.matchParentSize())
+                                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .55f)))
+                                }
                                 Column(
                                     Modifier.align(Alignment.Center).fillMaxWidth()
                                         .pointerInput(selected.title, episode) {
@@ -281,18 +296,28 @@ private fun AddisReelApp() {
                                         }.padding(vertical = 32.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(Icons.Default.Movie, null, Modifier.size(74.dp), tint=Gold)
+                                    if (selected.id.isBlank() || streamFailed) {
+                                        Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=Gold)
+                                    } else {
+                                        CircularProgressIndicator(color=Gold, modifier=Modifier.size(32.dp), strokeWidth=2.dp)
+                                    }
                                     Spacer(Modifier.height(12.dp))
-                                    Text(if (selected.id.isBlank()) "Ethiopian stories. Coming soon." else "Preparing episode stream", color=Color.LightGray)
-                                    Text(if (selected.id.isBlank()) "Licensed episodes will play here" else "Check your connection if playback does not start",fontSize=12.sp,color=Color.Gray)
+                                    Text(if (selected.id.isBlank()) "Ethiopian stories. Coming soon." else if (streamFailed) "Episode unavailable" else "Preparing your episode", color=Color.White, fontWeight=FontWeight.SemiBold)
+                                    Text(if (selected.id.isBlank()) "Licensed episodes will play here" else if (streamFailed) "Check your connection and try again" else "Connecting to the stream",fontSize=12.sp,color=Color.LightGray)
+                                    if (streamFailed) TextButton(onClick={streamRetry++}) { Text("Retry") }
                                     Spacer(Modifier.height(16.dp))
                                     Text("Swipe up for next episode · down for previous", fontSize=11.sp, color=Color.Gray)
                                 }
                             }
+                            if (!cinemaMode) {
+                                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(96.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.8f), Color.Transparent))))
+                                Text("AddisReel", Modifier.align(Alignment.TopStart).padding(start=18.dp, top=20.dp), color=Color.White, fontSize=21.sp, fontWeight=FontWeight.Bold)
+                                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.43f).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha=.94f)))))
+                            }
                             IconButton(onClick = { cinemaMode = !cinemaMode }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color(0x990C0C10), RoundedCornerShape(50))) {
                                 Icon(if (cinemaMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, contentDescription = if (cinemaMode) "Exit cinema mode" else "Cinema mode", tint = Gold)
                             }
-                            if (!cinemaMode) Column(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (!cinemaMode) Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 FilledTonalIconButton(onClick = { toggleSaved(selected.title) }) {
                                     Icon(if (selected.title in saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = "Save series")
                                 }
@@ -303,30 +328,27 @@ private fun AddisReelApp() {
                                     Icon(Icons.Default.Info, contentDescription = "Series information")
                                 }
                             }
-                            if (!cinemaMode) Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                                Text("ADDISREEL  •  EPISODE $episode OF ${selected.episodes}", color=Gold, fontWeight=FontWeight.Bold,fontSize=12.sp)
-                                Text(selected.title,fontSize=28.sp,fontWeight=FontWeight.Bold)
+                            if (!cinemaMode) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=18.dp, end=72.dp, bottom=12.dp)) {
+                                Text("${selected.genre.uppercase()}  ·  EPISODE $episode / ${selected.episodes}", color=Gold, fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                Text(selected.title,fontSize=27.sp,fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis, color=Color.White)
                                 Spacer(Modifier.height(8.dp))
                                 LinearProgressIndicator(progress = { episode.toFloat() / selected.episodes.toFloat() }, modifier = Modifier.fillMaxWidth().height(4.dp), color = Gold, trackColor = Color(0xFF34343B))
-                                Text(selected.description, modifier = Modifier.clickable { showFullDescription = !showFullDescription }, maxLines = if (showFullDescription) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, color=Color.LightGray)
+                                Text(selected.description, modifier = Modifier.clickable { showFullDescription = !showFullDescription }, maxLines = if (showFullDescription) 4 else 2, overflow = TextOverflow.Ellipsis, color=Color.LightGray)
                                 Text(if (showFullDescription) "Show less" else "More about this story", modifier = Modifier.clickable { showFullDescription = !showFullDescription }, fontSize = 11.sp, color = Gold)
                                 TextButton(onClick={showEpisodes=true}) { Icon(Icons.Default.List,contentDescription=null); Spacer(Modifier.width(6.dp)); Text("Episodes  •  $episode / ${selected.episodes}") }
-                                Spacer(Modifier.height(12.dp))
-                                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                    OutlinedButton(onClick={selectEpisode(episode-1)},enabled=episode>1) { Icon(Icons.Default.SkipPrevious,contentDescription="Previous episode") }
-                                    Button(onClick={selectEpisode(episode+1)},enabled=episode<selected.episodes) { Icon(Icons.Default.SkipNext,null); Text("Next episode") }
-
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+                                    IconButton(onClick={selectEpisode(episode-1)},enabled=episode>1) { Icon(Icons.Default.SkipPrevious,contentDescription="Previous episode") }
+                                    Button(onClick={selectEpisode(episode+1)},enabled=episode<selected.episodes, shape=RoundedCornerShape(12.dp), modifier=Modifier.weight(1f), contentPadding=PaddingValues(horizontal=10.dp)) { Text("Next episode", maxLines=1, fontSize=12.sp); Icon(Icons.Default.SkipNext,null,modifier=Modifier.size(18.dp)) }
                                 }
                             }
                         }
-                        if (!cinemaMode) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            catalog.forEach { drama -> FilterChip(selected=selected==drama,onClick={selectDrama(drama)},label={Text(drama.title)}) }
-                        }
+                         
                     }
                     1 -> {
                         Header("Discover")
                         if (!remoteCatalogAvailable) Text("Preview titles · Licensed streaming catalog is not yet available", modifier=Modifier.padding(horizontal=16.dp, vertical=4.dp), fontSize=11.sp, color=Gold)
-                        val genres = remember { listOf("All") + catalog.map { it.genre }.distinct() }
+                        val genres = remember(catalog) { listOf("All") + catalog.map { it.genre }.distinct() }
+                        LaunchedEffect(genres) { if (discoverGenre !in genres) discoverGenre = "All" }
                         val matches = catalog.filter { drama ->
                             (discoverGenre == "All" || drama.genre == discoverGenre) &&
                                 (discoverQuery.isBlank() ||
@@ -344,7 +366,8 @@ private fun AddisReelApp() {
                                 value = discoverQuery,
                                 onValueChange = { discoverQuery = it },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                label = { Text("Search Ethiopian dramas") },
+                                placeholder = { Text("Search movies, stories, genres", fontSize=13.sp) },
+                                shape = RoundedCornerShape(16.dp),
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 singleLine = true,
                                 trailingIcon = {
@@ -388,25 +411,13 @@ private fun AddisReelApp() {
                             ) {
                                 if (discoverQuery.isBlank() && discoverGenre == "All") {
                                     item {
-                                        Card(
-                                            onClick = { detailDrama = catalog.first() },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(20.dp),
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF302536))
-                                        ) {
-                                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text("ADDISREEL ORIGINAL STORIES", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                Text("Discover your next story", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                                Text("Explore short Ethiopian drama previews. New episodes are coming soon.", color = Color.LightGray, fontSize = 13.sp)
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Gold)
-                                                    Text("Explore featured series", color = Gold, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
+                                        FeaturedDrama(catalog.first(), remoteCatalogAvailable) {
+                                            selectDrama(catalog.first())
+                                            tab = 0
                                         }
                                     }
                                 }
-                                item { Text("${filtered.size} dramas", color = Color.LightGray) }
+                                item { Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) { Text("Explore stories", fontSize=20.sp, fontWeight=FontWeight.Bold); Text("${filtered.size} series", fontSize=12.sp, color=Muted) } }
                                 if (filtered.isEmpty()) {
                                     item {
                                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -418,7 +429,14 @@ private fun AddisReelApp() {
                                         }
                                     }
                                 }
-                                items(filtered) { drama -> DramaRow(drama) { detailDrama = drama } }
+                                items(filtered.chunked(2), key={ row -> row.joinToString("|") { it.id.ifBlank { it.title } } }) { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                        row.forEach { drama ->
+                                            PosterTile(drama, Modifier.weight(1f)) { detailDrama=drama }
+                                        }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                     }
@@ -498,7 +516,64 @@ private fun AddisReelApp() {
         }
     }
 }
-@Composable private fun Header(title:String) { Text(title,Modifier.padding(20.dp),fontSize=28.sp,fontWeight=FontWeight.Bold,color=Color.White) }
+@Composable private fun Header(title:String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal=18.dp, vertical=12.dp)) {
+        Text("ADDISREEL", color=Gold, fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
+        Spacer(Modifier.height(3.dp))
+        Text(title, fontSize=28.sp, fontWeight=FontWeight.Bold, color=Color.White)
+    }
+}
+
+@Composable private fun PosterArt(drama: Drama, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val colors = when(drama.genre) {
+        "Romance" -> listOf(Color(0xFF70334E), Color(0xFF24121F))
+        "Mystery" -> listOf(Color(0xFF244B5B), Color(0xFF101C29))
+        "Family" -> listOf(Color(0xFF6A512E), Color(0xFF241B17))
+        else -> listOf(Color(0xFF543E66), Color(0xFF1B1729))
+    }
+    Box(modifier.background(Brush.verticalGradient(colors)), contentAlignment=Alignment.Center) {
+        Icon(Icons.Default.Movie, contentDescription=null, tint=Gold.copy(alpha=.65f), modifier=Modifier.size(36.dp))
+        drama.posterUrl?.let { url ->
+            val request=remember(context,url) { ImageRequest.Builder(context).data(url).crossfade(120).build() }
+            AsyncImage(model=request, contentDescription=null, contentScale=ContentScale.Crop, modifier=Modifier.matchParentSize())
+        }
+    }
+}
+
+@Composable private fun FeaturedDrama(drama:Drama, published:Boolean, onClick:()->Unit) {
+    Card(onClick=onClick, modifier=Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), colors=CardDefaults.cardColors(containerColor=Panel)) {
+        Box(Modifier.fillMaxWidth().height(250.dp)) {
+            PosterArt(drama, Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.15f), Color.Transparent, Color.Black.copy(alpha=.96f)))))
+            Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Text(if(published) "FEATURED STORY" else "CATALOG PREVIEW", fontSize=10.sp, color=Gold, fontWeight=FontWeight.Bold, letterSpacing=1.5.sp)
+                Text(drama.title, fontSize=27.sp, color=Color.White, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                Text("${drama.genre}  ·  ${drama.episodes} episodes", fontSize=12.sp, color=Color.LightGray)
+                Surface(shape=RoundedCornerShape(12.dp), color=Gold, contentColor=Dark) {
+                    Row(Modifier.padding(horizontal=12.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayArrow, contentDescription=null, modifier=Modifier.size(18.dp))
+                        Text(if(published) "Watch series" else "Open preview", fontWeight=FontWeight.SemiBold, fontSize=12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun PosterTile(drama:Drama, modifier:Modifier, onClick:()->Unit) {
+    Card(onClick=onClick, modifier=modifier, shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=Panel)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f/3f)) {
+            PosterArt(drama, Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha=.8f)))))
+            Text("${drama.episodes} EP", Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(alpha=.7f), RoundedCornerShape(6.dp)).padding(horizontal=6.dp, vertical=4.dp), fontSize=10.sp, color=Color.White, fontWeight=FontWeight.SemiBold)
+        }
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(drama.title, fontSize=14.sp, fontWeight=FontWeight.SemiBold, maxLines=1, overflow=TextOverflow.Ellipsis)
+            Text(drama.genre, color=Muted, fontSize=11.sp, maxLines=1, overflow=TextOverflow.Ellipsis)
+        }
+    }
+}
 @Composable private fun DramaRow(drama: Drama, onClick: () -> Unit) {
     val posterColors = when (drama.genre) {
         "Romance" -> listOf(Color(0xFF70334E), Color(0xFF24121F))
@@ -581,7 +656,7 @@ private fun AddisReelApp() {
         }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                if (player.currentPosition > 0L) {
+                if (player.playbackState != Player.STATE_ENDED && player.currentPosition > 0L) {
                     preferences.edit().putLong(positionKey, player.currentPosition).apply()
                 }
                 player.pause()
@@ -590,7 +665,7 @@ private fun AddisReelApp() {
         player.addListener(listener)
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
-            if (player.currentPosition > 0L) {
+            if (player.playbackState != Player.STATE_ENDED && player.currentPosition > 0L) {
                 preferences.edit().putLong(positionKey, player.currentPosition).apply()
             }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
@@ -604,11 +679,12 @@ private fun AddisReelApp() {
                 PlayerView(it).apply {
                     this.player = player
                     useController = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     keepScreenOn = true
                 }
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            update = { view -> if (view.player !== player) view.player = player }
         )
         if (buffering && !playbackError) {
             CircularProgressIndicator(color = Gold)
