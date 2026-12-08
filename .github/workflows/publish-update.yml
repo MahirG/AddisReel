@@ -500,7 +500,7 @@ jobs:
           if version=='6.1.1': manifest['notes']='Invisible Cinema: two monochrome 5% player watermarks, removed caught-up card, automatic three-second featured carousel with interaction and reduced-motion guards.'
           if version=='6.2.0': manifest['notes']='Library Signature and Premiere Finale: compact collection, editorial tabs, real resume progress, crimson movie titles and player progress, large next-story poster reaching the finale footer. Existing library and playback controls retained.'
           if version=='6.2.1': manifest['notes']='Watermark visibility hotfix: two larger monochrome ribbon wordmarks with 18% white tint and subtle dark contrast shadow. Keep player, footer, Origin, Discover and Library unchanged.'
-          if version=='6.2.2': manifest['notes']='Icon-only monochrome ribbon watermarks, no wordmark. Preserve 5% black footer, crimson movie title and progress, and all existing controls.'
+          if version=='6.2.2': manifest['notes']='Icon-only monochrome ribbon watermarks, no wordmark. Soft titanium catalog titles. Preserve 5% black footer, crimson playback title and progress, and all existing controls.'
           pathlib.Path('latest.json').write_text(json.dumps(manifest, separators=(',',':'))+'\n')
           print('Verified:', package, version, code, digest)
           PY
