@@ -31,6 +31,21 @@ class PrestigePolicyTest {
         assertEquals(g.footerBottom+48f,PrestigePolicy.railBottom(g.footerBottom),0f)
         assertTrue(PrestigePolicy.railBottom(g.footerBottom)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap<830f)
     }
+    @Test fun measuredDockKeepsVolumeAboveRealRail(){
+        assertEquals(420f,PrestigePolicy.measuredVolumeBottom(800f,380f),0f)
+        assertEquals(0f,PrestigePolicy.measuredVolumeBottom(200f,250f),0f)
+        assertEquals(800f,PrestigePolicy.measuredVolumeBottom(800f,-10f),0f)
+        val bottom=PrestigePolicy.measuredVolumeBottom(800f,380f)
+        assertEquals(PrestigePolicy.Adjustment.VOLUME,PrestigePolicy.adjustment(0f,-40f,390f,419f,400f,800f,bottom))
+        assertEquals(PrestigePolicy.Adjustment.EPISODE,PrestigePolicy.adjustment(0f,-40f,390f,421f,400f,800f,bottom))
+    }
+    @Test fun dockLabelsIncludeEpisodeTotalAndLongDurations(){
+        assertEquals("Episode 01/10 · Comedy",PrestigePolicy.episodeMetadata(1,10,"Comedy"))
+        assertEquals("Episode 02/2",PrestigePolicy.episodeMetadata(2,2,""))
+        assertEquals("00:00",PrestigePolicy.timeLabel(-1))
+        assertEquals("05:09",PrestigePolicy.timeLabel(309000))
+        assertEquals("01:02:03",PrestigePolicy.timeLabel(3723000))
+    }
     @Test fun fifthActionExtendsRailDownwardWithoutChangingVolumeBoundary(){
         val footer=64f
         assertEquals(52f,PrestigePolicy.extendedRailBottom(footer),0f)
