@@ -108,8 +108,9 @@ private fun openStaff(context:Context,route:String){
 }
 
 @Composable
-internal fun PremiumExperience(onExplore:()->Unit){
-    var section by remember { mutableIntStateOf(0) }
+internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0){
+    var section by remember { mutableIntStateOf(initialSection.coerceIn(0,2)) }
+    LaunchedEffect(navigationRequest,initialSection){section=initialSection.coerceIn(0,2)}
     Column(
         modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal=AddisSpacing.standard,vertical=AddisSpacing.standard),
