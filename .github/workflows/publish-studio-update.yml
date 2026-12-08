@@ -1,7 +1,7 @@
 name: Publish Studio in-app update
 on:
   push:
-    branches: ['feature/studio-inapp-updates']
+    branches: ['feature/studio-inapp-updates', 'feature/studio-v210-titanium']
     paths: ['.release/studio-publish.json']
   workflow_dispatch:
 concurrency:
@@ -32,6 +32,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check Titanium backend readiness
+        if: github.ref == 'refs/heads/feature/studio-v210-titanium'
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsS https://ar.eddieaman475.workers.dev/health/ready | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["status"]=="ok" and "publication-identities" in x["checks"] and "processor-configured" in x["checks"]'
       - name: Check signing secrets
         id: signing
         shell: bash
@@ -95,7 +100,7 @@ jobs:
           marker=json.loads(pathlib.Path(".release/studio-publish.json").read_text())
           assert marker["version"]==version and marker["versionCode"]==code
           assert re.fullmatch(r"\d+\.\d+\.\d+",version)
-          manifest={"packageName":match[1],"version":version,"versionCode":code,"sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"notes":"Studio update center and secure in-app installation."}
+          manifest={"packageName":match[1],"version":version,"versionCode":code,"sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"notes":"Titanium creator workspace, simpler upload controls, secure resumable movie uploads and processing activity."}
           pathlib.Path("studio-latest.json").write_text(json.dumps(manifest))
           PY
           ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
@@ -109,6 +114,7 @@ jobs:
             "$SDK/apksigner" verify --print-certs "$APK" | grep 'certificate SHA-256 digest:' > "$RUNNER_TEMP/new-studio-signer"
             diff "$RUNNER_TEMP/previous-studio-signer" "$RUNNER_TEMP/new-studio-signer"
           else
+            if [[ "$VERSION" == "2.1.0" ]]; then echo "Prior release manifest required"; exit 1; fi
             grep -Eq '404|NoSuchKey|Not Found' "$RUNNER_TEMP/studio-r2-error"
           fi
           if aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET" --key "$KEY" >/dev/null 2>&1; then

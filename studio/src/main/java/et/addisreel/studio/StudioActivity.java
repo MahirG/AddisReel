@@ -75,13 +75,13 @@ public final class StudioActivity extends Activity {
     }
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
-        getWindow().setStatusBarColor(Color.rgb(18,17,22));
-        getWindow().setNavigationBarColor(Color.rgb(18,17,22));
+        getWindow().setStatusBarColor(Color.rgb(16,19,24));
+        getWindow().setNavigationBarColor(Color.rgb(16,19,24));
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},12);
 
         LinearLayout root=new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(12,11,15));
+        root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(16,19,24));
         // Android 15+ draws apps edge to edge. Respect system bars and cutouts.
         if(Build.VERSION.SDK_INT>=35){
             root.setOnApplyWindowInsetsListener((view,insets)->{
@@ -92,41 +92,41 @@ public final class StudioActivity extends Activity {
             });
         }
         LinearLayout top=new LinearLayout(this);
-        top.setPadding(dp(16),dp(12),dp(14),dp(11));top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setBackgroundColor(Color.rgb(29,26,33));
+        top.setPadding(dp(12),dp(6),dp(10),dp(6));top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(Color.rgb(35,41,51));
         LinearLayout textGroup=new LinearLayout(this);textGroup.setOrientation(LinearLayout.VERTICAL);
-        TextView heading=label("ADDISREEL",17,Color.rgb(246,204,140));
-        heading.setTypeface(null,1);
-        TextView subtitle=label("CONTENT STUDIO  •  PRIVATE",10,Color.rgb(183,177,175));
+        TextView heading=label("ADDISREEL",17,Color.rgb(214,226,244));
+        heading.setTypeface(android.graphics.Typeface.SERIF,android.graphics.Typeface.NORMAL);
+        TextView subtitle=label("CONTENT STUDIO  •  PRIVATE",10,Color.rgb(182,195,213));
         textGroup.addView(heading);textGroup.addView(subtitle);
-        top.addView(textGroup,new LinearLayout.LayoutParams(0,dp(52),1));
-        activityBell=new Button(this);activityBell.setText("🔔");activityBell.setTextSize(15);
+        top.addView(textGroup,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        activityBell=new Button(this);activityBell.setText("Activity");activityBell.setTextSize(11);
         activityBell.setContentDescription("Open Studio notifications and activity center");
         activityBell.setAllCaps(false);
-        activityBell.setTextColor(Color.rgb(245,207,153));
-        activityBell.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(53,45,48)));
-        top.addView(activityBell,new LinearLayout.LayoutParams(dp(50),dp(45)));
-        uploadButton=new Button(this);uploadButton.setText("↑ Upload MP4");uploadButton.setAllCaps(false);
-        uploadButton.setTextSize(12);uploadButton.setTextColor(Color.rgb(36,25,17));
-        uploadButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242,189,111)));
-        top.addView(uploadButton,new LinearLayout.LayoutParams(dp(118),dp(45)));
+        activityBell.setTextColor(Color.rgb(214,226,244));
+        activityBell.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(57,69,85)));
+        top.addView(activityBell,new LinearLayout.LayoutParams(dp(76),dp(48)));
+        uploadButton=new Button(this);uploadButton.setText("Upload movie");uploadButton.setAllCaps(false);
+        uploadButton.setTextSize(12);uploadButton.setTextColor(Color.rgb(16,19,24));
+        uploadButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(214,226,244)));
+        top.addView(uploadButton,new LinearLayout.LayoutParams(dp(104),dp(48)));
         root.addView(top);
-        Button updates=new Button(this);updates.setText("App updates · Check & install");updates.setAllCaps(false);updates.setTextSize(12);updates.setTextColor(Color.rgb(245,207,153));updates.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(38,32,38)));
+        Button updates=new Button(this);updates.setText("App updates · Check & install");updates.setAllCaps(false);updates.setTextSize(12);updates.setTextColor(Color.rgb(214,226,244));updates.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35,41,51)));
         StudioUpdater updater=new StudioUpdater(this);updates.setOnClickListener(v->updater.open());
-        root.addView(updates,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(40)));
+        root.addView(updates,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(48)));
 
         LinearLayout status=new LinearLayout(this);status.setOrientation(LinearLayout.HORIZONTAL);
         status.setGravity(Gravity.CENTER_VERTICAL);status.setPadding(dp(15),dp(7),dp(12),dp(7));
-        status.setBackgroundColor(Color.rgb(34,29,33));
+        status.setBackgroundColor(Color.rgb(26,31,39));
         LinearLayout transferLabels=new LinearLayout(this);
         transferLabels.setOrientation(LinearLayout.VERTICAL);
         transferLabels.setGravity(Gravity.CENTER_VERTICAL);
-        transferTitle=label("STUDIO READY",13,Color.rgb(248,216,163));
+        transferTitle=label("STUDIO READY",13,Color.rgb(214,226,244));
         transferTitle.setTypeface(null,1);
-        transferText=label("Tap here to view upload activity",12,Color.rgb(235,221,206));
+        transferText=label("Tap here to view upload activity",12,Color.rgb(246,242,234));
         transferLabels.addView(transferTitle);
         transferLabels.addView(transferText);
-        status.addView(transferLabels,new LinearLayout.LayoutParams(0,dp(64),1));
+        status.addView(transferLabels,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         status.setOnClickListener(v->openActivityCenter());
         status.setContentDescription("Live video upload, confirmed progress, and processing. Tap to open Activity Center.");
         pauseButton=new Button(this);pauseButton.setText("Pause");pauseButton.setTextSize(11);
@@ -138,11 +138,11 @@ public final class StudioActivity extends Activity {
         root.addView(status);
         transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         transferProgress.setMax(100);transferProgress.setVisibility(View.GONE);
-        transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242,189,111)));
+        transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(214,226,244)));
         root.addView(transferProgress,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(8)));
 
         web=new WebView(this);
-        web.setBackgroundColor(Color.rgb(11,11,14));
+        web.setBackgroundColor(Color.rgb(16,19,24));
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -213,7 +213,7 @@ public final class StudioActivity extends Activity {
                     chosenEpisodeNumber=context.optInt("nextEpisodeNumber",0);
                     if(!chosenSeriesId.matches("[a-z0-9][a-z0-9-]{0,63}")||
                        chosenEpisodeNumber<1||chosenEpisodeNumber>10000){
-                        message("In Create & edit, select a series and tap Save & continue. Then tap Upload MP4.");return;
+                        message("In Create & edit, select a series and tap Save & continue. Then tap Upload movie.");return;
                     }
                     Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     // Accept Android providers that label MP4 files as generic videos.
@@ -255,10 +255,10 @@ public final class StudioActivity extends Activity {
             }catch(Exception ignored){}
         }
         if(name==null||name.trim().isEmpty())name="episode.mp4";
-        if(!name.toLowerCase(Locale.ROOT).endsWith(".mp4")){
+        if(!UploadEngine.supportedMovie(name)){
             String mime=getContentResolver().getType(uri);
             if("video/mp4".equalsIgnoreCase(mime))name=name+".mp4";
-            else{message("This video is not MP4. Convert it to MP4 first.");return;}
+            else{message("Unsupported movie format. Choose MP4, MOV, MKV, AVI, WebM or another supported video.");return;}
         }
         if(size<1){message("Android could not read this video's size. Save the MP4 to local Files and select it again.");return;}
         if(size>1024L*1024*1024){message("This MP4 exceeds the 1 GB upload limit.");return;}
@@ -266,7 +266,7 @@ public final class StudioActivity extends Activity {
         final long finalSize=size;
         EditText editor=new EditText(this);
         editor.setSingleLine(true);
-        String suggested=name.replaceFirst("(?i)\\.mp4$","").replace('_',' ').trim();
+        String suggested=name.replaceFirst("\\.[^.]+$","").replace('_',' ').trim();
         if(suggested.length()>150)suggested=suggested.substring(0,150);
         editor.setText(suggested.isEmpty()?"Episode "+chosenEpisodeNumber:suggested);
         LinearLayout wrapper=new LinearLayout(this);
@@ -329,14 +329,14 @@ public final class StudioActivity extends Activity {
     private void refreshUploadState(){
         JSONObject info=UploadStore.read(this);
         int notifications=ActivityJournal.unread(this);
-        activityBell.setText(notifications>0?"🔔 "+Math.min(notifications,99):"🔔");
+        activityBell.setText(notifications>0?"Activity "+Math.min(notifications,99):"Activity");
         if(info==null){
             transferTitle.setText("STUDIO READY");
-            transferText.setText("Choose a saved series, then upload an MP4");
+            transferText.setText("Choose a saved series, then upload a movie");
             transferProgress.setVisibility(View.GONE);
             pauseButton.setVisibility(View.GONE);
             resumeButton.setVisibility(View.GONE);
-            uploadButton.setText("↑ Upload MP4");
+            uploadButton.setText("Upload movie");
             if(activityCenter!=null)activityCenter.update();
             return;
         }
@@ -372,7 +372,7 @@ public final class StudioActivity extends Activity {
             transferTitle.setText("EPISODE "+episode+" · "+state.toUpperCase(Locale.ROOT));
             transferText.setText(message);
         }
-        uploadButton.setText(done?"↑ Upload MP4":"View upload");
+        uploadButton.setText(done?"Upload movie":"View upload");
         boolean remoteBusy=done&&("queued".equals(jobState)||
             "processing".equals(jobState)||jobState.isEmpty());
         transferProgress.setVisibility(View.VISIBLE);

@@ -33,7 +33,7 @@ final class ActivityCenter {
     private String lastHistoryFingerprint="";
     private static final String[] STAGES={
         "Preparing video","Uploading securely","Verifying storage",
-        "Waiting for optimizer","Optimizing on Windows PC","Checking output quality",
+        "Waiting for optimizer","Optimizing on connected processor","Checking output quality",
         "Ready to review & publish"
     };
     private ActivityCenter(StudioActivity host){this.host=host;}
@@ -116,7 +116,7 @@ final class ActivityCenter {
             int episode=current.optInt("episodeNumber");
             retry.setEnabled(false);
             new Thread(()->{
-                try{OptimizationClient.retry(series,episode);host.runOnUiThread(()->host.syncProcessing(true));}
+                try{OptimizationClient.retry(host,series,episode);host.runOnUiThread(()->host.syncProcessing(true));}
                 catch(Exception e){host.runOnUiThread(()->host.showActivityError(e.getMessage()));}
                 finally{host.runOnUiThread(()->{retry.setEnabled(true);update();});}
             },"AddisReel-RetryOptimization").start();
@@ -228,7 +228,7 @@ final class ActivityCenter {
             steps[i].setTextColor(i<=activeIndex?GOLD:MUTED);
         }
         if("original".equals(remoteState))steps[5].setText("✓  No smaller quality-safe file; original retained");
-        if("queued".equals(remoteState))steps[3].setText("◉  Waiting for your Windows FFmpeg processor");
+        if("queued".equals(remoteState))steps[3].setText("◉  Waiting for the connected FFmpeg processor");
         OptimizationClient.Result snap=OptimizationClient.last(host);
         if(snap.time==0)lastSync.setText("Processing status has not yet been checked.");
         else lastSync.setText("Processing checked: "+

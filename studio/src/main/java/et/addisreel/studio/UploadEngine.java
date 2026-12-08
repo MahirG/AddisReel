@@ -13,6 +13,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.UUID;
+import java.util.Locale;
 
 /**
  * Native streaming R2 multipart uploader. Only the owner-picked persisted
@@ -26,6 +29,11 @@ final class UploadEngine {
     }
     private static final int EIGHT_MB = 8*1024*1024;
     private static final long MAX_BYTES=1024L*1024*1024;
+    static boolean supportedMovie(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".*\\.(mp4|mov|mkv|avi|webm|m4v|mpeg|mpg|wmv|flv|3gp|ts|mts|m2ts|vob|ogv|asf)$");}
+    private static String sha256(byte[] data) throws IOException {
+        try{StringBuilder result=new StringBuilder();for(byte b:MessageDigest.getInstance("SHA-256").digest(data))result.append(String.format(Locale.ROOT,"%02x",b&255));return result.toString();}
+        catch(Exception error){throw new IOException("Cannot verify upload checksum",error);}
+    }
     private final Context app;
     private final Progress listener;
 
@@ -65,6 +73,7 @@ final class UploadEngine {
             if(bytes!=null){
                 http.setDoOutput(true);
                 http.setRequestProperty("Content-Type",payload!=null?"application/json":"application/octet-stream");
+                if(raw!=null)http.setRequestProperty("X-Upload-SHA256",sha256(raw));
                 http.setFixedLengthStreamingMode(bytes.length);
                 try(OutputStream out=http.getOutputStream()){
                     if(raw!=null && chunkOffset>=0 && videoSize>0){
@@ -161,23 +170,47 @@ final class UploadEngine {
             long size=state.getLong("size");
             if(!series.matches("[a-z0-9][a-z0-9-]{0,63}")||
                 episode<1||episode>10000||title.length()>150||title.isEmpty()||
-                size<1||size>MAX_BYTES||!filename.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4"))
+                size<1||size>MAX_BYTES||!supportedMovie(filename))
                 throw new IOException("Invalid saved episode details");
             JSONObject auth=request("/v1/auth/session","GET",null,null);
             if(!auth.optBoolean("authenticated"))throw new HttpError(401,"Sign in to Studio first");
 
+            String protocol=state.optString("protocol","");
+            if(protocol.isEmpty()){
+                // Existing transfers stay on their original protocol. Never switch a saved multipart session.
+                protocol="legacy";
+                if(!state.optBoolean("episodeCreated")&&state.optString("uploadId","").isEmpty()){
+                    try{
+                        JSONObject cap=request("/v1/admin/upload-capabilities","GET",null,null);
+                        if("titanium-v2".equals(cap.optString("protocol"))&&cap.optBoolean("privateSources"))protocol="titanium-v2";
+                    }catch(HttpError error){if(error.status!=404)throw error;}
+                }
+                state.put("protocol",protocol);
+                state.put("requestId",UUID.randomUUID().toString());
+                UploadStore.checkpoint(app,state);
+            }
+            boolean advanced="titanium-v2".equals(protocol);
+            if(advanced&&size>512L*1024*1024)throw new HttpError(413,"Titanium supports files up to 512 MB");
+            if(!advanced&&!filename.toLowerCase(Locale.ROOT).endsWith(".mp4"))
+                throw new HttpError(415,"This server still supports MP4 only. Other formats require the Titanium backend.");
             if(!state.optBoolean("episodeCreated")){
                 UploadStore.stage(app,"saving","Saving episode details");
                 status("Saving episode details…",0);
-                request("/v1/admin/episodes","POST",data("seriesId",series,"number",episode,
+                if(advanced){
+                    JSONObject draft=request("/v1/admin/upload-drafts","POST",data("seriesId",series,"title",title,"requestId",state.getString("requestId")),null);
+                    episode=draft.getInt("number");
+                    if(episode<1||episode>10000)throw new IOException("Invalid allocated episode");
+                    state.put("episodeNumber",episode);
+                }else request("/v1/admin/episodes","POST",data("seriesId",series,"number",episode,
                         "title",title,"durationSeconds",0,"status","draft","licensed",false),null);
                 state.put("episodeCreated",true);
                 UploadStore.checkpoint(app,state);
             }
-            String base="/v1/admin/uploads/"+url(series)+"/"+episode;
+            String base=(advanced?"/v1/admin/multipart/":"/v1/admin/uploads/")+url(series)+"/"+episode;
+            String sourceMode=advanced?"&source=1":"";
             String session=state.optString("uploadId","");
             if(session.isEmpty()){
-                JSONObject begun=request(base+"?action=start","POST",
+                JSONObject begun=request(base+(advanced?"?action=create":"?action=start")+sourceMode,"POST",
                         data("size",size,"name",filename),null);
                 session=begun.getString("uploadId");
                 if(session.isEmpty())throw new IOException("Cloudflare did not return an upload session");
@@ -208,7 +241,7 @@ final class UploadEngine {
                         (int)(offset*100/size));
                     UploadStore.updateSendingBytes(app,offset);
                     byte[] chunk=readFully(input,length);
-                    String partUrl=base+"?action=part&partNumber="+n+"&uploadId="+url(session);
+                    String partUrl=base+"?action=part"+sourceMode+(advanced?"&part="+n+"&size="+size:"&partNumber="+n)+"&uploadId="+url(session);
                     JSONObject done=null;
                     for(int attempt=1;attempt<=4;attempt++){
                         ensureActive();
@@ -245,15 +278,21 @@ final class UploadEngine {
             JSONObject finalParts=new JSONObject();
             finalParts.put("size",size);finalParts.put("parts",existing);
             try{
-                JSONObject finished=request(base+"?action=finish&uploadId="+url(session),
+                if(advanced)finalParts.put("uploadId",session);
+                JSONObject finished=request(base+(advanced?"?action=complete":"?action=finish")+sourceMode+"&uploadId="+url(session),
                     "POST",finalParts,null);
-                if(!finished.optBoolean("uploaded")||finished.optLong("sizeBytes")!=size)
+                if(!finished.optBoolean("uploaded")||finished.optLong(advanced?"bytes":"sizeBytes")!=size)
                     throw new IOException("Final video size verification failed");
             }catch(IOException error){
+                if(advanced)throw error; // Never infer completion from size alone on the new protocol.
                 // Cloudflare may have finished but the acknowledgment was lost.
                 JSONObject media=request("/v1/admin/media-status/"+url(series)+"/"+episode,
                     "GET",null,null);
                 if(!media.optBoolean("ready")||media.optLong("sizeBytes")!=size)throw error;
+            }
+            if(advanced){
+                try{request("/v1/admin/processing-jobs","POST",data("seriesId",series,"episode",episode),null);}
+                catch(IOException queueError){UploadStore.stage(app,"uploaded","Upload verified; queue processing from Media uploads");UploadStore.changeState(app,"done","Video stored; processing queue needs manual retry");return false;}
             }
             UploadStore.stage(app,"uploaded","Upload verified; queued for external optimization");
             UploadStore.changeState(app,"done","Episode uploaded — awaiting FFmpeg optimization");
