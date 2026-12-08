@@ -1,6 +1,9 @@
 name: AddisReel FFmpeg video processor
 on:
   workflow_dispatch:
+  push:
+    branches: ['feature/addisreel-v201-stream-resilience']
+    paths: ['.release/process-drafts.json']
 
 permissions:
   contents: read
@@ -30,8 +33,8 @@ jobs:
           test "${#PROCESSOR_TOKEN}" -ge 32 || { echo "::error::Configure ADDISREEL_PROCESSOR_TOKEN in repository secrets"; exit 1; }
           ffmpeg -version >/dev/null
           ffprobe -version >/dev/null
-      - name: Process one queued licensed MP4 and verify HLS output
+      - name: Process up to two queued draft movies and verify adaptive HLS output
         env:
           PROCESSOR_TOKEN: ${{ secrets.ADDISREEL_PROCESSOR_TOKEN }}
           ADDISREEL_CATALOG_URL: https://addisreel-catalog.eddieaman475.workers.dev
-        run: python3 backend/tools/processor_runner.py
+        run: python3 backend/tools/processor_runner.py --max-jobs 2
