@@ -442,58 +442,53 @@ private fun AddisReelApp() {
                     }
                     2 -> {
                         Header("My Library")
-                        catalog.find { it.title == recentlyWatched }?.let { recent ->
-                            val resumeEpisode = preferences.getInt("episode_" + recent.title, 1).coerceIn(1, recent.episodes)
-                            Card(
-                                onClick = { selectDrama(recent); tab = 0 },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF302536)),
-                                shape = RoundedCornerShape(18.dp)
-                            ) {
-                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Gold, modifier = Modifier.size(36.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("CONTINUE WATCHING", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        Text(recent.title, fontWeight = FontWeight.Bold)
-                                        Text("Resume episode $resumeEpisode of ${recent.episodes}", fontSize = 12.sp, color = Color.LightGray)
-                                    }
-                                    Icon(Icons.Default.ChevronRight, contentDescription = "Resume series", tint = Gold)
+                        val collection = remember(catalog, saved) { catalog.filter { it.title in saved } }
+                        val recent = catalog.find { it.title == recentlyWatched }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start=18.dp, end=18.dp, bottom=24.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            if (recent != null) {
+                                item {
+                                    Text("Continue watching", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                                }
+                                item {
+                                    val resumeEpisode = preferences.getInt("episode_" + recent.title, 1).coerceIn(1, recent.episodes)
+                                    ResumeDrama(recent, resumeEpisode) { selectDrama(recent); tab=0 }
                                 }
                             }
-                        }
-                        if (saved.isEmpty()) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(52.dp), tint = Gold)
-                                Text("Your collection starts here", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text("Save Ethiopian dramas to find them here later.", color = Color.LightGray)
-                                Button(onClick = { tab = 1 }) { Text("Explore dramas") }
+                            item {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                                    Text("My watchlist", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                                    Text("${collection.size} saved", fontSize=12.sp, color=Muted)
+                                }
                             }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                item { Text("${saved.size} saved series", color = Color.LightGray) }
-                                items(catalog.filter { it.title in saved }) { drama ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        DramaRow(drama) { selectDrama(drama); tab = 0 }
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            val lastEpisode = preferences.getInt("episode_" + drama.title, 1)
-                                                .coerceIn(1, drama.episodes)
-                                            Text("Continue · Episode $lastEpisode of ${drama.episodes}", color = Gold, fontSize = 12.sp)
-                                            TextButton(onClick = { toggleSaved(drama.title) }) {
-                                                Icon(Icons.Default.BookmarkRemove, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Text("Remove")
-                                            }
+                            if (collection.isEmpty()) {
+                                item {
+                                    Column(
+                                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(24.dp),
+                                        horizontalAlignment=Alignment.CenterHorizontally,
+                                        verticalArrangement=Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(Icons.Default.BookmarkBorder, contentDescription=null, modifier=Modifier.size(42.dp), tint=Gold)
+                                        Text("Make it your collection", fontSize=19.sp, fontWeight=FontWeight.Bold)
+                                        Text("Save a story to find it here whenever you return.", fontSize=13.sp, color=Muted)
+                                        Button(onClick={ tab=1 }, shape=RoundedCornerShape(12.dp)) { Text("Discover stories") }
+                                    }
+                                }
+                            } else {
+                                items(collection, key={ it.id.ifBlank { it.title } }) { drama ->
+                                    val lastEpisode = preferences.getInt("episode_" + drama.title, 1).coerceIn(1, drama.episodes)
+                                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                        PosterArt(drama, Modifier.size(76.dp, 106.dp).clip(RoundedCornerShape(9.dp)).clickable { selectDrama(drama); tab=0 })
+                                        Column(Modifier.weight(1f).clickable { selectDrama(drama); tab=0 }, verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                            Text(drama.title, fontWeight=FontWeight.SemiBold, fontSize=16.sp, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                            Text(drama.genre, color=Muted, fontSize=12.sp)
+                                            Text("Episode $lastEpisode / ${drama.episodes}", color=Gold, fontSize=11.sp)
+                                        }
+                                        IconButton(onClick={ toggleSaved(drama.title) }) {
+                                            Icon(Icons.Default.BookmarkRemove, contentDescription="Remove ${drama.title} from watchlist", tint=Muted)
                                         }
                                     }
                                 }
@@ -501,14 +496,38 @@ private fun AddisReelApp() {
                         }
                     }
                     else -> {
-                        Header("AddisReel Premium")
-                        Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                            Icon(Icons.Default.Diamond,null,Modifier.size(60.dp),tint=Gold)
-                            Text("Unlock more Ethiopian stories",fontSize=26.sp,fontWeight=FontWeight.Bold)
-                            Text("Premium checkout with Ethiopian payment methods is planned. Payments are not enabled in this preview.",color=Color.LightGray)
-                            Card { Column(Modifier.padding(20.dp)) { Text("Coming soon",color=Gold,fontWeight=FontWeight.Bold); Text("telebirr • Ethiopian banks • local payment gateway") } }
-                            HorizontalDivider()
-                            InAppUpdatePanel()
+                        Header("Premium")
+                        LazyColumn(
+                            modifier=Modifier.fillMaxSize(),
+                            contentPadding=PaddingValues(start=18.dp, end=18.dp, bottom=24.dp),
+                            verticalArrangement=Arrangement.spacedBy(18.dp)
+                        ) {
+                            item {
+                                Column(
+                                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF433323), Panel, Dark)), RoundedCornerShape(22.dp)).padding(22.dp),
+                                    verticalArrangement=Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Diamond, null, Modifier.size(38.dp), tint=Gold)
+                                    Text("ADDISREEL PREMIUM", color=Gold, fontSize=11.sp, fontWeight=FontWeight.Bold, letterSpacing=1.6.sp)
+                                    Text("More stories.\nMore cinema.", fontSize=32.sp, fontWeight=FontWeight.Bold, color=Color.White, lineHeight=36.sp)
+                                    Text("Our premium membership is being prepared. Checkout is not available yet.", color=Color.LightGray, fontSize=14.sp)
+                                    Surface(color=Gold.copy(alpha=.12f), shape=RoundedCornerShape(8.dp)) {
+                                        Text("COMING SOON", Modifier.padding(horizontal=10.dp, vertical=6.dp), color=Gold, fontWeight=FontWeight.SemiBold, fontSize=11.sp)
+                                    }
+                                }
+                            }
+                            item {
+                                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(18.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Text("Local payment options", fontWeight=FontWeight.SemiBold, fontSize=17.sp)
+                                    Text("Planned: telebirr, Ethiopian banks and local payment gateway.", color=Muted, fontSize=13.sp)
+                                    Text("No payment is collected at this time.", color=Muted, fontSize=12.sp)
+                                }
+                            }
+                            item {
+                                Text("App updates", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                                Spacer(Modifier.height(10.dp))
+                                InAppUpdatePanel()
+                            }
                         }
                     }
                 }
@@ -537,6 +556,23 @@ private fun AddisReelApp() {
         drama.posterUrl?.let { url ->
             val request=remember(context,url) { ImageRequest.Builder(context).data(url).crossfade(120).build() }
             AsyncImage(model=request, contentDescription=null, contentScale=ContentScale.Crop, modifier=Modifier.matchParentSize())
+        }
+    }
+}
+
+@Composable private fun ResumeDrama(drama:Drama, episode:Int, onClick:()->Unit) {
+    Card(onClick=onClick, modifier=Modifier.fillMaxWidth(), shape=RoundedCornerShape(16.dp), colors=CardDefaults.cardColors(containerColor=Panel)) {
+        Row(Modifier.padding(12.dp), horizontalArrangement=Arrangement.spacedBy(14.dp), verticalAlignment=Alignment.CenterVertically) {
+            PosterArt(drama, Modifier.size(92.dp, 130.dp).clip(RoundedCornerShape(10.dp)))
+            Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(drama.title, fontSize=19.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                Text("Episode $episode of ${drama.episodes}", color=Muted, fontSize=12.sp)
+                LinearProgressIndicator(progress={episode.toFloat()/drama.episodes.toFloat()}, modifier=Modifier.fillMaxWidth().height(3.dp), color=Gold, trackColor=Color(0xFF34343B))
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Default.PlayArrow, contentDescription=null, tint=Gold, modifier=Modifier.size(20.dp))
+                    Text("Resume watching", color=Gold, fontSize=12.sp, fontWeight=FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
