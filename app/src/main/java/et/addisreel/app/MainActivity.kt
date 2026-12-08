@@ -755,25 +755,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         Box(
                             Modifier.weight(1f).fillMaxWidth()
                                 .background(AddisCinema.playerBackground)
-                                .pointerInput(selected.id, selected.title, episode, selected.episodes) {
-                                    var dragDistance = 0f
-                                    detectVerticalDragGestures(
-                                        onDragStart = { dragDistance = 0f },
-                                        onVerticalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragDistance += dragAmount
-                                        },
-                                        onDragEnd = {
-                                            if (dragDistance < -110.dp.toPx() && episode < selected.episodes) {
-                                                selectEpisode(episode + 1)
-                                            } else if (dragDistance > 110.dp.toPx() && episode > 1) {
-                                                selectEpisode(episode - 1)
-                                            }
-                                            dragDistance = 0f
-                                        },
-                                        onDragCancel = { dragDistance = 0f }
-                                    )
-                                }
+                                
                         ) {
                             val videoUrl = if (selected.id.isNotBlank()) {
                                 episodeUrl.takeIf { resolvedStreamKey == (selected.id to episode) }
