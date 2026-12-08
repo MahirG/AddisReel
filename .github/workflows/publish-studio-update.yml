@@ -1,0 +1,120 @@
+name: Publish Studio in-app update
+on:
+  push:
+    branches: ['feature/studio-inapp-updates']
+    paths: ['.release/studio-publish.json']
+  workflow_dispatch:
+concurrency:
+  group: addisreel-studio-publication
+  cancel-in-progress: false
+jobs:
+  studio-signed-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.ADDISREEL_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.ADDISREEL_R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ACCOUNT_ID: 8cd3c74c816b359895b11913b51da3e4
+      R2_BUCKET: addisreel-android-releases
+      ADDISREEL_KEYSTORE_B64: ${{ secrets.ADDISREEL_KEYSTORE_B64 }}
+      ADDISREEL_KEYSTORE_PASSWORD: ${{ secrets.ADDISREEL_KEYSTORE_PASSWORD }}
+      ADDISREEL_KEY_ALIAS: ${{ secrets.ADDISREEL_KEY_ALIAS }}
+      ADDISREEL_KEY_PASSWORD: ${{ secrets.ADDISREEL_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check signing secrets
+        id: signing
+        shell: bash
+        run: |
+          if [[ -n "$ADDISREEL_KEYSTORE_B64" && -n "$ADDISREEL_KEYSTORE_PASSWORD" && -n "$ADDISREEL_KEY_ALIAS" && -n "$ADDISREEL_KEY_PASSWORD" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Signed Studio release skipped: signing secrets are not configured." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Install Android SDK 35
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Assemble signed Studio APK
+        if: steps.signing.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ADDISREEL_KEYSTORE_PATH="$RUNNER_TEMP/addisreel-studio-sign.jks"
+          printf '%s' "$ADDISREEL_KEYSTORE_B64" | base64 --decode > "$ADDISREEL_KEYSTORE_PATH"
+          chmod 600 "$ADDISREEL_KEYSTORE_PATH"
+          gradle :studio:assembleRelease --no-daemon --console=plain
+          APK=studio/build/outputs/apk/release/studio-release.apk
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$ADDISREEL_KEYSTORE_PATH"
+      - name: Upload signed Studio APK
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AddisReel-Studio-Signed-APK
+          path: studio/build/outputs/apk/release/studio-release.apk
+          retention-days: 30
+      - name: Publish verified Studio APK only
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=studio/build/outputs/apk/release/studio-release.apk
+          test -s "$APK"
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          "$SDK/apksigner" verify --print-certs "$APK"
+          "$SDK/aapt" dump badging "$APK" > "$RUNNER_TEMP/studio-badging.txt"
+          python3 - <<'PY'
+          import re,json,hashlib,pathlib,os
+          apk=pathlib.Path("studio/build/outputs/apk/release/studio-release.apk")
+          info=(pathlib.Path(os.environ["RUNNER_TEMP"])/"studio-badging.txt").read_text()
+          match=re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'",info)
+          assert match and match[1]=="et.addisreel.studio"
+          version,code=match[3],int(match[2])
+          marker=json.loads(pathlib.Path(".release/studio-publish.json").read_text())
+          assert marker["version"]==version and marker["versionCode"]==code
+          assert re.fullmatch(r"\d+\.\d+\.\d+",version)
+          manifest={"packageName":match[1],"version":version,"versionCode":code,"sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"notes":"Studio update center and secure in-app installation."}
+          pathlib.Path("studio-latest.json").write_text(json.dumps(manifest))
+          PY
+          ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          VERSION=$(python3 -c 'import json;print(json.load(open("studio-latest.json"))["version"])')
+          KEY="studio-releases/$VERSION/AddisReel-Studio.apk"
+          if aws --endpoint-url "$ENDPOINT" s3 cp "s3://$R2_BUCKET/studio-releases/latest.json" "$RUNNER_TEMP/previous-studio.json" 2>"$RUNNER_TEMP/studio-r2-error"; then
+            python3 -c 'import json,sys;old=json.load(open(sys.argv[1]));new=json.load(open("studio-latest.json"));assert old["packageName"]==new["packageName"] and old["versionCode"]<new["versionCode"]' "$RUNNER_TEMP/previous-studio.json"
+            PREV=$(python3 -c 'import json,re,sys;v=json.load(open(sys.argv[1]))["version"];assert re.fullmatch(r"\d+\.\d+\.\d+",v);print(v)' "$RUNNER_TEMP/previous-studio.json")
+            aws --endpoint-url "$ENDPOINT" s3 cp "s3://$R2_BUCKET/studio-releases/$PREV/AddisReel-Studio.apk" "$RUNNER_TEMP/previous-studio.apk"
+            "$SDK/apksigner" verify --print-certs "$RUNNER_TEMP/previous-studio.apk" | grep 'certificate SHA-256 digest:' > "$RUNNER_TEMP/previous-studio-signer"
+            "$SDK/apksigner" verify --print-certs "$APK" | grep 'certificate SHA-256 digest:' > "$RUNNER_TEMP/new-studio-signer"
+            diff "$RUNNER_TEMP/previous-studio-signer" "$RUNNER_TEMP/new-studio-signer"
+          else
+            grep -Eq '404|NoSuchKey|Not Found' "$RUNNER_TEMP/studio-r2-error"
+          fi
+          if aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET" --key "$KEY" >/dev/null 2>&1; then
+            echo "Version already exists; refusing overwrite"; exit 1
+          fi
+          aws --endpoint-url "$ENDPOINT" s3 cp "$APK" "s3://$R2_BUCKET/$KEY" --content-type application/vnd.android.package-archive
+          aws --endpoint-url "$ENDPOINT" s3 cp studio-latest.json "s3://$R2_BUCKET/studio-releases/latest.json" --content-type application/json --cache-control no-store
+          curl --retry 3 -fsS https://addisreel-studio-updates.eddieaman475.workers.dev/v1/latest -o "$RUNNER_TEMP/live-studio.json"
+          python3 -c 'import json,sys;assert json.load(open(sys.argv[1]))==json.load(open("studio-latest.json"))' "$RUNNER_TEMP/live-studio.json"

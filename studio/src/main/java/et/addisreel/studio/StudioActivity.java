@@ -111,6 +111,9 @@ public final class StudioActivity extends Activity {
         uploadButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242,189,111)));
         top.addView(uploadButton,new LinearLayout.LayoutParams(dp(118),dp(45)));
         root.addView(top);
+        Button updates=new Button(this);updates.setText("App updates · Check & install");updates.setAllCaps(false);updates.setTextSize(12);updates.setTextColor(Color.rgb(245,207,153));updates.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(38,32,38)));
+        StudioUpdater updater=new StudioUpdater(this);updates.setOnClickListener(v->updater.open());
+        root.addView(updates,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(40)));
 
         LinearLayout status=new LinearLayout(this);status.setOrientation(LinearLayout.HORIZONTAL);
         status.setGravity(Gravity.CENTER_VERTICAL);status.setPadding(dp(15),dp(7),dp(12),dp(7));
