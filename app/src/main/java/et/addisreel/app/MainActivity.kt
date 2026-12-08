@@ -752,28 +752,13 @@ private fun AddisReelApp() {
                                         .padding(vertical = AddisSpacing.large),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    if (!streamLoading || selected.id.isBlank()) Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=AddisCinema.accent)
-                                    Spacer(Modifier.height(12.dp))
-                                    Text(
-                                        when {
-                                            selected.id.isBlank() -> "Ethiopian stories. Coming soon."
-                                            streamLoading -> "Preparing episode stream…"
-                                            else -> "Episode stream unavailable"
-                                        },
-                                        color = Color.LightGray
-                                    )
-                                    Text(
-                                        when {
-                                            selected.id.isBlank() -> "Licensed episodes will play here"
-                                            streamLoading -> "Connecting securely to your episode"
-                                            else -> "Check your internet connection and try again"
-                                        },
-                                        fontSize = AddisTypeSize.caption,
-                                        color = Color.Gray
-                                    )
                                     if (selected.id.isNotBlank() && streamLoading) {
+                                        TitaniumMovieLoading()
+                                    } else {
+                                        Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=AddisCinema.accent)
                                         Spacer(Modifier.height(12.dp))
-                                        TitaniumLoading(AddisCinema.accent,26.dp)
+                                        Text(if (selected.id.isBlank()) "Ethiopian stories. Coming soon." else "Episode stream unavailable", color = Color.LightGray)
+                                        Text(if (selected.id.isBlank()) "Licensed episodes will play here" else "Check your internet connection and try again", fontSize = AddisTypeSize.caption, color = Color.Gray)
                                     }
                                     if (selected.id.isNotBlank() && !streamLoading) {
                                         Spacer(Modifier.height(12.dp))
@@ -1853,14 +1838,14 @@ private fun AddisReelApp() {
             modifier = Modifier.fillMaxSize()
         )
         if (showBuffering && buffering && !playbackError && inForeground) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TitaniumLoading(AddisCinema.accent)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (!isOnline) "Waiting for an internet connection…" else if (recovering) "Adjusting quality for smoother playback…" else "Preparing your episode…",
-                    color = Color.White,
-                    fontSize = AddisTypeSize.label
-                )
+            if (isOnline) {
+                TitaniumMovieLoading()
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TitaniumMovieLoading()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Waiting for an internet connection…",color=Color.White,fontSize=AddisTypeSize.label)
+                }
             }
         }
         if (playbackEnded && !playbackError) {
@@ -1904,7 +1889,9 @@ private fun AddisReelApp() {
                 }
             }
         }
-        if (playbackError) {
+        if (playbackError && isOnline && (retryPending || credentialRejected) && inForeground) {
+            TitaniumMovieLoading()
+        } else if (playbackError) {
             Column(
                 modifier = Modifier.padding(horizontal = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
