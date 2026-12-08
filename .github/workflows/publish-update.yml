@@ -482,7 +482,7 @@ jobs:
           if version=='6.0.0': manifest['notes']='AddisReel Origin: full-screen red ribbon reveal, animated crimson-violet-blue gradients, kinetic wordmark, five resumable onboarding chapters in English and Amharic, guest entry and reduced motion. Viewer accounts remain a separate milestone.'
           if version=='6.1.0': manifest['notes']='Discover Immersive Glass: cinematic published-story hero, Watch/My List/Details, compact Continue Watching, real personalized recommendations before the full catalog. Origin, player and library retained.'
           if version=='6.1.1': manifest['notes']='Invisible Cinema: two monochrome 5% player watermarks, removed caught-up card, automatic three-second featured carousel with interaction and reduced-motion guards.'
-          if version=='6.2.0': manifest['notes']='Library Signature: compact personal collection header, editorial tabs, poster-led cards with true resume progress and remaining time, direct watch/replay and bookmark actions. Existing library records retained.'
+          if version=='6.2.0': manifest['notes']='Library Signature and Premiere Finale: compact collection, editorial tabs, real resume progress, crimson movie titles and player progress, large next-story poster reaching the finale footer. Existing library and playback controls retained.'
           pathlib.Path('latest.json').write_text(json.dumps(manifest, separators=(',',':'))+'\n')
           print('Verified:', package, version, code, digest)
           PY
