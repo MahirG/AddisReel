@@ -66,6 +66,7 @@ private val originAmharic=OriginCopy(
 /** The intro is a local, bounded animation. It neither signs users in nor waits on a network. */
 @Composable internal fun AddisOriginGate(content:@Composable ()->Unit){
     val context=LocalContext.current
+    val identity=LocalViewerIdentity.current
     val prefs=remember(context){context.getSharedPreferences("addisreel_origin_v1",0)}
     val reduced=AddisMotion.isReduced()
     var complete by remember{mutableStateOf(prefs.getBoolean("onboarding_complete",false))}
@@ -165,6 +166,10 @@ private val originAmharic=OriginCopy(
                     }
                 }
                 Spacer(Modifier.height(18.dp))
+                if(pager.currentPage==OriginPolicy.CHAPTERS-1&&identity.enabled&&identity.email==null){
+                    Button(onClick={enterGuest();identity.open()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.buttonColors(containerColor=OriginRed,contentColor=Color(0xFF101318))){Text(if(language=="am")"ግባ / መለያ ፍጠር" else "Sign in / Create account",fontWeight=FontWeight.SemiBold)}
+                    Spacer(Modifier.height(6.dp))
+                }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     if(pager.currentPage>0)OutlinedIconButton(onClick={scope.launch{if(reduced)pager.scrollToPage(OriginPolicy.previous(pager.currentPage)) else pager.animateScrollToPage(OriginPolicy.previous(pager.currentPage))}},modifier=Modifier.size(48.dp)){
                         Icon(Icons.Outlined.ArrowBack,copy.back,tint=Color.White)
