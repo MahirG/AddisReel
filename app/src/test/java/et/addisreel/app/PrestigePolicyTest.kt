@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PrestigePolicyTest {
+    @Test fun sharingNeverExceedsThirtyFivePercentOfAvailableHeight(){
+        listOf(0f,100f,220f,480f,760f,900f).forEach{height->
+            assertEquals(height*.35f,cinemaShareSheetHeight(height),.001f)
+        }
+        assertEquals(0f,cinemaShareSheetHeight(-20f),0f)
+    }
     @Test fun tallPortraitUsesIndependentRail(){
         val g=PrestigePolicy.geometry(360f,760f,1f,true)
         assertFalse(g.compact);assertFalse(g.wideShort);assertEquals(64f,g.footerBottom,0f);assertEquals(.30f,g.subtitleInset,0f)
