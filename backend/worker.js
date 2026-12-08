@@ -1,3 +1,4 @@
+import { handleSocial } from "./social.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -172,6 +173,7 @@ export default {
         return reply({status:"ok",service:"addisreel-catalog",phase:6,checks});
       }
       if (path.startsWith("/v1/auth/")) return handleAuth(request,env,url);
+      if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return handleSocial(request,env,url,playableEpisode,requireAdmin);
       if (request.method === "GET" && path === "/admin/password-client.js")
         return new Response("window.addisreelPassword={newSalt:"+newSalt.toString()+",deriveProof:"+deriveProof.toString()+"};\n",{
           headers:{"Content-Type":"application/javascript; charset=utf-8",
