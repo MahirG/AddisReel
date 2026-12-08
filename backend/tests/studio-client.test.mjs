@@ -128,3 +128,19 @@ test("Movie actions open the corresponding forms and preselect the existing movi
  const episodes=body.children[4];assert.equal(episodes.children[0].textContent,"1 episode · Manage episodes");
  assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
 });
+
+test("Selected movie checklist retains identity without publishing anything",async()=>{
+ const movie={id:"story",title:"A story",genre:"Drama",description:"Synopsis",status:"draft",licensed:0};
+ const app=browser({authenticated:true,email:"admin@example.com"},{series:[movie],episodes:[{series_id:"story",number:1,title:"Opening",status:"draft",licensed:0}]});
+ await app.settle();
+ const actions=app.el("catalogList").children[0].children[1].children[3];
+ const guide=actions.children.find(x=>x.textContent==="Publishing checklist");
+ assert.ok(guide);guide.handlers.click();
+ const panel=app.el("movieGuide");assert.equal(panel.hidden,false);
+ assert.equal(panel.children[0].children[0].textContent,"A story");
+ assert.equal(panel.children[2].children[1].children[0].textContent,"Video & episodes");
+ panel.children[2].children[2].handlers.click();assert.equal(app.el("quickSeries").value,"story");
+ panel.children[3].children[2].handlers.click();assert.equal(app.el("sid").value,"story");
+ panel.children[6].children[2].handlers.click();assert.equal(app.el("enum").value,1);
+ assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
+});
