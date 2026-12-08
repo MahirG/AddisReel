@@ -34,13 +34,14 @@ export function parseMovieFields(input) {
       "sort order":"sortOrder","sort":"sortOrder",
       "episode number":"episodeNumber","episode title":"episodeTitle",
       "duration seconds":"durationSeconds","duration (seconds)":"durationSeconds",
-      "duration":"durationSeconds"
+      "duration":"durationSeconds",
+      "ርዕስ":"title","ርእስ":"title","የፊልም ርዕስ":"title","ዘውግ":"genre","ምድብ":"genre","ማጠቃለያ":"description","መግለጫ":"description","የክፍል ርዕስ":"episodeTitle","የክፍል ቁጥር":"episodeNumber"
     };
     let continuation = "";
     for (const original of raw.replace(/\r\n?/g,"\n").split("\n")) {
       let line = original.trim().replace(/^[-•]\s*/,"");
       line = line.replace(/^\*\*([^*:]+):\*\*\s*/,"$1: ").replace(/^\*\*([^*]+)\*\*\s*:/,"$1:");
-      const match = /^([^:]{1,65}):\s*(.*)$/.exec(line);
+      const match = /^([^:፡፦]{1,65})[:፡፦]\s*(.*)$/.exec(line);
       const key = match ? keys[match[1].toLowerCase().trim().replace(/\s+/g," ")] : undefined;
       if (key) {
         fields[key] = match[2].trim();
@@ -65,11 +66,13 @@ export function parseMovieFields(input) {
   const description = text(fields.description, 2000, "description", true);
   let slug = fields.slug ?? fields.episodeSlug;
   if (slug != null && typeof slug !== "string") throw new Error("Invalid series slug.");
-  slug = (slug || title.toLowerCase().normalize("NFKD")
+  const normalizedTitle=title.normalize("NFC");
+  const fallback="movie-"+Array.from(normalizedTitle).reduce((hash,ch)=>Math.imul(hash^ch.codePointAt(0),16777619)>>>0,2166136261).toString(16).padStart(8,"0");
+  slug = (slug || (title.toLowerCase().normalize("NFKD")
     .replace(/[\u0300-\u036f]/g,"")
     .replace(/[^a-z0-9]+/g,"-")
     .replace(/^-+|-+$/g,"")
-    .slice(0,64)).trim();
+    .slice(0,64)||fallback)).trim();
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug))
     throw new Error("Series slug must use lowercase letters, numbers and hyphens.");
   if (fields.episodeSlug && fields.episodeSlug !== slug)
