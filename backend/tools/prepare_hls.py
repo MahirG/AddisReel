@@ -19,15 +19,15 @@ def main():
         raise SystemExit("Usage: prepare_hls.py INPUT.mp4 OUTPUT_DIRECTORY")
     source = pathlib.Path(sys.argv[1]).resolve()
     output = pathlib.Path(sys.argv[2]).resolve()
-    if not source.is_file() or source.suffix.lower() != ".mp4":
-        raise SystemExit("Input must be an existing MP4")
+    if not source.is_file():
+        raise SystemExit("Input must be an existing video file")
     if output.exists() and any(output.iterdir()):
         raise SystemExit("Output directory must be empty (avoid stale segments)")
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             raise SystemExit(f"{tool} is required")
     info = json.loads(subprocess.check_output([
-        "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(source)
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams", "-of", "json", str(source)
     ]))
     if not any(s.get("codec_type") == "video" for s in info.get("streams", [])):
         raise SystemExit("Input has no video stream")
@@ -47,7 +47,7 @@ def main():
         label = f"v{target}"
         folder = output / label
         folder.mkdir(exist_ok=True)
-        args = ["ffmpeg", "-hide_banner", "-y", "-i", str(source),
+        args = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-protocol_whitelist", "file,pipe", "-i", str(source),
                 "-map", "0:v:0"]
         if has_audio:
             args += ["-map", "0:a:0"]
