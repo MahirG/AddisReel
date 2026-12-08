@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppDesignSystemTest {
+    @Test fun lunarTitaniumReferenceTokensRemainExact() {
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF101318), AddisPalettes.Dark.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF232933), AddisPalettes.Dark.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFD6E2F4), AddisPalettes.Dark.accent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF2F4F7), AddisPalettes.Light.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF44546C), AddisPalettes.Light.accent)
+        assertEquals(26f, AddisRadius.card.value, .001f)
+        assertEquals(32f, AddisRadius.sheet.value, .001f)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, AddisType.display.fontFamily)
+    }
     @Test fun semanticTextMeetsWcagAaInBothThemes() {
         for (p in listOf(AddisPalettes.Dark, AddisPalettes.Light)) {
             for (background in listOf(p.background,p.surface,p.elevated)) {
