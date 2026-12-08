@@ -11,7 +11,7 @@ const sum=createHash("sha256").update(bytes).digest("hex");
 const path="/v1/admin/hls/test-show/1/master.m3u8";
 const url=path+"/status?size="+bytes.byteLength+"&sha256="+sum;
 
-function fixtures() {
+function fixtures(status="draft") {
   const objects=new Map();
   const db={
     prepare(sql) {
@@ -20,7 +20,7 @@ function fixtures() {
           return {
             async first() {
               if(sql.includes("FROM admin_sessions s JOIN"))return {id:1,email:"owner@example.test",expires_at:Date.now()/1000+600};
-              if(sql.includes("FROM episodes WHERE series_id"))return {media_prefix:prefix};
+              if(sql.includes("FROM episodes WHERE series_id"))return {media_prefix:prefix,status};
               return null;
             }
           };
@@ -106,4 +106,11 @@ test("upload status stays protected from signed-out clients",async()=>{
   const {env}=fixtures();
   const res=await worker.fetch(new Request(root+url),env);
   assert.equal(res.status,401);
+});
+
+test("published video cannot be overwritten through direct HLS upload",async()=>{
+  const {env,objects,req}=fixtures("published");
+  const result=await worker.fetch(req(path,{method:"PUT",headers:{"X-Upload-SHA256":sum},body:bytes}),env);
+  assert.equal(result.status,409);
+  assert.equal(objects.size,0);
 });
