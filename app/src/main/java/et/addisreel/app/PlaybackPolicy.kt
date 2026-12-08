@@ -29,7 +29,7 @@ internal object PlaybackPolicy {
     fun maxVideoBitrate(quality: String, metered: Boolean): Int = when (quality) {
         "Data saver" -> 650_000
         "High" -> Int.MAX_VALUE
-        else -> if (metered) 1_500_000 else Int.MAX_VALUE
+        else -> Int.MAX_VALUE
     }
 
     /** Startup and stall fallback never requires rebuilding or seeking the player. */
