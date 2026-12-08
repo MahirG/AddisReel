@@ -7,6 +7,8 @@ internal object PrestigePolicy {
     const val railActionHeight=56f
     const val edgeInset=16f
     fun railBottom(footerBottom:Float):Float = footerBottom+48f
+    // Add one action below the original rail without moving its top or the volume boundary.
+    fun extendedRailBottom(footerBottom:Float):Float = (railBottom(footerBottom)-railActionHeight-railGap).coerceAtLeast(0f)
     data class Geometry(val compact:Boolean,val wideShort:Boolean,val footerBottom:Float,val controlBottom:Float,val subtitleInset:Float)
     fun geometry(width:Float,height:Float,fontScale:Float,showStory:Boolean):Geometry {
         val w=width.coerceAtLeast(1f)
