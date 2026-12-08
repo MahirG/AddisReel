@@ -31,6 +31,18 @@ class PrestigePolicyTest {
         assertEquals(g.footerBottom+48f,PrestigePolicy.railBottom(g.footerBottom),0f)
         assertTrue(PrestigePolicy.railBottom(g.footerBottom)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap<830f)
     }
+    @Test fun watermarkStaysOutsideHeaderAndFooterAndAvoidsTinyLayouts(){
+        val normal=PrestigePolicy.watermarkPlacement(800f,56f,118f)
+        assertEquals(.05f,PrestigePolicy.watermarkOpacity,0f)
+        assertEquals(64f,normal.top,0f)
+        assertEquals(126f,normal.bottom,0f)
+        assertTrue(normal.showLower)
+        assertFalse(PrestigePolicy.watermarkPlacement(180f,56f,118f).showLower)
+        val tallFooter=PrestigePolicy.watermarkPlacement(800f,80f,180f)
+        assertEquals(88f,tallFooter.top,0f)
+        assertEquals(188f,tallFooter.bottom,0f)
+        assertTrue(tallFooter.showLower)
+    }
     @Test fun measuredDockKeepsVolumeAboveRealRail(){
         assertEquals(420f,PrestigePolicy.measuredVolumeBottom(800f,380f),0f)
         assertEquals(0f,PrestigePolicy.measuredVolumeBottom(200f,250f),0f)

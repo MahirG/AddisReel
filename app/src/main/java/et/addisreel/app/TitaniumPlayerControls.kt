@@ -37,6 +37,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -87,6 +92,16 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
     return if(override>=0f)override.coerceIn(.03f,1f) else runCatching{
         (Settings.System.getInt(context.contentResolver,Settings.System.SCREEN_BRIGHTNESS,128)/255f).coerceIn(.03f,1f)
     }.getOrDefault(.5f)
+}
+
+/** Monochrome version of the official ribbon; decorative and never touchable. */
+@Composable private fun CinemaBrandWatermark(modifier:Modifier){
+    Row(modifier.width(104.dp).height(PrestigePolicy.watermarkHeight.dp)
+        .graphicsLayer{alpha=PrestigePolicy.watermarkOpacity}.clearAndSetSemantics{},
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+        Image(painterResource(R.drawable.ic_addisreel_mark),null,modifier=Modifier.size(22.dp),colorFilter=ColorFilter.tint(Color.White))
+        Text("AddisReel",color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Clip)
+    }
 }
 
 /** Borderless cinematic ending. The final video frame remains behind a soft scrim. */
@@ -251,6 +266,12 @@ private fun timeLabel(ms:Long):String {
         val edge=PrestigePolicy.edgeInset.dp
         val density=LocalDensity.current
         var occupiedBottomPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
+        var footerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
+        var headerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
+        val watermarkHeader=if(headerHeightPx>0)with(density){headerHeightPx.toDp().value} else 56f
+        val watermarkFooter=if(compact&&occupiedBottomPx>0)with(density){occupiedBottomPx.toDp().value}
+            else if(footerHeightPx>0)with(density){footerHeightPx.toDp().value} else if(compact)190f else 118f
+        val watermarkPlacement=PrestigePolicy.watermarkPlacement(maxHeight.value,watermarkHeader,watermarkFooter)
         val volumeBottom=if(occupiedBottomPx>0)
             PrestigePolicy.measuredVolumeBottom(maxHeight.value,with(density){occupiedBottomPx.toDp().value}).dp
             else PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
@@ -318,6 +339,13 @@ private fun timeLabel(ms:Long):String {
                     }
                 }finally{adjusting=false;levelHud=null}
             })
+        // Decorative, non-interactive player overlays. Keep them independent of control visibility.
+        if(!ended&&!loading){
+            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=120.dp)
+                CinemaBrandWatermark(Modifier.align(Alignment.TopStart).padding(start=edge,top=watermarkPlacement.top.dp))
+            if(watermarkPlacement.showLower&&maxWidth>=120.dp)
+                CinemaBrandWatermark(Modifier.align(Alignment.BottomStart).padding(start=edge,bottom=watermarkPlacement.bottom.dp))
+        }
         // Keep the center playback cluster centered, independent of editorial height.
         AnimatedVisibility(ended&&!modalOpen,Modifier.matchParentSize(),enter=fadeIn(tween(if(reduced)0 else 380)),exit=fadeOut(tween(fade))){
             SignatureFinale(title,posterUrl,episode,episodes,autoNext,nextCountdown,finaleTitle,finaleGenre,finalePoster,
@@ -330,7 +358,7 @@ private fun timeLabel(ms:Long):String {
 
         }
         AnimatedVisibility((visible||ended)&&!modalOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
-            Row(Modifier.fillMaxWidth().padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().onSizeChanged{headerHeightPx=it.height}.padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 SignatureIconButton(onClick=onCinema,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White,modifier=Modifier.size(24.dp))}
                 Spacer(Modifier.weight(1f))
                 if(!ended)SignatureIconButton(haptic=true,onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
@@ -350,7 +378,7 @@ private fun timeLabel(ms:Long):String {
                     onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
                     onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
                 Spacer(Modifier.height(4.dp))
-                Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.05f))
+                Column(Modifier.fillMaxWidth().onSizeChanged{footerHeightPx=it.height}.background(Color.Black.copy(alpha=.05f))
                     .padding(start=edge,end=edge,bottom=4.dp)){
                     val titleInteraction=if(controlVisible&&!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier.clearAndSetSemantics{}
                     Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=4.dp,bottom=5.dp),

@@ -35,6 +35,15 @@ internal object PrestigePolicy {
     // The measured stack includes the actual rail, scaled typography and seek target.
     fun measuredVolumeBottom(height:Float,occupiedBottom:Float):Float =
         (height-occupiedBottom.coerceAtLeast(0f)).coerceIn(0f,height.coerceAtLeast(0f))
+    const val watermarkOpacity=.05f
+    const val watermarkHeight=22f
+    const val watermarkGap=8f
+    data class WatermarkPlacement(val top:Float,val bottom:Float,val showLower:Boolean)
+    fun watermarkPlacement(height:Float,header:Float,footer:Float):WatermarkPlacement {
+        val top=header.coerceAtLeast(0f)+watermarkGap
+        val bottom=footer.coerceAtLeast(0f)+watermarkGap
+        return WatermarkPlacement(top,bottom,height>=top+bottom+2*watermarkHeight+watermarkGap)
+    }
     fun timeLabel(ms:Long):String {
         val seconds=ms.coerceAtLeast(0L)/1000L
         val hours=seconds/3600L
