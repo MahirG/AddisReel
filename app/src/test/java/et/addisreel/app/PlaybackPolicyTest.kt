@@ -14,6 +14,13 @@ class PlaybackPolicyTest {
         assertEquals(Int.MAX_VALUE, PlaybackPolicy.maxVideoBitrate("High", true))
     }
 
+    @Test fun weakNetworkDownshiftOverridesHighUntilStable() {
+        assertEquals(650_000, PlaybackPolicy.resilientBitrate("High", true, true, false))
+        assertEquals(350_000, PlaybackPolicy.resilientBitrate("High", true, false, true))
+        assertEquals(Int.MAX_VALUE, PlaybackPolicy.resilientBitrate("High", true, false, false))
+        assertEquals(350_000, PlaybackPolicy.resilientBitrate("Auto", false, false, true))
+    }
+
     @Test fun prebufferOnlyTrustedMp4Media() {
         assertTrue(PlaybackPolicy.canPrimeMp4("https://addisreel-catalog.eddieaman475.workers.dev/v1/media/show/1/source.mp4"))
         assertTrue(PlaybackPolicy.canPrimeMp4("https://addisreel-catalog.eddieaman475.workers.dev/v1/media/show/1/source.mp4?token=short"))
