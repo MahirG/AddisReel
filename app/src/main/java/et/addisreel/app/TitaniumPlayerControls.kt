@@ -144,7 +144,7 @@ private fun timeLabel(ms:Long):String {
             if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
-            PrestigeTimeline(player,controlVisible&&!ended&&!loading,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
+            PrestigeTimeline(player,controlVisible&&!ended&&!loading,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
         }
         if(burst>0&&!reduced&&!clean){
             key(burst){PrestigeHeartBurst(Modifier.align(Alignment.Center))}
