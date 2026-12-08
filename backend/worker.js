@@ -247,7 +247,7 @@ export default {
           "Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
           "X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
           "Referrer-Policy":"no-referrer",
-          "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+          "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'; worker-src 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
         }});
       if (request.method === "OPTIONS" && path.startsWith("/v1/") && !path.startsWith("/v1/admin/"))
         return new Response(null,{status:204,headers:{...publicHeaders,"Access-Control-Allow-Methods":"GET, OPTIONS"}});
@@ -525,6 +525,20 @@ export default {
             "FROM video_processing_jobs ORDER BY created_at DESC LIMIT 100"
           ).all();
           return reply({jobs:rows.results},200,false);
+        }
+        // Owner-only cancellation of unclaimed or failed draft preparation.
+        // Keep original media, the episode, and ready verification records intact.
+        const deleteJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})$/.exec(path);
+        if (request.method === "DELETE" && deleteJob) {
+          const d = await inputJSON(request);
+          if (d.confirm !== "DELETE_JOB") return fail("Explicit delete confirmation required",400,false);
+          const removed = await env.DB.prepare(
+            "DELETE FROM video_processing_jobs WHERE id=? AND status IN ('queued','failed') " +
+            "AND EXISTS (SELECT 1 FROM episodes e WHERE e.series_id=video_processing_jobs.series_id " +
+            "AND e.number=video_processing_jobs.episode_number AND e.status='draft') RETURNING id"
+          ).bind(deleteJob[1]).first();
+          if (!removed) return fail("Only queued or failed draft jobs can be deleted; refresh activity",409,false);
+          return reply({deleted:true,jobId:removed.id,sourceRetained:true},200,false);
         }
         const retryJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/retry$/.exec(path);
         if (request.method === "POST" && retryJob) {
