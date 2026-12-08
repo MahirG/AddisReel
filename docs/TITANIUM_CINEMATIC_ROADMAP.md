@@ -14,3 +14,7 @@ Source reference: Sakinah release/5.3.0-salawat-journey, AppearanceStudio.kt (bl
 - 2.0.0 Titanium Premiere: full cross-screen QA, native performance measurements, signing compatibility, verified Cloudflare publication.
 ## Release gates
 Run existing Android regression/contrast and backend tests; measure real-device startup, scrolling and playback. No release marker until verification. No backend schema, paid service, logo, signing or production changes in foundation.
+
+## Implemented in source: 1.9.1–1.9.2
+- 1.9.1: five destination dock, three action header, real search/premiere/settings/Studio/update routes and localized Discover label. Premium retained until a real Profile exists. Bell opens premieres, not a notification inbox.
+- 1.9.2: Android 12+ native mark animation, non-blocking header arrival (520ms first, 240ms repeat), Sakina cubic easing, single-tree non-video page reveal, reduced-motion loading indicators. No fake progress or added player instances. Full-screen extended intro, advanced haptics and per-screen motion polish remain for later visual QA.
