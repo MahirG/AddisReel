@@ -24,6 +24,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -581,6 +589,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             val watched=preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
             val resume=savedResumeEpisode(drama)
             val finished=PlaybackPolicy.isFullyWatched(watched,drama.episodes)
+            val watchedCount=watched.count{it.toIntOrNull()?.let{n->n in 1..drama.episodes}==true}
             ModalBottomSheet(onDismissRequest={detailDrama=null},containerColor=AddisColors.surface,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
                 dragHandle={BottomSheetDefaults.DragHandle(color=Gold)}) {
                 LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),
@@ -624,7 +633,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                     }
                     item {
                         AddisSectionTitle("Episodes")
-                        Text("${watched.count { it.toIntOrNull()?.let { n->n in 1..drama.episodes }==true }} of ${drama.episodes} completed",color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
+                        Text("$watchedCount of ${drama.episodes} completed",color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
+                        if(watchedCount>0)LinearProgressIndicator(progress={PremiumPlayerPolicy.fraction(watchedCount.toLong(),drama.episodes.toLong())},modifier=Modifier.fillMaxWidth().padding(top=8.dp).height(3.dp).clip(RoundedCornerShape(50)),color=Gold,trackColor=AddisColors.posterPlaceholder)
                     }
                     items((1..drama.episodes).toList(),key={it}) { number ->
                         Surface(onClick={selectDrama(drama);selectEpisode(number);detailDrama=null;tab=0},
@@ -981,20 +991,29 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 val featuredTitles = personalized.filter { it.id.isNotBlank() }.ifEmpty { personalized }.take(5)
                                     item(key="featured-hero") {
                                         val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={featuredTitles.size})
+                                        val reduceBannerMotion=AddisMotion.isReduced()
                                         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                                             androidx.compose.foundation.pager.HorizontalPager(state=pager,pageSpacing=8.dp,contentPadding=PaddingValues(end=if(featuredTitles.size>1)22.dp else 0.dp)){index->
                                                 val featured=featuredTitles[index]
-                                                Box(Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(12.dp)).background(AddisColors.posterPlaceholder).clickable{selectDrama(featured);tab=0}){
+                                                Box(Modifier.fillMaxWidth().aspectRatio(1.8f).graphicsLayer{
+                                                    val offset=kotlin.math.abs((pager.currentPage-index)+pager.currentPageOffsetFraction).coerceIn(0f,1f)
+                                                    val scale=if(reduceBannerMotion)1f else 1f-offset*.035f
+                                                    scaleX=scale;scaleY=scale
+                                                }.clip(RoundedCornerShape(12.dp)).background(AddisColors.posterPlaceholder).clickable{selectDrama(featured);tab=0}){
                                                     if(featured.posterUrl!=null)AsyncImage(model=posterModel(featured.posterUrl,640,960),contentDescription="Featured "+featured.title,contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize())
-                                                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xDD101318)))))
-                                                    Column(Modifier.align(Alignment.BottomStart).padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x33101318),Color(0xF2101318)))))
+                                                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.82f).padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                                         Text(featured.title,style=AddisScript.style(featured.title,AddisType.headline),color=AddisCinema.text,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                                        Text(featured.genre+" · "+featured.episodes+" episodes",style=AddisType.caption,color=AddisCinema.accent,maxLines=1)
+                                                        Text(featured.genre+" · "+featured.episodes+" episodes",style=AddisType.caption,color=AddisCinema.accent,maxLines=1,overflow=TextOverflow.Ellipsis)
                                                     }
+                                                    Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(32.dp).background(Color(0xB8101318),RoundedCornerShape(50)),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayArrow,null,tint=AddisCinema.accent,modifier=Modifier.size(20.dp))}
                                                 }
                                             }
                                             if(featuredTitles.size>1)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                                                repeat(featuredTitles.size){index->Box(Modifier.padding(horizontal=3.dp).size(if(index==pager.currentPage)7.dp else 5.dp).background(if(index==pager.currentPage)Gold else AddisColors.textMuted,RoundedCornerShape(50)))}
+                                                repeat(featuredTitles.size){index->
+                                                    val dotWidth by animateDpAsState(if(index==pager.currentPage)18.dp else 5.dp,animationSpec=if(reduceBannerMotion)snap() else tween(220,easing=FastOutSlowInEasing),label="Featured page indicator")
+                                                    Box(Modifier.padding(horizontal=3.dp).width(dotWidth).height(5.dp).background(if(index==pager.currentPage)Gold else AddisColors.textMuted,RoundedCornerShape(50)))
+                                                }
                                             }
                                         }
                                     }
@@ -1229,12 +1248,16 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
 
 @Composable private fun SignaturePosterTile(drama:Drama, resumeEpisode:Int?, modifier:Modifier, compact:Boolean=false,onClick:()->Unit) {
     val widthPx=NetworkBudgetPolicy.posterWidthForTile(180)
-    Card(onClick=onClick, modifier=modifier, shape=RoundedCornerShape(if(compact)8.dp else AddisRadius.card), colors=CardDefaults.cardColors(containerColor=AddisColors.elevated)) {
+    val source=remember{MutableInteractionSource()}
+    val pressed by source.collectIsPressedAsState()
+    val reduced=AddisMotion.isReduced()
+    val pressScale by animateFloatAsState(if(pressed&&!reduced).975f else 1f,animationSpec=if(reduced)snap() else tween(160,easing=FastOutSlowInEasing),label="Poster touch feedback")
+    Card(onClick=onClick, interactionSource=source, modifier=modifier.graphicsLayer{scaleX=pressScale;scaleY=pressScale}, shape=RoundedCornerShape(if(compact)8.dp else AddisRadius.card), colors=CardDefaults.cardColors(containerColor=AddisColors.elevated)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f/3f).background(AddisColors.posterPlaceholder), contentAlignment=Alignment.Center) {
             Icon(Icons.Default.Movie, contentDescription=null,tint=Gold,modifier=Modifier.size(36.dp))
-            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,widthPx,widthPx*3/2),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
+            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,widthPx,widthPx*3/2),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize(),placeholder=ColorPainter(AddisColors.posterPlaceholder),error=ColorPainter(AddisColors.posterPlaceholder))
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,Color(0xDD09090E)))))
-            Text(if(resumeEpisode!=null) "EP $resumeEpisode" else "${drama.episodes} EP",Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0xDD09090E),RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=4.dp),color=Color.White,fontSize=AddisTypeSize.micro,fontWeight=AddisTypeWeight.strong)
+            Text(if(resumeEpisode!=null) "EP $resumeEpisode" else "${drama.episodes} EP",Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xDD09090E),RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=3.dp),color=Color.White,fontSize=AddisTypeSize.micro,fontWeight=AddisTypeWeight.strong,maxLines=1)
         }
         Column(Modifier.fillMaxWidth().padding(if(compact)6.dp else AddisSpacing.small),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text(drama.title,style=AddisScript.style(drama.title,if(compact)AddisType.description else AddisType.subtitle),maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
