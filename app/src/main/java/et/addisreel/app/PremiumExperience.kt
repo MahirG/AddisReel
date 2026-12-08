@@ -61,6 +61,13 @@ internal object PremiereClock {
             if(format.format(valueDate)==value) valueDate.time else null
         }.getOrNull()
     }
+    // Worker serverNow is Date.toISOString(), which includes milliseconds.
+    fun parseServerUtc(value:String):Long?{
+        parseUtc(value)?.let{return it}
+        if(!Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$").matches(value))return null
+        val base=parseUtc(value.substring(0,19)+"Z")?:return null
+        return base+value.substring(20,23).toLong()
+    }
     fun remaining(target: Long, now: Long): String {
         if(target<=now)return "00:00:00"
         val secs=max(0L,(target-now+999L)/1000L)
@@ -89,7 +96,7 @@ private fun fetchPremieres():PremiereSnapshot{
         check(connection.responseCode==200)
         val response=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         val received=SystemClock.elapsedRealtime()
-        val server=PremiereClock.parseUtc(response.getString("serverNow"))?:error("Invalid server time")
+        val server=PremiereClock.parseServerUtc(response.getString("serverNow"))?:error("Invalid server time")
         val data=response.getJSONArray("premieres")
         val events=buildList {
             for(i in 0 until minOf(data.length(),24)){
