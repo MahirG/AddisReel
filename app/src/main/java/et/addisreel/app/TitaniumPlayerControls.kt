@@ -66,7 +66,7 @@ private fun timeLabel(ms:Long):String {
     val currentTap by rememberUpdatedState({visible=!visible;interaction++})
     val currentDoubleTap by rememberUpdatedState({
         if(!clean&&seriesId.isNotBlank()&&!social.likeBusy){
-            burst++
+            if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++
             if(social.summary?.liked!=true)action("like",true)
         }
     })
@@ -83,13 +83,14 @@ private fun timeLabel(ms:Long):String {
     DisposableEffect(player){onDispose{latestOverlay(false)}}
     BackHandler(enabled=clean&&!social.commentsOpen&&!social.shareOpen&&!settings){clean=false;interact()}
     BoxWithConstraints(modifier.fillMaxSize()){
-        val wideShort=maxWidth>maxHeight*1.25f && maxHeight<480.dp
-        val compact=wideShort||maxHeight<520.dp||maxWidth<300.dp||LocalDensity.current.fontScale>=1.5f
         val showStory=!clean||ended
+        val geometry=PrestigePolicy.geometry(maxWidth.value,maxHeight.value,LocalDensity.current.fontScale,showStory)
+        val wideShort=geometry.wideShort
+        val compact=geometry.compact
         val controlVisible=(visible||ended)&&!loading
         val reserve=if(compact)116.dp else 144.dp
         LaunchedEffect(showStory,compact,subtitles){
-            onSubtitleInset(if(!showStory).08f else if(compact).22f else .30f)
+            onSubtitleInset(geometry.subtitleInset)
         }
         Box(Modifier.matchParentSize().pointerInput(player){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})})
         // Gradient is an independent, non-interactive plane, not a container for every action.
@@ -110,7 +111,7 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick=onReplay){Icon(Icons.Default.Replay,null,tint=silver);Spacer(Modifier.width(6.dp));Text("Replay",color=silver)}
                 }
             }
-        }else AnimatedVisibility(controlVisible,Modifier.align(Alignment.Center),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
+        }else AnimatedVisibility(controlVisible,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             Row(Modifier.background(Color(0x80101318),RoundedCornerShape(28.dp)).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={interact();player.seekTo((player.currentPosition-10_000).coerceAtLeast(0))}){Icon(Icons.Default.Replay10,"Back 10 seconds",tint=silver)}
                 IconButton(onClick={interact();if(player.playWhenReady)player.pause() else player.play()},modifier=Modifier.size(56.dp)){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pause" else "Play",tint=Color.White,modifier=Modifier.size(34.dp))}
@@ -126,10 +127,10 @@ private fun timeLabel(ms:Long):String {
             }
         }
         if(showStory&&!compact){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),savePending=savePending)
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),savePending=savePending)
         }
         if(showStory){
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=16.dp,end=if(compact)8.dp else 80.dp,bottom=if(wideShort)62.dp else if(compact)126.dp else 64.dp),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=16.dp,end=if(compact)8.dp else 80.dp,bottom=geometry.footerBottom.dp),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
                 Text("EPISODE ${episode.toString().padStart(2,'0')} / $episodes",color=silver,style=AddisType.metadata,maxLines=1)
                 Text(title,color=AddisCinema.text,style=AddisScript.style(title,if(compact)AddisType.subtitle else AddisType.headline),maxLines=if(compact)1 else 2,overflow=TextOverflow.Ellipsis)
                 if(!compact&&genre.isNotBlank())Text(genre,color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -140,7 +141,7 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick=onEpisodes,contentPadding=PaddingValues(horizontal=6.dp)){Icon(Icons.Default.VideoLibrary,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(5.dp));Text("Episodes",color=silver)}
                 }
             }
-            if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),compact=true,savePending=savePending)
+            if(compact)CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
             PrestigeTimeline(player,controlVisible&&!ended&&!loading,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
@@ -150,6 +151,7 @@ private fun timeLabel(ms:Long):String {
         }
     }
     if(settings){
+        MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
         ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Playback",style=AddisType.headline)
@@ -166,6 +168,7 @@ private fun timeLabel(ms:Long):String {
                     TextButton(onClick={settings=false;onNext()},enabled=episode<episodes){Text("Next episode")}
                 }
             }
+        }
         }
     }
     CinemaCommentsSheet(social,player,seriesId,episode)
