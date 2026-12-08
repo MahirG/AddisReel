@@ -26,14 +26,14 @@ internal object PrestigePolicy {
         hasSeries&&!modal&&!dragging&&!loading&&!ended&&!busy&&!liked
     // Lock the dominant swipe axis once touch slop has been crossed.
     enum class Adjustment { VOLUME, BRIGHTNESS, EPISODE, NONE }
-    const val brightnessBottomFraction=.75f
+    const val brightnessStartFraction=.75f
     const val volumeRightStartFraction=.70f
     fun volumeBottom(height:Float,compact:Boolean,footerBottom:Float):Float =
         (height-if(compact)62f+railActionHeight else railBottom(footerBottom)+4*railActionHeight+3*railGap).coerceIn(0f,height.coerceAtLeast(0f))
     fun adjustment(dx:Float,dy:Float,startX:Float,startY:Float,width:Float,height:Float,volumeBottom:Float):Adjustment {
         if(width<=0f||height<=0f||startX !in 0f..width||startY !in 0f..height)return Adjustment.NONE
         if(kotlin.math.abs(dx)>=kotlin.math.abs(dy))
-            return if(startY<=height*brightnessBottomFraction)Adjustment.BRIGHTNESS else Adjustment.NONE
+            return if(startY>=height*brightnessStartFraction)Adjustment.BRIGHTNESS else Adjustment.NONE
         return if(startX>=width*volumeRightStartFraction&&startY<=volumeBottom)Adjustment.VOLUME else Adjustment.EPISODE
     }
     fun episodeStep(deltaY:Float,threshold:Float,episode:Int,episodes:Int):Int =
