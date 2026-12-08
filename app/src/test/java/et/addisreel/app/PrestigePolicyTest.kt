@@ -31,6 +31,14 @@ class PrestigePolicyTest {
         assertEquals(g.footerBottom+48f,PrestigePolicy.railBottom(g.footerBottom),0f)
         assertTrue(PrestigePolicy.railBottom(g.footerBottom)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap<830f)
     }
+    @Test fun fifthActionExtendsRailDownwardWithoutChangingVolumeBoundary(){
+        val footer=64f
+        assertEquals(52f,PrestigePolicy.extendedRailBottom(footer),0f)
+        val previous=PrestigePolicy.railBottom(footer)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap
+        val extended=PrestigePolicy.extendedRailBottom(footer)+5*PrestigePolicy.railActionHeight+4*PrestigePolicy.railGap
+        assertEquals(previous,extended,0f)
+        assertEquals(800f-extended,PrestigePolicy.volumeBottom(800f,false,footer),0f)
+    }
     @Test fun pureCinemaRestoresSubtitleSpace(){
         val g=PrestigePolicy.geometry(360f,760f,1f,false)
         assertEquals(.08f,g.subtitleInset,0f);assertEquals(0f,g.controlBottom,0f)
