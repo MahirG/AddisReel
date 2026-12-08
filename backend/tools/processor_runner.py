@@ -64,7 +64,7 @@ def download_source(job_id, destination):
                 raise RuntimeError("Source exceeds the configured 2 GiB safety limit")
             output.write(data)
     if size < 1024:
-        raise RuntimeError("Source is empty or not a valid MP4")
+        raise RuntimeError("Source video is empty or invalid")
     return size
 
 
@@ -74,7 +74,7 @@ def process(job):
         raise RuntimeError("Invalid claimed job ID")
     with tempfile.TemporaryDirectory(prefix="addisreel-processor-") as tmp:
         root = Path(tmp)
-        source = root / "source.mp4"
+        source = root / ("source.bin" if job.get("source_key","").endswith(".bin") else "source.mp4")
         destination = root / "hls"
         download_source(job_id, source)
         report(job_id, "processing", 5)

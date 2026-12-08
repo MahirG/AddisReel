@@ -42,6 +42,7 @@ function fixture() {
         async abort() {uploads.delete(id);}
       };
     },
+    async head(key){return objects.get(key)||null;},
     async delete(key){objects.delete(key);}
   };
   function request(path,opts={}) {
@@ -110,4 +111,27 @@ test("multipart upload rejects wrong part length and altered checksums",async()=
     method:"PUT",headers:{"X-Upload-SHA256":"a".repeat(64)},body:new Uint8Array(partSize)
   }),f.env)).status,422);
   assert.equal(f.objects.has(sourceKey),false);
+});
+
+test("non-MP4 source is isolated and short videos can use verified multipart",async()=>{
+  const f=fixture(),data=new Uint8Array(1024).fill(3),size=data.byteLength;
+  const mode="&source=1";
+  const create=name=>worker.fetch(f.request(route+"?action=create"+mode,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({size,name})
+  }),f.env);
+  assert.equal((await create("movie.exe")).status,415);
+  const opened=await create("movie.mov");
+  assert.equal(opened.status,201);
+  const {uploadId}=await opened.json();
+  const part=await worker.fetch(f.request(route+"?action=part"+mode+"&uploadId="+uploadId+"&part=1&size="+size,{
+    method:"PUT",headers:{"X-Upload-SHA256":createHash("sha256").update(data).digest("hex")},body:data
+  }),f.env);
+  assert.equal(part.status,200);
+  const complete=await worker.fetch(f.request(route+"?action=complete"+mode+"&uploadId="+uploadId,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uploadId,size,parts:[await part.json()]})
+  }),f.env);
+  assert.equal(complete.status,200);
+  assert.equal(f.objects.get("series/demo/episodes/1/source.bin").size,size);
+  assert.equal(f.objects.has(sourceKey),false);
+  assert.equal((await create("movie.mov")).status,409);
 });
