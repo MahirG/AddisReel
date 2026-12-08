@@ -29,16 +29,17 @@ export async function handleMultipartUpload(request,env,url,seriesId,number) {
   if(row.status==="published" && Number(row.licensed)===1)
     return fail("Unpublish this episode before replacing its live video.",409);
   if(!row.media_prefix) return fail("Episode storage is not configured.",409);
-  const key=row.media_prefix+"/video.mp4", action=url.searchParams.get("action");
+  const source=url.searchParams.get("source")==="1";
+  const key=source?`ingest/${seriesId}/${number}/source.bin`:row.media_prefix+"/video.mp4", action=url.searchParams.get("action");
+  if(source && (await env.MEDIA.head(row.media_prefix+"/video.mp4") || await env.MEDIA.head(row.media_prefix+"/master.m3u8") || await env.MEDIA.head(row.media_prefix+"/optimized.mp4"))) return fail("Use a new draft episode for this source video.",409);
   if(request.method==="POST" && action==="start") {
     let payload;
     try {payload=await request.json()}catch{return fail("Invalid video upload details.")}
     const size=payload?.size;
     if(!Number.isSafeInteger(size) || size<=0 || size>MAX_VIDEO_BYTES)
-      return fail("Choose an MP4 no larger than 1 GB.",413);
-    if(typeof payload.name!=="string" || !/\.mp4$/i.test(payload.name) ||
-       payload.name.length>250) return fail("Choose an MP4 video.");
-    const upload=await env.MEDIA.createMultipartUpload(key,{httpMetadata:{contentType:"video/mp4"}});
+      return fail("Choose a video no larger than 1 GB.",413);
+    if(typeof payload.name!=="string" || payload.name.length>250 || !(source?/\.(mov|mkv|avi|webm|m4v|mpeg|mpg|wmv|flv|3gp|ts|mts|m2ts|vob|ogv|asf)$/i:/\.mp4$/i).test(payload.name)) return fail("Unsupported video format.");
+    const upload=await env.MEDIA.createMultipartUpload(key,{httpMetadata:{contentType:source?"application/octet-stream":"video/mp4"}});
     return respond({uploadId:upload.uploadId,partSize:PART_BYTES,totalParts:Math.ceil(size/PART_BYTES),
       maxBytes:MAX_VIDEO_BYTES});
   }
@@ -71,7 +72,7 @@ export async function handleMultipartUpload(request,env,url,seriesId,number) {
         return fail("Video size verification failed. Please reselect and upload again.",409);
       }
       await queueOptimization(env,seriesId,number,object.size);
-      return respond({uploaded:true,sizeBytes:object.size,format:"mp4",parts:total,optimization:"queued"});
+      return respond({uploaded:true,sizeBytes:object.size,format:source?"source":"mp4",parts:total,optimization:"queued"});
     }
     if(request.method==="DELETE" && action==="abort") {
       await upload.abort();
