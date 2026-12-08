@@ -15,7 +15,7 @@ concurrency:
 jobs:
   process-one:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Install FFmpeg if missing
@@ -33,8 +33,8 @@ jobs:
           test "${#PROCESSOR_TOKEN}" -ge 32 || { echo "::error::Configure ADDISREEL_PROCESSOR_TOKEN in repository secrets"; exit 1; }
           ffmpeg -version >/dev/null
           ffprobe -version >/dev/null
-      - name: Process up to two queued draft movies and verify adaptive HLS output
+      - name: Drain up to six queued draft episodes and verify adaptive HLS output
         env:
           PROCESSOR_TOKEN: ${{ secrets.ADDISREEL_PROCESSOR_TOKEN }}
           ADDISREEL_CATALOG_URL: https://addisreel-catalog.eddieaman475.workers.dev
-        run: python3 backend/tools/processor_runner.py --max-jobs 2
+        run: python3 backend/tools/processor_runner.py --max-jobs 6
