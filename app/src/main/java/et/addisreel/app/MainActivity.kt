@@ -1160,15 +1160,17 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         }
                         val insights=remember(personalStories){PersonalCinemaPolicy.insights(personalStories)}
                         val storyById=remember(personalStories){personalStories.associateBy{it.key}}
-                        val libraryTitles=when(libraryFilter){
+                        var libraryQuery by remember{mutableStateOf("")}
+                        val libraryCollection=remember(catalog,storyById,viewingHistory,saved,libraryFilter){when(libraryFilter){
                             "History"->viewingHistory.mapNotNull{title->catalog.find{it.id.isNotBlank()&&it.title==title}}
                             "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.episodes)}==true}
                             "Continue"->catalog.filter{drama->storyById[drama.id]?.let{(it.recent||it.completed.any{n->(n.toIntOrNull()?:0) in 1..it.episodes})&&!PlaybackPolicy.isFullyWatched(it.completed,it.episodes)}==true}.sortedBy{viewingHistory.indexOf(it.title).let{index->if(index<0)Int.MAX_VALUE else index}}
                             else->catalog.filter{it.title in saved&&it.id.isNotBlank()}
-                        }.distinctBy{it.id}
+                        }.distinctBy{it.id}}
+                        val libraryTitles=remember(libraryCollection,libraryQuery){if(libraryQuery.isBlank())libraryCollection else libraryCollection.filter{CinemaIntelligence.matches(libraryQuery,it.title,it.genre,it.description)}}
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(dockScroll),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                             item(key="personal-heading"){
-                                AddisSectionTitle("Personal Cinema")
+                                Column(verticalArrangement=Arrangement.spacedBy(3.dp)){AddisSectionTitle("Personal Cinema");Text("Your stories. Your time. Your cinema.",style=AddisType.caption,color=AddisColors.textSecondary)}
                             }
                             item(key="personal-summary"){
                                 PersonalCinemaHeader(personalName,insights,onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},onSaved={libraryFilter="Saved"},onCompleted={libraryFilter="Completed"},onContinue={libraryFilter="Continue"},onHistory={libraryFilter="History"})
@@ -1176,9 +1178,12 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                             item(key="personal-filters"){
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     listOf("Saved","Continue","History","Completed").forEach{filter->
-                                        AddisChoiceChip(selected=libraryFilter==filter,onClick={libraryFilter=filter},label={Text(filter)})
+                                        AddisChoiceChip(selected=libraryFilter==filter,onClick={libraryFilter=filter;libraryQuery=""},label={Text(filter)})
                                     }
                                 }
+                            }
+                            if(libraryCollection.size>=6||libraryQuery.isNotBlank())item(key="library-search"){
+                                OutlinedTextField(value=libraryQuery,onValueChange={libraryQuery=it.take(120)},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Find a story in your library")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(libraryQuery.isNotBlank())SignatureIconButton(onClick={libraryQuery=""}){Icon(Icons.Default.Close,"Clear library search")}},shape=RoundedCornerShape(AddisRadius.large))
                             }
                             if(libraryFilter=="History"&&viewingHistory.isNotEmpty())item(key="history-clear"){
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
@@ -1188,12 +1193,12 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                             if(libraryTitles.isEmpty())item(key="library-empty"){
                                 Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
                                     Icon(when(libraryFilter){"History"->Icons.Default.History;"Completed"->Icons.Default.CheckCircle;"Continue"->Icons.Default.PlayCircle;else->Icons.Default.BookmarkBorder},null,tint=Gold,modifier=Modifier.size(44.dp))
-                                    Text(when(libraryFilter){"History"->"No recent stories";"Completed"->"No completed series yet";"Continue"->"Nothing in progress";else->"Your collection starts here"},style=AddisType.subtitle,textAlign=TextAlign.Center)
-                                    Text(when(libraryFilter){"History"->"Stories you start watching appear here.";"Completed"->"Finished stories are kept here.";"Continue"->"Start a story and return to the same episode.";else->"Bookmark the stories you love."},style=AddisType.description,color=AddisColors.textSecondary,textAlign=TextAlign.Center)
-                                    AddisButton(onClick={tab=1;clearDiscovery()}){Text("Discover stories")}
+                                    Text(if(libraryQuery.isNotBlank())"No matching stories" else when(libraryFilter){"History"->"No recent stories";"Completed"->"No completed series yet";"Continue"->"Nothing in progress";else->"Your collection starts here"},style=AddisType.subtitle,textAlign=TextAlign.Center)
+                                    Text(if(libraryQuery.isNotBlank())"Try another title or genre." else when(libraryFilter){"History"->"Stories you start watching appear here.";"Completed"->"Finished stories are kept here.";"Continue"->"Start a story and return to the same episode.";else->"Bookmark the stories you love."},style=AddisType.description,color=AddisColors.textSecondary,textAlign=TextAlign.Center)
+                                    if(libraryQuery.isNotBlank())AddisTextButton(onClick={libraryQuery=""}){Text("Clear search")} else AddisButton(onClick={tab=1;clearDiscovery()}){Text("Discover stories")}
                                 }
                             }else{
-                                item(key="collection-count"){Text("${libraryTitles.size} available stories",style=AddisType.caption,color=AddisColors.textSecondary)}
+                                item(key="collection-count"){Text("${libraryTitles.size} ${if(libraryTitles.size==1)"story" else "stories"}"+if(libraryQuery.isNotBlank())" found" else " in ${libraryFilter.lowercase()}",style=AddisType.caption,color=AddisColors.textSecondary)}
                                 items(libraryTitles,key={"personal-"+it.id}){drama->
                                     val watched=storyById[drama.id]?.completed.orEmpty()
                                     val complete=PlaybackPolicy.isFullyWatched(watched,drama.episodes)
@@ -1204,11 +1209,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     val duration=playbackPreferences.getLong("duration_"+mediaKey,0L)
                                     val progress=PlaybackPolicy.seriesProgress(watched,drama.episodes,resume,position,duration)
                                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                        DramaRow(drama,if(started)resume else null){selectDrama(drama);tab=0}
-                                        if(started)LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=Gold,trackColor=AddisColors.border)
+                                        DramaRow(drama,if(started&&!complete)resume else null){selectDrama(drama);if(complete)selectEpisode(1);tab=0}
+                                        if(started)LinearProgressIndicator(progress={if(complete)1f else progress},modifier=Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),color=Gold,trackColor=AddisColors.border)
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                             Text(when{complete->"Completed · Watch again";started->"Resume episode $resume"+if(position>=5000L)" · ${position/60000}:${((position/1000)%60).toString().padStart(2,'0')}" else "";else->"Start episode 1"},style=AddisType.caption,color=Gold,modifier=Modifier.weight(1f))
-                                            if(libraryFilter=="Saved")TextButton(onClick={toggleSaved(drama.title)},enabled=drama.title !in pendingSaved){Icon(Icons.Default.BookmarkRemove,null,Modifier.size(16.dp));Text("Remove")}
+                                            if(libraryFilter=="Saved")SignatureIconButton(onClick={toggleSaved(drama.title)},enabled=drama.title !in pendingSaved){Icon(Icons.Default.BookmarkRemove,"Remove ${drama.title} from saved",tint=Gold,modifier=Modifier.size(20.dp))}
                                         }
                                     }
                                 }
