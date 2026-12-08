@@ -33,6 +33,6 @@ test("no credentials or video data persisted in local browser checkpoint",()=>{
   assert.match(wizardScript,/fingerprint=f=>\(\{name:f\.name,size:f\.size,modified:f\.lastModified\}\)/);
 });
 test("new PWA version invalidates stale client cache",()=>{
-  assert.match(serviceWorker,/addisreel-admin-pwa-v6/);
+  assert.match(serviceWorker,/addisreel-admin-pwa-v7/);
   assert.doesNotThrow(()=>new Function(wizardScript));
 });
