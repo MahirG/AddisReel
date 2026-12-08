@@ -912,7 +912,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         val personalized = remember(catalog,recommendationOrder){catalog.sortedBy { drama ->
                             recommendationOrder[drama.id.ifBlank { drama.title }] ?: Int.MAX_VALUE
                         }}
-                        val featuredTitles = remember(personalized){personalized.filter { it.id.isNotBlank() }.take(5)}
+                        val featuredTitles = remember(personalized){ImmersiveDiscoverPolicy.featuredIds(personalized.map{it.id}).mapNotNull{id->personalized.firstOrNull{it.id==id}}}
                         val filtered = remember(matches,discoverSort,recommendationOrder,historyIndices,discoverQuery){when (discoverSort) {
                             "A–Z" -> matches.sortedBy { it.title }
                             "Most episodes" -> matches.sortedByDescending { it.episodes }
@@ -1254,7 +1254,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
 }
 
 @Composable private fun ImmersiveResumeCard(drama:Drama,episode:Int,position:Long,duration:Long,progress:Float,onClick:()->Unit){
-    val remaining=(duration-position).coerceAtLeast(0L)
+    val remaining=ImmersiveDiscoverPolicy.remaining(position,duration)
     Surface(onClick=onClick,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),
         color=AddisColors.elevated,border=BorderStroke(1.dp,AddisColors.border)){
         Row(Modifier.padding(9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -1265,7 +1265,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text(drama.title,style=AddisScript.style(drama.title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text("Episode $episode/${drama.episodes}"+if(duration>0L)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("Episode $episode/${drama.episodes}"+if(remaining!=null)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
                 LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp),color=Color(0xFFFF343B),trackColor=AddisColors.border)
             }
             Icon(Icons.Default.ChevronRight,"Resume playback",tint=AddisColors.textSecondary,modifier=Modifier.size(20.dp))
