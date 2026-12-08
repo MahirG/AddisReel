@@ -46,6 +46,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import coil.compose.AsyncImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -147,8 +149,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
 }
 
 private fun timeLabel(ms:Long):String {
-    val s=ms.coerceAtLeast(0)/1000
-    return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60)
+    return PrestigePolicy.timeLabel(ms)
 }
 
 /** Independent overlay planes. Only the timeline observes the playback clock. */
@@ -248,8 +249,11 @@ private fun timeLabel(ms:Long):String {
         val compact=geometry.compact
         val controlVisible=(visible||ended)&&!loading
         val edge=PrestigePolicy.edgeInset.dp
-        val railBottom=PrestigePolicy.extendedRailBottom(geometry.footerBottom).dp
-        val volumeBottom=PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
+        val density=LocalDensity.current
+        var occupiedBottomPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
+        val volumeBottom=if(occupiedBottomPx>0)
+            PrestigePolicy.measuredVolumeBottom(maxHeight.value,with(density){occupiedBottomPx.toDp().value}).dp
+            else PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(geometry.subtitleInset)
         }
@@ -314,10 +318,6 @@ private fun timeLabel(ms:Long):String {
                     }
                 }finally{adjusting=false;levelHud=null}
             })
-        // Gradient is an independent, non-interactive plane, not a container for every action.
-        AnimatedVisibility(showStory,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
-            Box(Modifier.fillMaxWidth().height(if(compact)146.dp else 126.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.25f),Color.Black.copy(alpha=.76f)))))
-        }
         // Keep the center playback cluster centered, independent of editorial height.
         AnimatedVisibility(ended&&!modalOpen,Modifier.matchParentSize(),enter=fadeIn(tween(if(reduced)0 else 380)),exit=fadeOut(tween(fade))){
             SignatureFinale(title,posterUrl,episode,episodes,autoNext,nextCountdown,finaleTitle,finaleGenre,finalePoster,
@@ -337,20 +337,32 @@ private fun timeLabel(ms:Long):String {
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
-        AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=railBottom),enter=footerEnter,exit=footerExit){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending,onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
-        }
-        AnimatedVisibility(showStory&&controlVisible,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=edge,end=if(compact)8.dp else (PrestigePolicy.railWidth+PrestigePolicy.edgeInset+8f).dp,bottom=if(compact)geometry.footerBottom.dp else 28.dp),enter=footerEnter,exit=footerExit){
-            Column(Modifier.fillMaxWidth().clickable(onClick=onDetails).padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text(title,color=AddisCinema.text,style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text("EP. ${episode.toString().padStart(2,'0')}"+if(genre.isNotBlank())" · $genre" else "",color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+        // One measured bottom stack: rail, title/episode metadata, then timeline.
+        // Reserving the title and timestamp heights keeps the rail and gestures stable
+        // when controls fade. No absolute offsets between sibling controls.
+        if(showStory){
+            val dockAlpha by animateFloatAsState(if(controlVisible&&!modalOpen)1f else 0f,
+                animationSpec=if(reduced)snap() else tween(fade),label="Titanium dock information")
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{occupiedBottomPx=it.height},
+                horizontalAlignment=Alignment.End){
+                CinemaActionRail(social,seriesId,episode,title,saved,
+                    onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},
+                    onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
+                    onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.30f),Color.Black.copy(alpha=.80f))))
+                    .padding(start=edge,end=edge,bottom=4.dp)){
+                    val titleInteraction=if(controlVisible&&!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier.clearAndSetSemantics{}
+                    Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=4.dp,bottom=5.dp),
+                        verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text(title,color=AddisCinema.text,style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    PrestigeTimeline(player,controlVisible&&!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},reserveDockSpace=true)
+                }
             }
-        }
-        AnimatedVisibility(showStory&&compact,Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),enter=footerEnter,exit=footerExit){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending,onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
-        }
-        if(!ended&&(showStory||controlVisible)){
-            PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
+        }else if(!ended&&controlVisible){
+            PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             val volume=levelHud==PrestigePolicy.Adjustment.VOLUME
@@ -410,7 +422,7 @@ private fun timeLabel(ms:Long):String {
     })
 }
 
-@Composable private fun PrestigeTimeline(player:ExoPlayer,expanded:Boolean,modifier:Modifier,onDragging:(Boolean)->Unit){
+@Composable private fun PrestigeTimeline(player:ExoPlayer,expanded:Boolean,modifier:Modifier,onDragging:(Boolean)->Unit,reserveDockSpace:Boolean=false){
     var position by remember(player){mutableLongStateOf(player.currentPosition.coerceAtLeast(0))}
     var duration by remember(player){mutableLongStateOf(player.duration.coerceAtLeast(0))}
     var buffered by remember(player){mutableLongStateOf(player.bufferedPosition.coerceAtLeast(0))}
@@ -436,11 +448,13 @@ private fun timeLabel(ms:Long):String {
     val shown by animateFloatAsState(if(dragging)draft else fraction,animationSpec=if(reduced||dragging)snap() else tween(180,easing=LinearEasing),label="Cinema progress")
     val silver=AddisCinema.accent
     Column(modifier){
-        if(expanded){
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text(timeLabel(current),color=Color.White,style=AddisType.caption)
-                Spacer(Modifier.weight(1f))
-                Text("-"+timeLabel((duration-current).coerceAtLeast(0)),color=Color.White,style=AddisType.caption)
+        if(expanded||reserveDockSpace){
+            val timeAlpha by animateFloatAsState(if(expanded)1f else 0f,animationSpec=if(reduced)snap() else tween(180),label="Timeline timestamps")
+            Row(Modifier.fillMaxWidth().graphicsLayer{alpha=timeAlpha}.then(if(expanded)Modifier else Modifier.clearAndSetSemantics{}),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(timeLabel(current),color=Color.White,style=AddisType.caption,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("-"+timeLabel((duration-current).coerceAtLeast(0)),color=Color.White,style=AddisType.caption,
+                    modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.End)
             }
         }
         val interaction=if(expanded&&canSeek)Modifier.semantics{
@@ -457,8 +471,8 @@ private fun timeLabel(ms:Long):String {
                 onDragCancel={cancelDrag()}
             )
         }else Modifier
-        Canvas(Modifier.fillMaxWidth().height(if(expanded)44.dp else 2.dp).then(interaction)){
-            val y=if(expanded)size.height*.65f else size.height/2
+        Canvas(Modifier.fillMaxWidth().height(if(expanded||reserveDockSpace)48.dp else 2.dp).then(interaction)){
+            val y=if(expanded||reserveDockSpace)(size.height-2.dp.toPx()).coerceAtLeast(size.height/2) else size.height/2
             val width=1.8.dp.toPx()
             val left=width/2;val right=(size.width-width/2).coerceAtLeast(left)
             fun line(f:Float,color:Color){val x=left+(right-left)*f.coerceIn(0f,1f);if(x>left)drawLine(color,Offset(left,y),Offset(x,y),width,StrokeCap.Round)}
