@@ -338,6 +338,15 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
     var preparing by remember{mutableStateOf(false)}
     val link=if(fullSeries)CinemaSocialApi.seriesLink(series) else episodeLink
     val subject=if(fullSeries)title else "$title · Episode $episode"
+    val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
+    val reducedMotion=AddisMotion.isReduced()
+    var closing by remember{mutableStateOf(false)}
+    fun closeShare(){
+        if(closing)return
+        closing=true
+        if(reducedMotion){state.shareOpen=false;return}
+        scope.launch{try{sheetState.hide()}finally{state.shareOpen=false}}
+    }
     val pm=context.packageManager
     val available=remember(context){(messagingDestinations+socialDestinations).filter{shareTextIntent("","",it.pkg).resolveActivity(pm)!=null}}
     fun send(pkg:String?=null){
@@ -349,11 +358,39 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
         }
     }
     MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-        ModalBottomSheet(onDismissRequest={state.shareOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                CinemaSheetHeading("Share the story","",onClose={state.shareOpen=false})
-                Row(Modifier.fillMaxWidth().background(Color(0xFF232933),RoundedCornerShape(16.dp)).padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                    if(posterUrl!=null)AsyncImage(model=posterModel(posterUrl,160,240),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(52.dp,76.dp).clip(RoundedCornerShape(8.dp)))
+        ModalBottomSheet(onDismissRequest={state.shareOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=sheetState,dragHandle=null){
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                val height=cinemaShareSheetHeight(maxHeight.value).dp
+                val tiny=height<120.dp
+                Column(Modifier.fillMaxWidth().height(height)){
+                    if(!tiny)Row(Modifier.fillMaxWidth().padding(start=14.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Share",style=AddisType.subtitle,maxLines=1)
+                            Text(title,style=AddisScript.style(title,AddisType.caption),color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                        SignatureIconButton(onClick={closeShare()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Close sharing",tint=AddisCinema.text)}
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp).padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        if(tiny)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Share",style=AddisType.subtitle,modifier=Modifier.weight(1f));SignatureIconButton(onClick={closeShare()}){Icon(Icons.Filled.Close,"Close sharing")}}
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            FilterChip(selected=!fullSeries,onClick={fullSeries=false},label={Text("Episode $episode",maxLines=1)})
+                            FilterChip(selected=fullSeries,onClick={fullSeries=true},label={Text("Full series",maxLines=1)})
+                        }
+                        Text("AddisReel friends",style=AddisType.action)
+                        Text("In-app messaging is not available yet.",style=AddisType.caption,color=AddisCinema.muted)
+                        Text("External messaging",style=AddisType.action)
+                        val messaging=available.filter{it in messagingDestinations}
+                        if(messaging.isNotEmpty())ShareDestinationStrip(messaging,::send)
+                        else ShareRow(Icons.Filled.ChatBubbleOutline,"Messaging apps","Open Android sharing"){send()}
+                        HorizontalDivider(color=Color(0xFF394555))
+                        Text("Social media",style=AddisType.action)
+                        val socials=available.filter{it in socialDestinations}
+                        if(socials.isNotEmpty())ShareDestinationStrip(socials,::send)
+                        else Text("No compatible listed social apps installed.",style=AddisType.caption,color=AddisCinema.muted)
+                        HorizontalDivider(color=Color(0xFF394555))
+                        Text("Movie preview",style=AddisType.action)
+                Row(Modifier.fillMaxWidth().background(Color(0xFF232933),RoundedCornerShape(16.dp)).padding(8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    if(posterUrl!=null)AsyncImage(model=posterModel(posterUrl,160,240),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(40.dp,56.dp).clip(RoundedCornerShape(8.dp)))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(title,style=AddisScript.style(title,AddisType.action),maxLines=2,overflow=TextOverflow.Ellipsis)
                         Text(if(fullSeries)"Full series" else "Episode $episode",style=AddisType.caption,color=AddisCinema.muted)
@@ -361,20 +398,7 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
                         Text("Watch on AddisReel",style=AddisType.caption,color=AddisCinema.accent)
                     }
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(selected=!fullSeries,onClick={fullSeries=false},label={Text("This episode")})
-                    FilterChip(selected=fullSeries,onClick={fullSeries=true},label={Text("Full series")})
-                }
-                Text("Send to friends",style=AddisType.subtitle)
-                ShareRow(Icons.Filled.ChatBubbleOutline,"Friends & messages","Choose a contact or messaging app"){send()}
-                val messaging=available.filter{it in messagingDestinations}
-                if(messaging.isNotEmpty())ShareDestinationStrip(messaging,::send)
-                HorizontalDivider(color=Color(0xFF394555))
-                Text("Social media",style=AddisType.subtitle)
-                val socials=available.filter{it in socialDestinations}
-                if(socials.isNotEmpty())ShareDestinationStrip(socials,::send) else Text("More compatible apps are available in the system share menu.",style=AddisType.caption,color=AddisCinema.muted)
-                HorizontalDivider(color=Color(0xFF394555))
-                Text("Quick actions",style=AddisType.subtitle)
+                Text("Quick actions",style=AddisType.action)
                 ShareRow(Icons.Filled.ContentCopy,"Copy link","Copy the selected watch link"){
                     val clip=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clip.setPrimaryClip(ClipData.newPlainText("AddisReel",link));state.shareOpen=false
@@ -390,18 +414,28 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
                     }}
                 }
                 ShareRow(Icons.Filled.MoreHoriz,"More apps","Open Android sharing"){send()}
+                    }
+                }
             }
         }
     }
 }
 @Composable private fun ShareDestinationStrip(destinations:List<ShareDestination>,onShare:(String)->Unit){
     val context=LocalContext.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        destinations.forEach{destination->
-            val icon=remember(destination.pkg){runCatching{context.packageManager.getApplicationIcon(destination.pkg).toBitmap(96,96).asImageBitmap()}.getOrNull()}
-            Column(Modifier.width(72.dp).heightIn(min=64.dp).clickable{onShare(destination.pkg)}.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                if(icon!=null)Image(icon,null,modifier=Modifier.size(38.dp)) else Icon(Icons.Filled.Share,null,modifier=Modifier.size(38.dp),tint=AddisCinema.accent)
-                Text(destination.label,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val columns=(maxWidth.value/64f).toInt().coerceIn(1,5)
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            destinations.chunked(columns).forEach{group->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    group.forEach{destination->
+                        val icon=remember(destination.pkg){runCatching{context.packageManager.getApplicationIcon(destination.pkg).toBitmap(96,96).asImageBitmap()}.getOrNull()}
+                        Column(Modifier.weight(1f).heightIn(min=60.dp).clickable{onShare(destination.pkg)}.padding(vertical=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            if(icon!=null)Image(icon,null,modifier=Modifier.size(30.dp)) else Icon(Icons.Filled.Share,null,modifier=Modifier.size(30.dp),tint=AddisCinema.accent)
+                            Text(destination.label,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(columns-group.size){Spacer(Modifier.weight(1f))}
+                }
             }
         }
     }
@@ -415,6 +449,8 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
 }
 /** A strict cap relative to the modal's measured, inset-aware available height. */
 internal fun cinemaCommentSheetHeight(availableHeight:Float):Float=availableHeight.coerceAtLeast(0f)*0.5f
+/** Share content stays within 35% of the modal’s available inset-aware height. */
+internal fun cinemaShareSheetHeight(availableHeight:Float):Float=availableHeight.coerceAtLeast(0f)*0.35f
 
 private data class SocialComment(val id:String,val parent:String,val author:String,val body:String,val status:String,val own:Boolean,val likes:Int,val liked:Boolean,val createdAt:Long){
     companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1,j.optLong("created_at",0))}

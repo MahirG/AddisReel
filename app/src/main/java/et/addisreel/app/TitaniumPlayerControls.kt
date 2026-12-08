@@ -1,6 +1,14 @@
 package et.addisreel.app
 
 import androidx.activity.compose.BackHandler
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.media.AudioManager
+import android.provider.Settings
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.platform.LocalContext
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,6 +66,23 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
 import java.util.Locale
 
+private fun cinemaActivity(context:Context):Activity?{
+    var current=context
+    while(current is ContextWrapper){
+        if(current is Activity)return current
+        val next=current.baseContext
+        if(next===current)return null
+        current=next
+    }
+    return current as? Activity
+}
+private fun cinemaBrightness(activity:Activity?,context:Context):Float{
+    val override=activity?.window?.attributes?.screenBrightness?:-1f
+    return if(override>=0f)override.coerceIn(.03f,1f) else runCatching{
+        (Settings.System.getInt(context.contentResolver,Settings.System.SCREEN_BRIGHTNESS,128)/255f).coerceIn(.03f,1f)
+    }.getOrDefault(.5f)
+}
+
 private fun timeLabel(ms:Long):String {
     val s=ms.coerceAtLeast(0)/1000
     return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60)
@@ -85,6 +110,21 @@ private fun timeLabel(ms:Long):String {
     var settings by remember(player){mutableStateOf(false)}
     var clean by remember(player){mutableStateOf(false)}
     var burst by remember(player,seriesId,episode){mutableIntStateOf(0)}
+    val context=LocalContext.current
+    val activity=remember(context){cinemaActivity(context)}
+    val audio=remember(context){context.getSystemService(Context.AUDIO_SERVICE) as AudioManager}
+    var adjusting by remember(player){mutableStateOf(false)}
+    var levelHud by remember(player){mutableStateOf<PrestigePolicy.Adjustment?>(null)}
+    var levelValue by remember(player){mutableFloatStateOf(0f)}
+    var levelRevision by remember(player){mutableIntStateOf(0)}
+    // Brightness is a window-only override; restore the prior setting on exit.
+    DisposableEffect(activity){
+        val original=activity?.window?.attributes?.screenBrightness
+        onDispose{if(original!=null)activity?.window?.let{window->window.attributes=window.attributes.apply{screenBrightness=original}}}
+    }
+    LaunchedEffect(adjusting,levelRevision){
+        if(!adjusting){delay(1100);levelHud=null}
+    }
     val reduced=AddisMotion.isReduced()
     val social=rememberCinemaSocial(seriesId,episode,loading)
     val action=rememberSocialAction(social,seriesId,episode,onSave)
@@ -103,13 +143,13 @@ private fun timeLabel(ms:Long):String {
     val footerExit=if(reduced)ExitTransition.None else fadeOut(tween(exitMs))+slideOutVertically(tween(exitMs,easing=FastOutSlowInEasing)){ it/8 }
     fun interact(){visible=true;interaction++}
     val currentTap by rememberUpdatedState({
-        if(PrestigePolicy.canTogglePlayback(modalOpen,dragging,loading,ended,canTogglePlayback)){
+        if(PrestigePolicy.canTogglePlayback(modalOpen,dragging||adjusting,loading,ended,canTogglePlayback)){
             if(player.playWhenReady)player.pause() else player.play()
             interact()
         }
     })
     val currentDoubleTap by rememberUpdatedState({
-        if(PrestigePolicy.acceptDoubleTap(modalOpen,dragging,loading,ended,seriesId.isNotBlank(),social.likeBusy,social.summary?.liked==true)){
+        if(PrestigePolicy.acceptDoubleTap(modalOpen,dragging||adjusting,loading,ended,seriesId.isNotBlank(),social.likeBusy,social.summary?.liked==true)){
             burst++
             action("like",true)
         }
@@ -146,7 +186,45 @@ private fun timeLabel(ms:Long):String {
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(geometry.subtitleInset)
         }
-        Box(Modifier.matchParentSize().semantics{contentDescription=if(wantsPlayback)"Pause movie" else "Play movie";role=Role.Button;onClick{currentTap();true}}.pointerInput(player,seriesId,episode){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})})
+        Box(Modifier.matchParentSize().semantics{contentDescription=if(wantsPlayback)"Pause movie" else "Play movie";role=Role.Button;onClick{currentTap();true}}
+            .pointerInput(player,seriesId,episode){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})}
+            .pointerInput(player,seriesId,episode,modalOpen,loading,ended,activity,audio){
+                if(modalOpen||loading||ended)return@pointerInput
+                var axis:PrestigePolicy.Adjustment?=null
+                var total=0f
+                var base=0f
+                fun finish(){adjusting=false;axis=null;levelRevision++}
+                try{
+                    detectDragGestures(
+                        onDragStart={axis=null;total=0f},
+                        onDrag={change,delta->
+                            change.consume()
+                            if(axis==null){
+                                axis=PrestigePolicy.adjustment(delta.x,delta.y)
+                                base=if(axis==PrestigePolicy.Adjustment.VOLUME){
+                                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()/audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                }else cinemaBrightness(activity,context)
+                                adjusting=true
+                            }
+                            if(axis==PrestigePolicy.Adjustment.VOLUME){
+                                total+=delta.x
+                                val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                val value=(PrestigePolicy.adjustedLevel(base,total,size.width*.85f)*max).roundToInt().coerceIn(0,max)
+                                if(value!=audio.getStreamVolume(AudioManager.STREAM_MUSIC))runCatching{audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0)}
+                                levelValue=audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()/max
+                            }else{
+                                total-=delta.y
+                                val value=PrestigePolicy.adjustedLevel(base,total,size.height*.65f,.03f)
+                                activity?.window?.let{window->window.attributes=window.attributes.apply{screenBrightness=value}}
+                                levelValue=value
+                            }
+                            levelHud=axis
+                        },
+                        onDragEnd={finish()},
+                        onDragCancel={finish()}
+                    )
+                }finally{adjusting=false;levelHud=null}
+            })
         // Gradient is an independent, non-interactive plane, not a container for every action.
         AnimatedVisibility(showStory,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             Box(Modifier.fillMaxWidth().height(if(compact)146.dp else 214.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.45f),Color.Black.copy(alpha=.88f)))))
@@ -204,6 +282,17 @@ private fun timeLabel(ms:Long):String {
         }
         if(showStory||controlVisible){
             PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
+        }
+        AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
+            val volume=levelHud==PrestigePolicy.Adjustment.VOLUME
+            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xD9101318)).padding(horizontal=14.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                Icon(if(volume)Icons.Default.VolumeUp else Icons.Default.BrightnessHigh,null,tint=silver,modifier=Modifier.size(20.dp))
+                Text(if(volume)"Volume" else "Brightness",color=Color.White,style=AddisType.caption)
+                Box(Modifier.width(64.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=.18f))){
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(levelValue.coerceIn(0f,1f)).background(silver))
+                }
+                Text("${(levelValue*100).roundToInt()}%",color=Color.White,style=AddisType.caption)
+            }
         }
         if(burst>0&&!modalOpen){
             key(seriesId,episode,burst){PrestigeHeartBurst(Modifier.align(Alignment.Center),reduced){burst=0}}

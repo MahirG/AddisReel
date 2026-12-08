@@ -24,5 +24,11 @@ internal object PrestigePolicy {
         available&&!modal&&!dragging&&!loading&&!ended
     fun acceptDoubleTap(modal:Boolean,dragging:Boolean,loading:Boolean,ended:Boolean,hasSeries:Boolean,busy:Boolean,liked:Boolean):Boolean =
         hasSeries&&!modal&&!dragging&&!loading&&!ended&&!busy&&!liked
+    // Lock the dominant swipe axis once touch slop has been crossed.
+    enum class Adjustment { VOLUME, BRIGHTNESS }
+    fun adjustment(dx:Float,dy:Float):Adjustment =
+        if(kotlin.math.abs(dx)>=kotlin.math.abs(dy))Adjustment.VOLUME else Adjustment.BRIGHTNESS
+    fun adjustedLevel(start:Float,delta:Float,span:Float,min:Float=0f):Float =
+        (start+delta/span.coerceAtLeast(1f)).coerceIn(min,1f)
     fun shouldBurst(liked:Boolean,busy:Boolean,reduced:Boolean,clean:Boolean):Boolean = !liked&&!busy&&!reduced&&!clean
 }
