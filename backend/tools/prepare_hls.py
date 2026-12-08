@@ -39,7 +39,8 @@ def main():
     height = next(s.get("height", 0) for s in info["streams"] if s.get("codec_type") == "video")
     # For portrait shorts, target the short edge to preserve portrait framing.
     short_edge = min(width, height)
-    targets = [x for x in (480, 720) if short_edge >= x]
+    targets = [x for x in (240, 360, 480, 720) if short_edge >= x]
+    rates = {240: (180, 250, 48), 360: (350, 450, 64), 480: (650, 850, 80), 720: (1250, 1600, 96)}
     if not targets:
         targets = [short_edge // 2 * 2]
     variants = []
@@ -51,21 +52,24 @@ def main():
                 "-map", "0:v:0"]
         if has_audio:
             args += ["-map", "0:a:0"]
+        rate, peak, audio = rates.get(target, rates[240])
         args += ["-vf", f"scale={target}:-2" if width <= height else f"scale=-2:{target}",
                  "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                 "-maxrate", f"{peak}k", "-bufsize", f"{peak*2}k",
+                 "-r", "24", "-force_key_frames", "expr:gte(t,n_forced*2)",
                  "-pix_fmt", "yuv420p", "-g", "48", "-keyint_min", "48",
                  "-sc_threshold", "0"]
         if has_audio:
-            args += ["-c:a", "aac", "-b:a", "96k"]
-        args += ["-f", "hls", "-hls_time", "4", "-hls_playlist_type", "vod",
+            args += ["-c:a", "aac", "-b:a", f"{audio}k"]
+        args += ["-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
                  "-hls_segment_filename", str(folder / "segment_%05d.ts"),
                  str(folder / "index.m3u8")]
         run(args)
-        variants.append((label, target))
+        variants.append((label, target, peak, audio if has_audio else 0))
     lines = ["#EXTM3U", "#EXT-X-VERSION:3"]
-    for label, target in variants:
+    for label, target, peak, audio in variants:
         # Conservative advertised bandwidth; clients adapt from actual throughput.
-        bandwidth = 1_200_000 if target <= 480 else 2_500_000
+        bandwidth = int((peak+audio)*1000*1.15)
         lines += [f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth}", f"{label}/index.m3u8"]
     (output / "master.m3u8").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Prepared {len(variants)} HLS rendition(s) in {output}")
