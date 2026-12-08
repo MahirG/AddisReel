@@ -362,6 +362,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             .putString("recently_watched", title)
             .putInt("episode_" + title, chapter)
             .apply()
+        libraryCompletionRevision += 1
     }
     fun selectDrama(drama: Drama) {
         selected = drama
@@ -878,15 +879,17 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         val genres = remember(catalog) { listOf("All") + catalog.map { it.genre }.distinct() }
                         val moods=remember(catalog){CinemaIntelligence.availableMoods(catalog.map{it.genre to it.description})}
                         LaunchedEffect(genres,moods) { if (discoverGenre !in genres) discoverGenre = "All";if(discoverMood!="All"&&discoverMood !in moods)discoverMood="All" }
-                        val matches = catalog.filter { drama ->
+                        val catalogByTitle=remember(catalog){catalog.distinctBy{it.title}.associateBy{it.title}}
+                        val historyIndices=remember(viewingHistory){viewingHistory.withIndex().associate{it.value to it.index}}
+                        val matches = remember(catalog,discoverOnlySaved,discoverOnlyUnwatched,saved,libraryCompletionRevision,discoverGenre,discoverMood,discoverQuery){catalog.filter { drama ->
                             (!discoverOnlySaved || drama.title in saved) &&
                                 (!discoverOnlyUnwatched || (preferences.getStringSet("watched_" + drama.title, emptySet())?.size ?: 0) < drama.episodes) &&
                                 (discoverGenre == "All" || drama.genre == discoverGenre) &&
                                 CinemaIntelligence.matchesMood(discoverMood,drama.genre,drama.description) &&
                                 CinemaIntelligence.matches(discoverQuery,drama.title,drama.genre,drama.description)
-                        }
-                        val favoriteGenres = viewingHistory.mapNotNull { title -> catalog.find { it.title == title }?.genre }
-                            .groupingBy { it }.eachCount()
+                        }}
+                        val favoriteGenres = remember(catalogByTitle,viewingHistory){viewingHistory.mapNotNull { title -> catalogByTitle[title]?.genre }
+                            .groupingBy { it }.eachCount()}
                         // Recommendations use only local history, completion and bookmarks.
                         // No personal viewing data is transmitted to the catalog API.
                         val recommendationOrder = remember(catalog, viewingHistory, saved, libraryCompletionRevision,personalizedDiscovery) {
@@ -900,31 +903,30 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                             preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty(),
                                             drama.episodes
                                         ),
-                                        historyIndex = viewingHistory.indexOf(drama.title)
+                                        historyIndex = historyIndices[drama.title] ?: -1
                                     )
                                 }, favoriteGenres
                             ).withIndex().associate { it.value to it.index }
                         }
-                        val personalized = catalog.sortedBy { drama ->
+                        val personalized = remember(catalog,recommendationOrder){catalog.sortedBy { drama ->
                             recommendationOrder[drama.id.ifBlank { drama.title }] ?: Int.MAX_VALUE
-                        }
-                        val filtered = when (discoverSort) {
+                        }}
+                        val featuredTitles = remember(personalized){personalized.filter { it.id.isNotBlank() }.ifEmpty { personalized }.take(5)}
+                        val filtered = remember(matches,discoverSort,recommendationOrder,historyIndices,discoverQuery){when (discoverSort) {
                             "A–Z" -> matches.sortedBy { it.title }
                             "Most episodes" -> matches.sortedByDescending { it.episodes }
                             "For You" -> matches.sortedBy { drama ->
                                 recommendationOrder[drama.id.ifBlank { drama.title }] ?: Int.MAX_VALUE
                             }
                             "Recently watched" -> matches.sortedWith(compareBy { drama ->
-                                val index = viewingHistory.indexOf(drama.title)
-                                if (index < 0) Int.MAX_VALUE else index
+                                historyIndices[drama.title] ?: Int.MAX_VALUE
                             })
                             else -> if(discoverQuery.isNotBlank())matches.sortedByDescending{CinemaIntelligence.score(discoverQuery,it.title,it.genre,it.description)} else matches
-                        }
+                        }}
                         // Never show a blank Continue Watching row when every visited story is finished.
                         // The revision invalidates this list immediately after playback reaches the end.
-                        @Suppress("UNUSED_VARIABLE") val watchedRevision = libraryCompletionRevision
-                        val unfinishedHistory = viewingHistory
-                            .mapNotNull { title -> catalog.find { it.title == title } }
+                        val unfinishedHistory = remember(viewingHistory,catalogByTitle,libraryCompletionRevision){viewingHistory
+                            .mapNotNull { title -> catalogByTitle[title] }
                             .distinctBy { it.id.ifBlank { it.title } }
                             .filter { drama ->
                                 !PlaybackPolicy.isFullyWatched(
@@ -932,7 +934,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     drama.episodes
                                 )
                             }
-                            .take(12)
+                            .take(12)}
                         Column(Modifier.fillMaxSize()) {
                             // Editorial navigation: text tabs, not stacked outlined chips.
                             var filterMenu by remember { mutableStateOf(false) }
@@ -982,14 +984,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                             }
                             if(selectedTab=="Rankings")Text("Ranked by episode count",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp))
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 3
+                            val discoveryRows=remember(filtered,gridColumns){filtered.chunked(gridColumns)}
+                            val resumeByTitle=remember(viewingHistory,catalogByTitle,libraryCompletionRevision){viewingHistory.mapNotNull{title->catalogByTitle[title]?.let{title to savedResumeEpisode(it)}}.toMap()}
                             LazyColumn(
                                 modifier = Modifier.weight(1f).nestedScroll(dockScroll),
                                 contentPadding = PaddingValues(horizontal=10.dp,vertical=8.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && discoverMood == "All" && catalog.isNotEmpty()) {
-                                val featuredTitles = personalized.filter { it.id.isNotBlank() }.ifEmpty { personalized }.take(5)
-                                    item(key="featured-hero") {
+                                    item(key="featured-hero",contentType="featured") {
                                         val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={featuredTitles.size})
                                         val reduceBannerMotion=AddisMotion.isReduced()
                                         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -1031,10 +1034,10 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                         }
                                     }
                                 }
-                                items(filtered.chunked(gridColumns), key={ row -> row.joinToString("|") { it.id.ifBlank { it.title } } }) { row ->
+                                items(discoveryRows, key={ row -> row.joinToString("|") { it.id.ifBlank { it.title } } },contentType={"poster-row"}) { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         row.forEach { drama ->
-                                            SignaturePosterTile(drama, if(drama.title in viewingHistory) savedResumeEpisode(drama) else null, Modifier.weight(1f),compact=true) { detailDrama=drama }
+                                            SignaturePosterTile(drama, resumeByTitle[drama.title], Modifier.weight(1f),compact=true) { detailDrama=drama }
                                         }
                                         repeat(gridColumns-row.size){Spacer(Modifier.weight(1f))}
                                     }
