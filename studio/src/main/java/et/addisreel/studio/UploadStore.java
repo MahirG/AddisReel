@@ -51,7 +51,7 @@ final class UploadStore {
         if(current==null || "paused".equals(current.optString("state")))
             throw new java.io.IOException("Upload paused or cancelled");
         try {
-            for(String field:new String[]{"episodeCreated","uploadId","partSize","parts"}){
+            for(String field:new String[]{"episodeCreated","uploadId","partSize","parts","protocol","requestId","episodeNumber"}){
                 if(session.has(field))current.put(field,session.get(field));
             }
         }catch(Exception error){throw new java.io.IOException("Unable to save upload checkpoint",error);}
