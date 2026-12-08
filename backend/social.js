@@ -15,7 +15,9 @@ async function body(request){
  return value;
 }
 async function viewer(request,env){
- const token=(request.headers.get("Authorization")||"").replace(/^Bearer /,"");
+ const auth=request.headers.get("Authorization")||"";
+ if(!auth.startsWith("Bearer "))return null;
+ const token=auth.slice(7);
  if(!keyOK(token))return null;
  const id=await digest("addisreel-viewer-v1:"+token);
  return id;
@@ -97,12 +99,14 @@ async function socialRoute(request,env,url,playableEpisode,requireAdmin){
 }
 
 const escapeHtml=value=>String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-export async function sharePage(env,series,n,playableEpisode){
+export async function sharePage(env,series,n,playableEpisode,seriesOnly=false){
  const episode=await playableEpisode(env,series,n);if(!episode)return json({error:"Episode unavailable"},404);
  const drama=await env.DB.prepare("SELECT title,description FROM series WHERE id=?").bind(series).first();
  const title=escapeHtml(drama?.title||episode.title),description=escapeHtml(String(drama?.description||"").slice(0,300));
  const url="https://addisreel-catalog.eddieaman475.workers.dev";
- const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta property="og:title" content="'+title+' · Episode '+n+'"><meta property="og:description" content="'+description+'"><meta property="og:image" content="'+url+'/v1/posters/'+series+'"><title>'+title+' · AddisReel</title><style>body{margin:0;background:#101318;color:#f6f2ea;font:16px system-ui}main{max-width:380px;margin:24px auto;padding:20px}img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:24px}h1{font:32px Georgia}p{line-height:1.6}a{display:block;text-align:center;border-radius:18px;background:#d6e2f4;color:#101318;padding:16px;text-decoration:none;font-weight:700}</style></head><body><main><p>ADDISREEL · CINEMA</p><img src="'+url+'/v1/posters/'+series+'" alt="Movie poster"><h1>'+title+'</h1><p>Episode '+n+'</p><p>'+description+'</p><a href="addisreel://watch/'+series+'/'+n+'">Open AddisReel</a><p>Open the installed AddisReel app to watch.</p></main></body></html>';
+ const heading=seriesOnly?title:title+" · Episode "+n;
+ const subtitle=seriesOnly?"Short-drama series":"Episode "+n;
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta property="og:title" content="'+heading+'"><meta property="og:description" content="'+description+'"><meta property="og:image" content="'+url+'/v1/posters/'+series+'"><title>'+title+' · AddisReel</title><style>body{margin:0;background:#101318;color:#f6f2ea;font:16px system-ui}main{max-width:380px;margin:24px auto;padding:20px}img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:24px}h1{font:32px Georgia}p{line-height:1.6}a{display:block;text-align:center;border-radius:18px;background:#d6e2f4;color:#101318;padding:16px;text-decoration:none;font-weight:700}</style></head><body><main><p>ADDISREEL · CINEMA</p><img src="'+url+'/v1/posters/'+series+'" alt="Movie poster"><h1>'+title+'</h1><p>'+subtitle+'</p><p>'+description+'</p><a href="addisreel://watch/'+series+'/'+n+'">Open AddisReel</a><p>Open the installed AddisReel app to watch.</p></main></body></html>';
  return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'","Referrer-Policy":"no-referrer"}});
 }
 export const moderationHtml='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Comment moderation · AddisReel Studio</title><style>body{margin:0;background:#101318;color:#f6f2ea;font:16px system-ui}main{max-width:640px;margin:auto;padding:20px}a{color:#d6e2f4}article{border:1px solid #394555;background:#232933;padding:16px;border-radius:18px;margin:12px 0;overflow-wrap:anywhere}button{border:0;border-radius:12px;padding:12px;margin:4px;background:#d6e2f4;color:#101318;font-weight:600}p{white-space:pre-wrap;line-height:1.5}small{color:#b6c3d5}</style></head><body><main><a href="/admin">← Studio</a><h1>Comment moderation</h1><p>Review new and reported comments.</p><button id="refresh">Refresh</button><p id="notice" role="status"></p><section id="queue"></section></main><script src="/admin/social.js" defer></script></body></html>';
