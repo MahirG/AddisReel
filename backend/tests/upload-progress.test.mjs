@@ -176,8 +176,9 @@ test("processing jobs show exact queue state and actionable errors",async()=>{
   await t.el("refreshProcessing").trigger("click");
   const cards=t.el("processingJobs").children;
   assert.equal(cards.length,2);
-  assert.equal(cards[0].children[1].value,0);
-  assert.match(cards[0].children[2].textContent,/Waiting for an external FFmpeg processor/);
+  // Queued work has no meaningful percentage; leave the progress value unset.
+  assert.equal(cards[0].children[1].value,"");
+  assert.match(cards[0].children[2].textContent,/Waiting for a processing slot/);
   assert.equal(cards[1].children[1].value,35);
   assert.match(cards[1].children[2].textContent,/Transcode failed/);
 });
