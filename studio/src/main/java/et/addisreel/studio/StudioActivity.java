@@ -50,6 +50,7 @@ public final class StudioActivity extends Activity {
     private static final int PICK_WEB = 431;
     private WebView web;
     private TextView transferTitle,transferText;
+    private LinearLayout transferStrip;
     private ProgressBar transferProgress;
     private Button uploadButton, pauseButton, resumeButton, activityBell; 
     private ActivityCenter activityCenter;
@@ -93,11 +94,11 @@ public final class StudioActivity extends Activity {
         }
         LinearLayout top=new LinearLayout(this);
         top.setPadding(dp(12),dp(6),dp(10),dp(6));top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setBackgroundColor(Color.rgb(35,41,51));
+        top.setBackgroundColor(Color.rgb(16,19,24));
         LinearLayout textGroup=new LinearLayout(this);textGroup.setOrientation(LinearLayout.VERTICAL);
-        TextView heading=label("ADDISREEL",17,Color.rgb(214,226,244));
+        TextView heading=label("AddisReel",16,Color.rgb(214,226,244));
         heading.setTypeface(android.graphics.Typeface.SERIF,android.graphics.Typeface.NORMAL);
-        TextView subtitle=label("CONTENT STUDIO  •  PRIVATE",10,Color.rgb(182,195,213));
+        TextView subtitle=label("STUDIO",10,Color.rgb(182,195,213));
         textGroup.addView(heading);textGroup.addView(subtitle);
         top.addView(textGroup,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         activityBell=new Button(this);activityBell.setText("Activity");activityBell.setTextSize(11);
@@ -105,15 +106,24 @@ public final class StudioActivity extends Activity {
         activityBell.setAllCaps(false);
         activityBell.setTextColor(Color.rgb(214,226,244));
         activityBell.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(57,69,85)));
-        top.addView(activityBell,new LinearLayout.LayoutParams(dp(76),dp(48)));
+        top.addView(activityBell,new LinearLayout.LayoutParams(dp(68),dp(48)));
         uploadButton=new Button(this);uploadButton.setText("Upload movie");uploadButton.setAllCaps(false);
-        uploadButton.setTextSize(12);uploadButton.setTextColor(Color.rgb(16,19,24));
+        uploadButton.setTextSize(11);uploadButton.setTextColor(Color.rgb(16,19,24));
         uploadButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(214,226,244)));
-        top.addView(uploadButton,new LinearLayout.LayoutParams(dp(104),dp(48)));
+        top.addView(uploadButton,new LinearLayout.LayoutParams(dp(88),dp(48)));
+        Button more=new Button(this);more.setText("⋮");more.setTextSize(21);more.setPadding(0,0,0,0);more.setMinWidth(0);more.setMinimumWidth(0);
+        more.setTextColor(Color.rgb(214,226,244));more.setContentDescription("Studio menu");
+        more.setBackgroundColor(Color.TRANSPARENT);
+        top.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
         root.addView(top);
-        Button updates=new Button(this);updates.setText("App updates · Check & install");updates.setAllCaps(false);updates.setTextSize(12);updates.setTextColor(Color.rgb(214,226,244));updates.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35,41,51)));
-        StudioUpdater updater=new StudioUpdater(this);updates.setOnClickListener(v->updater.open());
-        root.addView(updates,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(48)));
+        StudioUpdater updater=new StudioUpdater(this);
+        more.setOnClickListener(v->{
+            android.widget.PopupMenu menu=new android.widget.PopupMenu(this,more);
+            menu.getMenu().add("App updates · Check & install");
+            menu.getMenu().add("Activity center");
+            menu.setOnMenuItemClickListener(item->{if(item.getTitle().toString().startsWith("App updates"))updater.open();else openActivityCenter();return true;});
+            menu.show();
+        });
 
         LinearLayout status=new LinearLayout(this);status.setOrientation(LinearLayout.HORIZONTAL);
         status.setGravity(Gravity.CENTER_VERTICAL);status.setPadding(dp(15),dp(7),dp(12),dp(7));
@@ -135,6 +145,8 @@ public final class StudioActivity extends Activity {
         resumeButton=new Button(this);resumeButton.setText("Resume");resumeButton.setTextSize(11);
         resumeButton.setAllCaps(false);resumeButton.setVisibility(View.GONE);
         status.addView(resumeButton,new LinearLayout.LayoutParams(dp(85),dp(42)));
+        transferStrip=status;
+        status.setVisibility(View.GONE);
         root.addView(status);
         transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         transferProgress.setMax(100);transferProgress.setVisibility(View.GONE);
@@ -331,6 +343,7 @@ public final class StudioActivity extends Activity {
         int notifications=ActivityJournal.unread(this);
         activityBell.setText(notifications>0?"Activity "+Math.min(notifications,99):"Activity");
         if(info==null){
+            transferStrip.setVisibility(View.GONE);
             transferTitle.setText("STUDIO READY");
             transferText.setText("Choose a saved series, then upload a movie");
             transferProgress.setVisibility(View.GONE);
@@ -375,7 +388,8 @@ public final class StudioActivity extends Activity {
         uploadButton.setText(done?"Upload movie":"View upload");
         boolean remoteBusy=done&&("queued".equals(jobState)||
             "processing".equals(jobState)||jobState.isEmpty());
-        transferProgress.setVisibility(View.VISIBLE);
+        transferStrip.setVisibility(done&&!remoteBusy?View.GONE:View.VISIBLE);
+        transferProgress.setVisibility(done&&!remoteBusy?View.GONE:View.VISIBLE);
         // A pulsing bar means the first part is in flight; verified bytes
         // are still 0 and no unconfirmed progress is presented as saved.
         boolean initialTransfer=active&&"uploading".equals(stage)&&sending==0;
