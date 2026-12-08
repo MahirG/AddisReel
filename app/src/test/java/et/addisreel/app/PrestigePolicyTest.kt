@@ -96,6 +96,20 @@ class PrestigePolicyTest {
         assertEquals(1f,PrestigePolicy.adjustedLevel(.5f,200f,100f),0f)
         assertEquals(.03f,PrestigePolicy.adjustedLevel(.5f,-200f,100f,.03f),0f)
     }
+    @Test fun finaleRecommendsOnlyAnotherPublishedStoryAndHonorsPrivacy(){
+        val items=listOf(
+            PrestigePolicy.FinaleCandidate("current","Drama",false),
+            PrestigePolicy.FinaleCandidate("first","Comedy",false),
+            PrestigePolicy.FinaleCandidate("done","Drama",true),
+            PrestigePolicy.FinaleCandidate("next","Drama",false),
+            PrestigePolicy.FinaleCandidate("","Drama",false)
+        )
+        assertEquals("next",PrestigePolicy.finaleRecommendation("current","Drama",items,true))
+        assertEquals("first",PrestigePolicy.finaleRecommendation("current","Drama",items,false))
+        assertEquals("first",PrestigePolicy.finaleRecommendation("current","Drama",items.filter{it.id!="next"},true))
+        assertNull(PrestigePolicy.finaleRecommendation("current","Drama",items.filter{it.id=="current"||it.id.isBlank()},true))
+        assertNull(PrestigePolicy.finaleRecommendation("current","Drama",emptyList(),false))
+    }
     @Test fun heartBurstRespectsMotionAndSelection(){
         assertTrue(PrestigePolicy.shouldBurst(false,false,false,false))
         assertFalse(PrestigePolicy.shouldBurst(true,false,false,false))

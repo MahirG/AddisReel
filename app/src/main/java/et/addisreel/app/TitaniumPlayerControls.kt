@@ -87,6 +87,65 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
     }.getOrDefault(.5f)
 }
 
+/** Borderless cinematic ending. The final video frame remains behind a soft scrim. */
+@Composable private fun SignatureFinale(
+    title:String,poster:String?,episode:Int,episodes:Int,autoNext:Boolean,countdown:Int,
+    nextTitle:String?,nextGenre:String?,nextPoster:String?,onReplay:()->Unit,onReplaySeries:()->Unit,
+    onNext:()->Unit,onAutoNext:()->Unit,onWatchNext:()->Unit,onDiscover:()->Unit
+){
+    val finalEpisode=episode>=episodes
+    val silver=AddisCinema.accent
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.45f),Color(0xDB101318),Color(0xF5101318))))){
+        val compact=maxHeight<520.dp
+        val usable=(maxHeight-76.dp).coerceAtLeast(0.dp)
+        Column(Modifier.align(Alignment.Center).widthIn(max=440.dp).fillMaxWidth().padding(top=56.dp,bottom=20.dp,start=24.dp,end=24.dp)
+            .verticalScroll(rememberScrollState()).heightIn(min=usable),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+            Text("ADDISREEL",style=AddisType.metadata,color=silver)
+            Spacer(Modifier.height(if(compact)6.dp else 22.dp))
+            Icon(if(finalEpisode)Icons.Default.Replay else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(if(compact)32.dp else 46.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(if(finalEpisode)"What a journey." else "The story continues.",style=AddisType.headline,color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(title,style=AddisScript.style(title,AddisType.subtitle),color=AddisCinema.muted,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(if(finalEpisode)"You've completed the series" else "Episode $episode of $episodes complete",style=AddisType.caption,color=AddisCinema.muted)
+            Spacer(Modifier.height(if(compact)4.dp else 12.dp))
+            TextButton(onClick=if(finalEpisode)onReplaySeries else onReplay,modifier=Modifier.heightIn(min=48.dp)){
+                Icon(Icons.Default.Replay,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(finalEpisode)"Replay series" else "Replay episode",color=silver)
+            }
+            Spacer(Modifier.height(if(compact)4.dp else 18.dp))
+            HorizontalDivider(color=Color.White.copy(alpha=.16f))
+            Spacer(Modifier.height(if(compact)6.dp else 16.dp))
+            Text(if(finalEpisode)"YOUR NEXT STORY" else "UP NEXT",style=AddisType.metadata,color=silver,modifier=Modifier.align(Alignment.Start))
+            Spacer(Modifier.height(10.dp))
+            if(!finalEpisode||nextTitle!=null){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    val image=if(finalEpisode)nextPoster else poster
+                    Box(Modifier.size(width=if(compact)44.dp else 60.dp,height=if(compact)62.dp else 84.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha=.09f)),contentAlignment=Alignment.Center){
+                        if(image!=null)AsyncImage(model=posterModel(image,160,240),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
+                        else Icon(Icons.Default.VideoLibrary,null,tint=silver)
+                    }
+                    Column(Modifier.weight(1f)){
+                        val story=if(finalEpisode)nextTitle.orEmpty() else title
+                        Text(story,style=AddisScript.style(story,AddisType.subtitle),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(if(finalEpisode)nextGenre.orEmpty() else "Episode "+(episode+1),style=AddisType.caption,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        FilledTonalButton(onClick=if(finalEpisode)onWatchNext else onNext,colors=ButtonDefaults.filledTonalButtonColors(containerColor=silver,contentColor=Color(0xFF101318))){
+                            Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(if(finalEpisode)"Watch next" else "Next episode")
+                        }
+                    }
+                }
+            }
+            if(!finalEpisode){
+                if(autoNext){
+                    Text("Next episode in ${countdown.coerceAtLeast(0)}",style=AddisType.caption,color=AddisCinema.muted)
+                    LinearProgressIndicator(progress={(3-countdown).coerceIn(0,3)/3f},modifier=Modifier.fillMaxWidth().height(2.dp),color=silver,trackColor=Color.White.copy(alpha=.15f))
+                }
+                TextButton(onClick=onAutoNext){Text(if(autoNext)"Pause autoplay" else "Enable autoplay",color=silver)}
+            }else{
+                TextButton(onClick=onDiscover,modifier=Modifier.heightIn(min=48.dp)){Text("Discover stories",color=silver);Spacer(Modifier.width(6.dp));Icon(Icons.Default.ChevronRight,null,tint=silver,modifier=Modifier.size(18.dp))}
+            }
+        }
+    }
+}
+
 private fun timeLabel(ms:Long):String {
     val s=ms.coerceAtLeast(0)/1000
     return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60)
@@ -98,6 +157,7 @@ private fun timeLabel(ms:Long):String {
     player:ExoPlayer, episode:Int, episodes:Int, cinema:Boolean,
     title:String, genre:String, description:String, seriesId:String, posterUrl:String?, saved:Boolean, onSave:(Boolean)->Unit,onDetails:()->Unit,
     loading:Boolean, ended:Boolean, nextCountdown:Int, onReplay:()->Unit, savePending:Boolean,
+    finaleTitle:String?,finaleGenre:String?,finalePoster:String?,onFinaleNext:()->Unit,onFinaleDiscover:()->Unit,onReplaySeries:()->Unit,
     onOverlayChanged:(Boolean)->Unit, onSubtitleInset:(Float)->Unit,
     quality:String, speed:Float, subtitles:Boolean, fill:Boolean, autoNext:Boolean,
     onCinema:()->Unit, onPrevious:()->Unit,onNext:()->Unit,onEpisodes:()->Unit,
@@ -182,7 +242,7 @@ private fun timeLabel(ms:Long):String {
     DisposableEffect(player){onDispose{latestOverlay(false)}}
     BackHandler(enabled=clean&&!social.commentsOpen&&!social.shareOpen&&!settings){clean=false;interact()}
     BoxWithConstraints(modifier.fillMaxSize()){
-        val showStory=!clean||ended
+        val showStory=!clean&&!ended
         val geometry=PrestigePolicy.geometry(maxWidth.value,maxHeight.value,LocalDensity.current.fontScale,showStory)
         val wideShort=geometry.wideShort
         val compact=geometry.compact
@@ -259,25 +319,11 @@ private fun timeLabel(ms:Long):String {
             Box(Modifier.fillMaxWidth().height(if(compact)146.dp else 214.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.45f),Color.Black.copy(alpha=.88f)))))
         }
         // Keep the center playback cluster centered, independent of editorial height.
-        if(ended){
-            Box(Modifier.align(Alignment.Center).padding(start=16.dp,end=if(compact)16.dp else 64.dp,bottom=if(wideShort)64.dp else if(compact)108.dp else 76.dp)){
-                Column(Modifier.background(Color(0xDD101318),RoundedCornerShape(20.dp)).padding(if(compact)8.dp else 14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 6.dp)){
-                    if(episode<episodes&&posterUrl!=null&&!compact){
-                        Row(Modifier.widthIn(max=224.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                            AsyncImage(model=posterModel(posterUrl,160,240),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(width=44.dp,height=62.dp).clip(RoundedCornerShape(8.dp)))
-                            Column(Modifier.weight(1f)){Text("UP NEXT",style=AddisType.caption,color=AddisCinema.muted);Text(title,style=AddisScript.style(title,AddisType.action),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis);Text("Episode "+(episode+1),style=AddisType.caption,color=silver)}
-                        }
-                    }else Text(if(episode<episodes)"Episode complete" else "Series complete",style=AddisType.subtitle,color=Color.White)
-                    if(episode<episodes){
-                        Text(if(autoNext) "Next episode · $nextCountdown" else "Continue the story",color=AddisCinema.muted,style=AddisType.caption)
-                        LinearProgressIndicator(progress={if(autoNext)(3-nextCountdown).coerceIn(0,3)/3f else 0f},modifier=Modifier.width(110.dp).height(2.dp),color=silver,trackColor=Color.White.copy(alpha=.15f))
-                        FilledTonalButton(onClick=onNext,colors=ButtonDefaults.filledTonalButtonColors(containerColor=silver,contentColor=Color(0xFF101318))){Icon(Icons.Default.PlayArrow,null);Text("Next episode")}
-                        if(!compact)TextButton(onClick=onAutoNext){Text(if(autoNext)"Pause autoplay" else "Enable autoplay",color=silver)}
-                    }
-                    TextButton(onClick=onReplay){Icon(Icons.Default.Replay,null,tint=silver);Spacer(Modifier.width(6.dp));Text("Replay",color=silver)}
-                }
-            }
-        }else AnimatedVisibility(controlVisible&&!modalOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
+        AnimatedVisibility(ended&&!modalOpen,Modifier.matchParentSize(),enter=fadeIn(tween(if(reduced)0 else 380)),exit=fadeOut(tween(fade))){
+            SignatureFinale(title,posterUrl,episode,episodes,autoNext,nextCountdown,finaleTitle,finaleGenre,finalePoster,
+                onReplay,onReplaySeries,onNext,onAutoNext,onFinaleNext,onFinaleDiscover)
+        }
+        if(!ended) AnimatedVisibility(controlVisible&&!modalOpen,Modifier.align(Alignment.Center).padding(bottom=geometry.controlBottom.dp),enter=centerEnter,exit=centerExit){
             // Visual only: the common video gesture surface handles both single and double taps.
             // Keeping this glyph non-interactive avoids swallowing a double tap over the center.
             Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(48.dp))
@@ -287,7 +333,7 @@ private fun timeLabel(ms:Long):String {
             Row(Modifier.fillMaxWidth().padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 SignatureIconButton(onClick=onCinema,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White,modifier=Modifier.size(24.dp))}
                 Spacer(Modifier.weight(1f))
-                SignatureIconButton(haptic=true,onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
+                if(!ended)SignatureIconButton(haptic=true,onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
@@ -309,7 +355,7 @@ private fun timeLabel(ms:Long):String {
         AnimatedVisibility(showStory&&compact,Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),enter=footerEnter,exit=footerExit){
             CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
         }
-        if(showStory||controlVisible){
+        if(!ended&&(showStory||controlVisible)){
             PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){

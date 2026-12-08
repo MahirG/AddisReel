@@ -782,10 +782,29 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 }, onEpisodeCompleted = {
                                     if (episode < selected.episodes) selectEpisode(episode + 1)
                                 }, onExitCinema = { cinemaMode = false; tab = 1 }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
+                                    val nextStory=remember(catalog,selected.id,selected.genre,episode,ended,libraryCompletionRevision,personalizedDiscovery,remoteCatalogAvailable){
+                                        if(!ended||episode<selected.episodes||!remoteCatalogAvailable)null else {
+                                            val candidates=catalog.filter{it.id.isNotBlank()&&it.id!=selected.id&&it.episodes>0}
+                                            val chosen=PrestigePolicy.finaleRecommendation(selected.id,selected.genre,candidates.map{
+                                                PrestigePolicy.FinaleCandidate(it.id,it.genre,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+it.title,emptySet())?.toSet().orEmpty(),it.episodes))
+                                            },personalizedDiscovery)
+                                            candidates.firstOrNull{it.id==chosen}
+                                        }
+                                    }
                                     TitaniumPlayerControls(
                                         player=activePlayer, episode=episode, episodes=selected.episodes, cinema=cinemaMode,
                                         title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,posterUrl=selected.posterUrl,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
                                         onSave={active->requestSaved(selected,active,episode)}, onDetails={detailDrama=selected},
+                                        finaleTitle=nextStory?.title,finaleGenre=nextStory?.genre,finalePoster=nextStory?.posterUrl,
+                                        onFinaleNext={nextStory?.let{selectDrama(it);tab=0}},
+                                        onFinaleDiscover={cinemaMode=false;tab=1;dockVisible=true},
+                                        onReplaySeries={
+                                            if(episode==1)replay() else {
+                                                val firstKey=(selected.id.ifBlank{selected.title})+"_episode_1"
+                                                context.getSharedPreferences("addisreel_playback",android.content.Context.MODE_PRIVATE).edit().remove("position_"+firstKey).remove("duration_"+firstKey).apply()
+                                                selectEpisode(1)
+                                            }
+                                        },
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
                                         onCinema={if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true}, onPrevious={if(episode>1)selectEpisode(episode-1)},
                                         onNext={if(episode<selected.episodes)selectEpisode(episode+1)}, onEpisodes={showEpisodes=true},
