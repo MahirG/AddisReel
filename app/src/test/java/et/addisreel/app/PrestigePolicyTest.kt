@@ -1,0 +1,38 @@
+package et.addisreel.app
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PrestigePolicyTest {
+    @Test fun tallPortraitUsesIndependentRail(){
+        val g=PrestigePolicy.geometry(360f,760f,1f,true)
+        assertFalse(g.compact);assertFalse(g.wideShort);assertEquals(64f,g.footerBottom,0f);assertEquals(.30f,g.subtitleInset,0f)
+    }
+    @Test fun smallAndLargeTextScreensUseCompactLayout(){
+        assertTrue(PrestigePolicy.geometry(320f,480f,1f,true).compact)
+        assertTrue(PrestigePolicy.geometry(360f,760f,1.5f,true).compact)
+        val g=PrestigePolicy.geometry(640f,300f,1f,true)
+        assertTrue(g.wideShort);assertTrue(g.compact);assertEquals(62f,g.footerBottom,0f)
+        assertTrue(g.controlBottom<300f)
+        assertFalse(PrestigePolicy.geometry(380f,220f,1f,true).wideShort)
+    }
+    @Test fun pureCinemaRestoresSubtitleSpace(){
+        val g=PrestigePolicy.geometry(360f,760f,1f,false)
+        assertEquals(.08f,g.subtitleInset,0f);assertEquals(0f,g.controlBottom,0f)
+    }
+    @Test fun autoplayNeverInterruptsAnOverlayOrBackground(){
+        assertTrue(PrestigePolicy.shouldAutoAdvance(true,true,true,false,false,false,true))
+        assertFalse(PrestigePolicy.shouldAutoAdvance(true,true,true,false,true,false,true))
+        assertFalse(PrestigePolicy.shouldAutoAdvance(true,true,true,false,false,true,true))
+        assertFalse(PrestigePolicy.shouldAutoAdvance(true,true,true,false,false,false,false))
+        assertFalse(PrestigePolicy.shouldAutoAdvance(true,true,true,true,false,false,true))
+        assertFalse(PrestigePolicy.shouldAutoAdvance(true,false,true,false,false,false,true))
+    }
+    @Test fun heartBurstRespectsMotionAndSelection(){
+        assertTrue(PrestigePolicy.shouldBurst(false,false,false,false))
+        assertFalse(PrestigePolicy.shouldBurst(true,false,false,false))
+        assertFalse(PrestigePolicy.shouldBurst(false,true,false,false))
+        assertFalse(PrestigePolicy.shouldBurst(false,false,true,false))
+        assertFalse(PrestigePolicy.shouldBurst(false,false,false,true))
+    }
+}
