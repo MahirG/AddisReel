@@ -546,6 +546,23 @@ export default {
           }
           return reply({jobId,status:"queued",message:"Job registered; waiting for an external FFmpeg processor"},202,false);
         }
+        // Owner-only, resumable backfill. It changes identities only, never published media.
+        if(request.method==="GET" && path==="/v1/admin/publication-identities"){
+          const missing=await env.DB.prepare("SELECT e.series_id,e.number FROM episodes e WHERE e.status='published' AND e.licensed=1 AND NOT EXISTS(SELECT 1 FROM publication_video_keys k WHERE k.series_id=e.series_id AND k.episode_number=e.number) ORDER BY e.series_id,e.number LIMIT 100").all();
+          const titles=await env.DB.prepare("SELECT s.id,s.title FROM series s WHERE s.status='published' AND s.licensed=1 ORDER BY s.id").all();
+          return reply({missingEpisodes:missing.results||[],publishedTitles:titles.results||[]},200,false);
+        }
+        if(request.method==="POST" && path==="/v1/admin/publication-identities/backfill"){
+          const d=await inputJSON(request);
+          if(!idOK(d.seriesId)||!Number.isSafeInteger(d.number)||d.number<1)return fail("Invalid episode identity",400,false);
+          const row=await env.DB.prepare("SELECT e.media_prefix,s.title FROM episodes e JOIN series s ON s.id=e.series_id WHERE e.series_id=? AND e.number=? AND e.status='published' AND e.licensed=1").bind(d.seriesId,d.number).first();
+          if(!row||!row.media_prefix)return fail("Published episode not found",404,false);
+          let hashes;
+          try{hashes=await videoDigests(env,d.seriesId,d.number,row.media_prefix);}
+          catch(error){console.error("Backfill identity failed",error);return fail("Unable to verify stored video. Manual identity review required.",409,false);}
+          await env.DB.batch([seriesClaim(env.DB,d.seriesId,row.title),...hashes.map(hash=>videoClaim(env.DB,d.seriesId,d.number,hash))]);
+          return reply({verified:true,seriesId:d.seriesId,number:d.number,fingerprints:hashes.length},200,false);
+        }
         if (request.method === "GET" && path === "/v1/admin/series") {
           const s=await env.DB.prepare("SELECT * FROM series ORDER BY sort_order,created_at DESC").all();
           const e=await env.DB.prepare("SELECT * FROM episodes ORDER BY series_id,number").all();
@@ -627,6 +644,8 @@ export default {
             "duration_seconds=excluded.duration_seconds,status=excluded.status,licensed=excluded.licensed,updated_at=datetime('now')"
           ).bind(d.seriesId,d.number,d.title,prefix,d.durationSeconds||0,d.status,d.licensed===true?1:0);
           if(d.status==="published" && d.licensed===true){
+            const missing=await env.DB.prepare("SELECT e.series_id,e.number FROM episodes e WHERE e.status='published' AND e.licensed=1 AND NOT (e.series_id=? AND e.number=?) AND NOT EXISTS(SELECT 1 FROM publication_video_keys k WHERE k.series_id=e.series_id AND k.episode_number=e.number) LIMIT 1").bind(d.seriesId,d.number).first();
+            if(missing)return fail("Publication locked until the existing catalog has been fingerprinted.",409,false);
             let digests;
             try{digests=await videoDigests(env,d.seriesId,d.number,prefix);}
             catch(error){console.error("Publication fingerprint failed",error);return fail("Video identity could not be verified. Keep this episode as a draft and retry.",409,false);}
