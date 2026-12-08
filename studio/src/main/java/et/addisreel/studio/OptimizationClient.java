@@ -40,8 +40,15 @@ final class OptimizationClient {
         }
         return null;
     }
+    private static final class ApiError extends IOException {
+        final int status;
+        ApiError(int status,String message){super(message);this.status=status;}
+    }
     static void sync(Context ctx) throws IOException{
-        JSONObject data=request("/v1/admin/optimization/jobs","GET",null);
+        JSONObject data;
+        boolean advanced=true;
+        try{data=request("/v1/admin/processing-jobs","GET",null);}
+        catch(ApiError error){if(error.status!=404)throw error;advanced=false;data=request("/v1/admin/optimization/jobs","GET",null);}
         JSONArray rows=data.optJSONArray("jobs");
         if(rows==null)throw new IOException("Invalid processing queue response");
         JSONArray safe=new JSONArray();
@@ -61,6 +68,7 @@ final class OptimizationClient {
             try{
                 compact.put("series_id",series);compact.put("episode_number",episode);
                 compact.put("status",state);
+                if(advanced){compact.put("protocol","titanium-v2");compact.put("jobId",r.optString("id"));compact.put("stalled",r.optInt("stalled",0));compact.put("progress",Math.max(0,Math.min(100,r.optInt("progress",0))));}
                 compact.put("original_bytes",Math.max(0,r.optLong("original_bytes")));
                 compact.put("optimized_bytes",Math.max(0,r.optLong("optimized_bytes")));
                 compact.put("updated_at",r.optString("updated_at",""));
@@ -87,17 +95,25 @@ final class OptimizationClient {
     }
     static String stateLabel(String state){
         switch(state){
-            case "queued":return "Waiting for your Windows video optimizer";
-            case "processing":return "Optimizing video on your Windows PC";
+            case "queued":return "Waiting for the connected FFmpeg processor";
+            case "processing":return "Optimizing video on the connected processor";
             case "ready":return "Optimized video verified and ready to review";
             case "original":return "Original retained: compression was not beneficial";
             case "failed":return "Video optimization failed; original file is safe";
             default:return "Awaiting processing status";
         }
     }
-    static void retry(String series,int episode) throws IOException{
+    static void retry(Context ctx,String series,int episode) throws IOException{
         if(series==null||!series.matches("[a-z0-9][a-z0-9-]{0,63}")||episode<1||episode>10000)
             throw new IOException("Invalid episode selection");
+        JSONObject job=matching(ctx,series,episode);
+        if(job!=null&&"titanium-v2".equals(job.optString("protocol"))){
+            String id=job.optString("jobId");
+            if(!id.matches("[a-f0-9-]{36}"))throw new IOException("Refresh processing status first");
+            JSONObject response=request("/v1/admin/processing-jobs/"+id+"/retry","POST",new JSONObject());
+            if(!response.optBoolean("requeued"))throw new IOException("Retry not confirmed");
+            return;
+        }
         JSONObject payload=new JSONObject();
         try{payload.put("seriesId",series);payload.put("episodeNumber",episode);}
         catch(Exception error){throw new IOException(error);}
@@ -124,7 +140,7 @@ final class OptimizationClient {
         }
         try{
             int code=conn.getResponseCode();
-            if(code<200||code>=300)throw new IOException(code==401?
+            if(code<200||code>=300)throw new ApiError(code,code==401?
                 "Sign in to Studio to see processing updates":"Processor API HTTP "+code);
             ByteArrayOutputStream output=new ByteArrayOutputStream();
             try(InputStream in=conn.getInputStream()){
