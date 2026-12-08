@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.sp
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit
 ){
     var menu by remember{mutableStateOf(false)}
+    val identity=LocalViewerIdentity.current
     val p=AddisColors.current
     Row(Modifier.fillMaxWidth().background(p.background.copy(alpha=.97f))
         .padding(horizontal=12.dp,vertical=4.dp).heightIn(min=56.dp),
@@ -129,6 +130,10 @@ import androidx.compose.ui.unit.sp
         Box{
             AddisIconAction(onClick={menu=true}){Icon(Icons.Outlined.Menu,stringResource(R.string.studio_menu),tint=p.accent)}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                if(identity.enabled){
+                    DropdownMenuItem(text={Text(if(identity.email==null)"Sign in / Create account" else "My account")},leadingIcon={Icon(Icons.Outlined.Person,null)},onClick={menu=false;identity.open()})
+                    HorizontalDivider()
+                }
                 TitaniumMenuEntry(R.string.nav_home,Icons.Outlined.Home){menu=false;onHome()}
                 TitaniumMenuEntry(R.string.nav_library,Icons.Outlined.BookmarkBorder){menu=false;onLibrary()}
                 TitaniumMenuEntry(R.string.premium_section_premieres,Icons.Outlined.NotificationsNone){menu=false;onPremieres()}
