@@ -17,12 +17,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,13 +47,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -240,11 +245,14 @@ internal fun shortCount(n:Long):String=when{
         Icon(Icons.Filled.ChevronRight,null,tint=AddisCinema.muted)
     }
 }
+/** A strict cap relative to the modal's measured, inset-aware available height. */
+internal fun cinemaCommentSheetHeight(availableHeight:Float):Float=availableHeight.coerceAtLeast(0f)*0.5f
+
 private data class SocialComment(val id:String,val parent:String,val author:String,val body:String,val status:String,val own:Boolean,val likes:Int,val liked:Boolean,val createdAt:Long){
     companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1,j.optLong("created_at",0))}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun CinemaCommentsSheet(state:CinemaSocialState,player:ExoPlayer,series:String,episode:Int){
+@Composable internal fun CinemaCommentsSheet(state:CinemaSocialState,series:String,episode:Int){
     if(!state.commentsOpen||series.isBlank())return
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -268,12 +276,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     val listState=rememberLazyListState()
     var focusRequest by remember{mutableIntStateOf(0)}
     LaunchedEffect(focusRequest){if(focusRequest>0){composerFocus.requestFocus();keyboard?.show()}}
-    val lifecycle=LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(player){
-        val wasPlaying=player.playWhenReady
-        player.pause()
-        onDispose{if(wasPlaying&&lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))runCatching{if(player.playbackState!=androidx.media3.common.Player.STATE_ENDED)player.play()}}
-    }
+    // The conversation overlay never owns playback. Preserve the user's play/pause choice.
     suspend fun load(offset:Int){
         val result=CinemaSocialApi.request(context,base+"/comments?sort=$sort&offset=$offset")
         val array=result.getJSONArray("comments")
@@ -297,32 +300,47 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
         }
     }
     MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-        ModalBottomSheet(onDismissRequest={state.commentsOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),dragHandle=null){
-            BoxWithConstraints(Modifier.fillMaxWidth().imePadding()){
-                val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
-                val compact=maxHeight<340.dp||keyboardVisible
-                val sheetHeight=if(compact)maxHeight else maxHeight*0.84f
+        val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
+        val reducedMotion=AddisMotion.isReduced()
+        var closing by remember{mutableStateOf(false)}
+        var sortMenu by remember{mutableStateOf(false)}
+        fun closeSheet(){
+            if(closing)return
+            closing=true
+            keyboard?.hide()
+            if(reducedMotion){state.commentsOpen=false;return}
+            scope.launch{try{sheetState.hide()}finally{state.commentsOpen=false}}
+        }
+        ModalBottomSheet(onDismissRequest={state.commentsOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=sheetState,dragHandle=null){
+            // Material3 handles the modal's IME insets. Use its remaining layout
+            // constraints, not a cached display height or a second IME padding.
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                val sheetHeight=cinemaCommentSheetHeight(maxHeight.value).dp
+                val compact=sheetHeight<260.dp
+                val tiny=sheetHeight<160.dp
                 Column(Modifier.fillMaxWidth().height(sheetHeight)){
-                    Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.Center){Box(Modifier.width(34.dp).height(4.dp).background(Color(0xFF8996AA),RoundedCornerShape(50)))}
-                    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                    if(!tiny)Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.Center){Box(Modifier.width(32.dp).height(3.dp).background(Color(0xFF8996AA),RoundedCornerShape(50)))}
+                    if(!tiny)Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
-                            Text("Comments",style=if(compact)AddisType.subtitle else AddisType.headline,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text("Episode $episode"+(state.summary?.comments?.let{" · $it comments"}?:""),style=AddisType.caption,color=AddisCinema.muted)
+                            Text("Comments",style=AddisType.subtitle,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            if(!compact)Text("Episode $episode"+(state.summary?.comments?.let{" · $it comments"}?:""),style=AddisType.caption,color=AddisCinema.muted,maxLines=1)
                         }
-                        IconButton(onClick={state.commentsOpen=false}){Icon(Icons.Filled.Close,"Close comments")}
-                    }
-                    if(!compact)Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        FilterChip(selected=sort=="new",onClick={sort="new"},label={Text("Newest")})
-                        FilterChip(selected=sort=="top",onClick={sort="top"},label={Text("Top comments")})
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Filled.Refresh,"Refresh comments",tint=AddisCinema.accent)}
+                        Box{
+                            IconButton(onClick={sortMenu=true},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Sort,"Sort comments")}
+                            DropdownMenu(expanded=sortMenu,onDismissRequest={sortMenu=false}){
+                                DropdownMenuItem(text={Text(if(sort=="new")"✓ Newest" else "Newest")},onClick={sortMenu=false;sort="new"})
+                                DropdownMenuItem(text={Text(if(sort=="top")"✓ Top comments" else "Top comments")},onClick={sortMenu=false;sort="top"})
+                                DropdownMenuItem(text={Text("Refresh comments")},enabled=!loading,onClick={sortMenu=false;refresh++})
+                            }
+                        }
+                        IconButton(onClick={closeSheet()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Close comments")}
                     }
                     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp),color=AddisCinema.accent)
-                    if(notice.isNotBlank())Row(Modifier.padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){Text(notice,Modifier.weight(1f),style=AddisType.caption,color=AddisCinema.muted);TextButton(onClick={refresh++},enabled=!loading){Text("Retry")}}
                     val byParent=remember(rows){rows.groupBy{it.parent}}
                     val ids=remember(rows){rows.map{it.id}.toSet()}
                     val roots=remember(rows){rows.filter{it.parent.isBlank()||it.parent !in ids}}
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f),state=listState,contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)){
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f),state=listState,contentPadding=PaddingValues(horizontal=14.dp,vertical=4.dp)){
+                        if(notice.isNotBlank())item(key="comment-notice"){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(notice,Modifier.weight(1f),style=AddisType.caption,color=AddisCinema.muted);TextButton(onClick={refresh++},enabled=!loading){Text("Retry")}}}
                         if(rows.isEmpty()&&!loading&&notice.isBlank())item{
                             Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
                                 Icon(Icons.Filled.ChatBubbleOutline,null,tint=AddisCinema.muted,modifier=Modifier.size(32.dp))
@@ -338,8 +356,10 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                         Icon(if(root.id in expandedThreads)Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,null,modifier=Modifier.size(16.dp))
                                         Text(if(root.id in expandedThreads)"Hide replies" else "View ${children.size} loaded replies")
                                     }
-                                    if(root.id in expandedThreads)children.forEach{c->
+                                    AnimatedVisibility(visible=root.id in expandedThreads,enter=if(reducedMotion)EnterTransition.None else fadeIn(tween(160))+expandVertically(tween(220,easing=FastOutSlowInEasing)),exit=if(reducedMotion)ExitTransition.None else fadeOut(tween(120))+shrinkVertically(tween(180,easing=FastOutSlowInEasing))){
+                                    Column{children.forEach{c->
                                         PrestigeCommentRow(c,true,sending,onLike={mutate("/comments/${c.id}/like","PUT",JSONObject().put("active",!c.liked))},onReply={reply=c;edit=null;draft="";pendingId=UUID.randomUUID().toString();focusRequest++},onEdit={edit=c;reply=null;draft=c.body;focusRequest++},onDelete={delete=c},onReport={report=c})
+                                    }}
                                     }
                                 }
                                 HorizontalDivider(color=Color(0xFF394555).copy(alpha=.6f))
@@ -348,13 +368,15 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                         if(next>=0)item{TextButton(enabled=!loading,onClick={scope.launch{loading=true;try{load(next)}catch(e:CancellationException){throw e}catch(_:Exception){notice="Could not load more comments."}finally{loading=false}}}){Text("Load more comments")}}
                     }
                     Surface(color=Color(0xFF1A1F27),shadowElevation=8.dp,modifier=Modifier.fillMaxWidth()){
-                        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            if(reply!=null||edit!=null)Row(Modifier.fillMaxWidth().background(Color(0xFF232933),RoundedCornerShape(12.dp)).padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(tiny)2.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            AnimatedVisibility(visible=!tiny&&(reply!=null||edit!=null),enter=if(reducedMotion)EnterTransition.None else fadeIn(tween(160))+expandVertically(tween(220,easing=FastOutSlowInEasing)),exit=if(reducedMotion)ExitTransition.None else fadeOut(tween(120))+shrinkVertically(tween(180,easing=FastOutSlowInEasing))){
+                            Row(Modifier.fillMaxWidth().background(Color(0xFF232933),RoundedCornerShape(12.dp)).padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){
-                                    Text(if(edit!=null)"Editing your comment" else "Replying to "+reply?.author,style=AddisType.metadata,color=AddisCinema.accent,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                    if(!compact)Text((edit?:reply)?.body.orEmpty(),style=AddisType.caption,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    Text(if(edit!=null)"Editing your comment" else "Replying to "+reply?.author.orEmpty(),style=AddisType.metadata,color=AddisCinema.accent,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    if(!compact&&!tiny)Text((edit?:reply)?.body.orEmpty(),style=AddisType.caption,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 }
-                                IconButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()}){Icon(Icons.Filled.Close,"Cancel edit or reply",modifier=Modifier.size(18.dp))}
+                                IconButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Cancel edit or reply",modifier=Modifier.size(18.dp))}
+                            }
                             }
                             fun submit(){
                                 if(draft.isBlank()||sending)return
@@ -370,10 +392,11 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                 }
                             }
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                Box(Modifier.size(34.dp).background(Color(0xFF394555),CircleShape),contentAlignment=Alignment.Center){Icon(Icons.Filled.Person,null,tint=AddisCinema.accent,modifier=Modifier.size(20.dp))}
-                                BasicTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f).focusRequester(composerFocus),enabled=!sending,textStyle=AddisScript.style(draft,AddisType.description).copy(color=AddisCinema.text),cursorBrush=SolidColor(AddisCinema.accent),maxLines=if(compact)2 else 4,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}),decorationBox={inner->
-                                    Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Color(0xFF232933),RoundedCornerShape(24.dp)).padding(horizontal=14.dp,vertical=12.dp),contentAlignment=Alignment.CenterStart){
-                                        if(draft.isEmpty())Text(if(reply!=null)"Write a reply…" else "Add a comment…",style=AddisType.description,color=AddisCinema.muted)
+                                if(tiny&&(reply!=null||edit!=null))IconButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Cancel edit or reply",modifier=Modifier.size(18.dp))}
+                                if(!compact)Box(Modifier.size(34.dp).background(Color(0xFF394555),CircleShape),contentAlignment=Alignment.Center){Icon(Icons.Filled.Person,null,tint=AddisCinema.accent,modifier=Modifier.size(20.dp))}
+                                BasicTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f).focusRequester(composerFocus),enabled=!sending,textStyle=AddisScript.style(draft,AddisType.description).copy(color=AddisCinema.text),cursorBrush=SolidColor(AddisCinema.accent),maxLines=if(compact)1 else 2,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}),decorationBox={inner->
+                                    Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Color(0xFF232933),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
+                                        if(draft.isEmpty())Text(if(edit!=null)"Edit comment…" else if(reply!=null)"Reply to "+reply?.author.orEmpty()+"…" else "Add a comment…",style=AddisType.description,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
                                         inner()
                                     }
                                 })
@@ -381,7 +404,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                     if(sending)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
                                 }
                             }
-                            if(draft.length>=450)Text("${draft.length}/500",style=AddisType.caption,color=AddisCinema.muted,modifier=Modifier.align(Alignment.End))
+                            if(draft.length>=450&&!tiny)Text("${draft.length}/500",style=AddisType.caption,color=AddisCinema.muted,modifier=Modifier.align(Alignment.End))
                         }
                     }
                 }
