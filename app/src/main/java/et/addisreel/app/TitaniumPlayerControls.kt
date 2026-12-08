@@ -95,10 +95,19 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
 }
 
 /** Monochrome version of the official ribbon; decorative and never touchable. */
-@Composable private fun CinemaBrandWatermark(modifier:Modifier){
+@Composable private fun CinemaBrandWatermark(modifier:Modifier,reverse:Boolean=false){
     val white=Color.White.copy(alpha=PrestigePolicy.watermarkOpacity)
     val shadow=Color.Black.copy(alpha=PrestigePolicy.watermarkShadowOpacity)
-    Box(modifier.size(PrestigePolicy.watermarkHeight.dp).clearAndSetSemantics{}){
+    Row(modifier.widthIn(max=PrestigePolicy.watermarkWidth.dp).height(PrestigePolicy.watermarkHeight.dp).clearAndSetSemantics{},
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+        if(!reverse)CinemaWatermarkRibbon(white,shadow)
+        Text("AddisReel",color=white,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Clip,
+            style=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(color=shadow,offset=Offset(1f,1f),blurRadius=2f)))
+        if(reverse)CinemaWatermarkRibbon(white,shadow)
+    }
+}
+@Composable private fun CinemaWatermarkRibbon(white:Color,shadow:Color){
+    Box(Modifier.size(PrestigePolicy.watermarkHeight.dp)){
         Image(painterResource(R.drawable.ic_addisreel_mark),null,
             modifier=Modifier.matchParentSize().offset(x=.7.dp,y=.7.dp),colorFilter=ColorFilter.tint(shadow))
         Image(painterResource(R.drawable.ic_addisreel_mark),null,
@@ -331,9 +340,12 @@ private fun timeLabel(ms:Long):String {
         var footerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
         var headerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
         val watermarkHeader=if(headerHeightPx>0)with(density){headerHeightPx.toDp().value} else 56f
-        val watermarkFooter=if(compact&&occupiedBottomPx>0)with(density){occupiedBottomPx.toDp().value}
-            else if(footerHeightPx>0)with(density){footerHeightPx.toDp().value} else if(compact)190f else 118f
-        val watermarkPlacement=PrestigePolicy.watermarkPlacement(maxHeight.value,watermarkHeader,watermarkFooter)
+        val watermarkFooter=if(footerHeightPx>0)with(density){footerHeightPx.toDp().value} else 118f
+        // Lower-right sits above the full measured reaction rail, not on top of its buttons.
+        val watermarkStack=if(occupiedBottomPx>0)with(density){occupiedBottomPx.toDp().value}
+            else maxHeight.value-PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom)
+        val watermarkPlacement=PrestigePolicy.watermarkPlacement(maxHeight.value,watermarkHeader,
+            PrestigePolicy.watermarkBottomInset(watermarkFooter,watermarkStack,showStory))
         val volumeBottom=if(occupiedBottomPx>0)
             PrestigePolicy.measuredVolumeBottom(maxHeight.value,with(density){occupiedBottomPx.toDp().value}).dp
             else PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
@@ -449,10 +461,10 @@ private fun timeLabel(ms:Long):String {
         }
         // Decorative, non-interactive player overlays. Keep them independent of control visibility.
         if(!ended&&!modalOpen){
-            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=48.dp)
+            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=160.dp)
                 CinemaBrandWatermark(Modifier.align(Alignment.TopStart).padding(start=edge,top=watermarkPlacement.top.dp))
             if(watermarkPlacement.showLower&&maxWidth>=48.dp)
-                CinemaBrandWatermark(Modifier.align(Alignment.BottomStart).padding(start=edge,bottom=watermarkPlacement.bottom.dp))
+                CinemaBrandWatermark(Modifier.align(Alignment.BottomEnd).padding(end=edge,bottom=watermarkPlacement.bottom.dp),reverse=true)
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             val volume=levelHud==PrestigePolicy.Adjustment.VOLUME

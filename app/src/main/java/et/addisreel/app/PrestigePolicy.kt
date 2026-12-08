@@ -39,6 +39,9 @@ internal object PrestigePolicy {
     const val watermarkShadowOpacity=.26f
     const val watermarkHeight=28f
     const val watermarkGap=8f
+    const val watermarkWidth=132f
+    fun watermarkBottomInset(footer:Float,occupiedStack:Float,showStory:Boolean):Float =
+        if(showStory)maxOf(footer,occupiedStack) else footer
     data class WatermarkPlacement(val top:Float,val bottom:Float,val showLower:Boolean)
     fun watermarkPlacement(height:Float,header:Float,footer:Float):WatermarkPlacement {
         val top=header.coerceAtLeast(0f)+watermarkGap
