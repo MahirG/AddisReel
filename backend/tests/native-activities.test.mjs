@@ -55,7 +55,7 @@ test("Studio always shows upload details above content and pins progress in Acti
   assert.match(screen,/transferTitle\.setText\("● EPISODE "/);
   assert.match(screen,/transferText\.setText\(mb\(sending\)/);
   assert.match(screen,/pauseButton\.setOnClickListener/);
-  assert.match(screen,/uploadButton\.setText\(done\?"Upload MP4":"View upload"\)/);
+  assert.match(screen,/uploadButton\.setText\(done\?"Upload movie":"View upload"\)/);
   assert.match(screen,/openActivityCenter\(\);\s*return;\s*}\s*String current=/);
   assert.match(center,/dialogRoot\.addView\(active/);
   assert.match(center,/dialogRoot\.addView\(scroll/);
@@ -72,4 +72,15 @@ test("Invalid multipart sessions can restart without losing chosen episode and f
   assert.match(store,/static synchronized void resetMultipartSession/);
   assert.match(store,/current\.remove\("uploadId"\)/);
   assert.match(store,/current\.put\("confirmedBytes",0\)/);
+});
+
+test("Native uploader negotiates advanced protocol without switching existing sessions",()=>{
+ const engine=java("UploadEngine"),store=java("UploadStore");
+ assert.match(engine,/\/v1\/admin\/upload-capabilities/);
+ assert.match(engine,/\/v1\/admin\/upload-drafts/);
+ assert.match(engine,/X-Upload-SHA256/);
+ assert.match(engine,/\/v1\/admin\/multipart\//);
+ assert.match(engine,/\/v1\/admin\/uploads\//);
+ assert.match(store,/"protocol","requestId","episodeNumber"/);
+ assert.match(engine,/\/v1\/admin\/processing-jobs/);
 });
