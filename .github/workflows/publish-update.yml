@@ -171,11 +171,16 @@ jobs:
         run: |
           set -euo pipefail
           ROOT=https://addisreel-catalog.eddieaman475.workers.dev
-          bash .github/scripts/live-premiere-v170.sh
+          bash -x .github/scripts/live-premiere-v170.sh
           curl --retry 3 -fsS "$ROOT/health/ready" | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["status"]=="ok" and "publication-identities" in x["checks"]'
           curl --retry 3 -fsS "$ROOT/v1/social/series-mwsex8o2/1/comments" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin)["comments"],list)'
-          test "$(curl -sS -o /dev/null -w '%{http_code}' "$ROOT/admin")" = 302
-          test "$(curl -sS -o /dev/null -w '%{http_code}' "$ROOT/v1/admin/social/comments")" = 401
+          # The Studio root intentionally serves the sign-in shell; protected data APIs require authentication.
+          curl --retry 3 -fsS "$ROOT/admin" -o "$RUNNER_TEMP/platinum-studio.html"
+          grep -q 'id="loginForm"' "$RUNNER_TEMP/platinum-studio.html" || { echo "::error::Studio login shell missing"; exit 1; }
+          for endpoint in /v1/admin/upload-capabilities /v1/admin/social/comments; do
+            status="$(curl -sS -o /dev/null -w '%{http_code}' "$ROOT$endpoint")"
+            test "$status" = 401 || { echo "::error::$endpoint expected unauthorized (401), got $status"; exit 1; }
+          done
           curl --retry 3 -fsS https://addisreel-updates.eddieaman475.workers.dev/v1/latest | python3 -c 'import json,sys;assert json.load(sys.stdin)["versionCode"]==49'
       - name: Confirm Phase 3 launch scheduler and Premium update readiness for Build 26
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/addisreel-creator-studio-phase3-premieres'
