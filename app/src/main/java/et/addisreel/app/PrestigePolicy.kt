@@ -40,5 +40,13 @@ internal object PrestigePolicy {
         when{deltaY < -threshold && episode<episodes->1;deltaY > threshold && episode>1->-1;else->0}
     fun adjustedLevel(start:Float,delta:Float,span:Float,min:Float=0f):Float =
         (start+delta/span.coerceAtLeast(1f)).coerceIn(min,1f)
+    data class FinaleCandidate(val id:String,val genre:String,val completed:Boolean)
+    fun finaleRecommendation(currentId:String,genre:String,candidates:List<FinaleCandidate>,personalized:Boolean):String? {
+        val eligible=candidates.filter{it.id.isNotBlank()&&it.id!=currentId}
+        if(!personalized)return eligible.firstOrNull()?.id
+        return eligible.filterNot{it.completed}.let{unseen->
+            unseen.firstOrNull{genre.isNotBlank()&&it.genre.equals(genre,ignoreCase=true)}?:unseen.firstOrNull()?:eligible.firstOrNull{genre.isNotBlank()&&it.genre.equals(genre,ignoreCase=true)}?:eligible.firstOrNull()
+        }?.id
+    }
     fun shouldBurst(liked:Boolean,busy:Boolean,reduced:Boolean,clean:Boolean):Boolean = !liked&&!busy&&!reduced&&!clean
 }
