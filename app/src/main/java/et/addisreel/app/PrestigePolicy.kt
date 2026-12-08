@@ -2,6 +2,11 @@ package et.addisreel.app
 
 /** Pure layout/interaction decisions used by the Cinema Prestige overlay. */
 internal object PrestigePolicy {
+    const val railWidth=56f
+    const val railGap=4f
+    const val railActionHeight=56f
+    const val edgeInset=16f
+    fun railBottom(footerBottom:Float):Float = footerBottom+48f
     data class Geometry(val compact:Boolean,val wideShort:Boolean,val footerBottom:Float,val controlBottom:Float,val subtitleInset:Float)
     fun geometry(width:Float,height:Float,fontScale:Float,showStory:Boolean):Geometry {
         val w=width.coerceAtLeast(1f)
