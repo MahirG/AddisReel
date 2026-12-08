@@ -31,6 +31,18 @@ class PrestigePolicyTest {
         assertEquals(g.footerBottom+48f,PrestigePolicy.railBottom(g.footerBottom),0f)
         assertTrue(PrestigePolicy.railBottom(g.footerBottom)+4*PrestigePolicy.railActionHeight+3*PrestigePolicy.railGap<830f)
     }
+    @Test fun watermarkChangesToDistinctSafePairEveryThirtySeconds(){
+        assertEquals(30000L,PrestigePolicy.WATERMARK_INTERVAL_MS)
+        assertEquals(6,PrestigePolicy.watermarkPairs(true,true).size)
+        val current=0 to 3
+        for(i in -20..20){
+            val next=PrestigePolicy.nextWatermarkPair(current,true,true,i)
+            assertNotEquals(current,next)
+            assertNotEquals(next.first%2,next.second%2)
+            assertTrue(next in PrestigePolicy.watermarkPairs(true,true))
+        }
+        assertEquals(1 to 2,PrestigePolicy.nextWatermarkPair(current,true,false,0))
+    }
     @Test fun rightWatermarkClearsReactionRail(){
         assertEquals(360f,PrestigePolicy.watermarkBottomInset(118f,360f,true),0f)
         assertEquals(118f,PrestigePolicy.watermarkBottomInset(118f,360f,false),0f)
