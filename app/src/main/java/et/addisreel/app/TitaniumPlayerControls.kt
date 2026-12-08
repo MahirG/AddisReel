@@ -98,16 +98,11 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
 @Composable private fun CinemaBrandWatermark(modifier:Modifier){
     val white=Color.White.copy(alpha=PrestigePolicy.watermarkOpacity)
     val shadow=Color.Black.copy(alpha=PrestigePolicy.watermarkShadowOpacity)
-    Row(modifier.width(132.dp).height(PrestigePolicy.watermarkHeight.dp).clearAndSetSemantics{},
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-        Box(Modifier.size(28.dp)){
-            Image(painterResource(R.drawable.ic_addisreel_mark),null,
-                modifier=Modifier.matchParentSize().offset(x=.7.dp,y=.7.dp),colorFilter=ColorFilter.tint(shadow))
-            Image(painterResource(R.drawable.ic_addisreel_mark),null,
-                modifier=Modifier.matchParentSize(),colorFilter=ColorFilter.tint(white))
-        }
-        Text("AddisReel",color=white,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Clip,
-            style=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(color=shadow,offset=Offset(1f,1f),blurRadius=2f)))
+    Box(modifier.size(PrestigePolicy.watermarkHeight.dp).clearAndSetSemantics{}){
+        Image(painterResource(R.drawable.ic_addisreel_mark),null,
+            modifier=Modifier.matchParentSize().offset(x=.7.dp,y=.7.dp),colorFilter=ColorFilter.tint(shadow))
+        Image(painterResource(R.drawable.ic_addisreel_mark),null,
+            modifier=Modifier.matchParentSize(),colorFilter=ColorFilter.tint(white))
     }
 }
 
@@ -454,9 +449,9 @@ private fun timeLabel(ms:Long):String {
         }
         // Decorative, non-interactive player overlays. Keep them independent of control visibility.
         if(!ended&&!modalOpen){
-            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=164.dp)
+            if(maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight&&maxWidth>=48.dp)
                 CinemaBrandWatermark(Modifier.align(Alignment.TopStart).padding(start=edge,top=watermarkPlacement.top.dp))
-            if(watermarkPlacement.showLower&&maxWidth>=164.dp)
+            if(watermarkPlacement.showLower&&maxWidth>=48.dp)
                 CinemaBrandWatermark(Modifier.align(Alignment.BottomStart).padding(start=edge,bottom=watermarkPlacement.bottom.dp))
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
