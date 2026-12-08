@@ -33,7 +33,7 @@ test("Native event journal writes private, capped history and avoids raw credent
   assert.match(client,/CookieManager\.getInstance/);
   assert.match(client,/hadPrevious/);
   assert.match(client,/\/v1\/admin\/processing-jobs/);
-  assert.match(client,/error.status!==404/);
+  assert.match(client,/error\.status!=404/);
 });
 test("Real native multipart encoder journals independent stages and confirmed bytes",()=>{
   const engine=java("UploadEngine");
