@@ -462,33 +462,36 @@ private fun timeLabel(ms:Long):String {
         // Use actual playing time, not wall time while paused or backgrounded.
         // Keep both marks non-interactive and outside all measured control regions.
         val lowerFits=watermarkPlacement.showLower
+        val middleFits=lowerFits&&maxHeight.value-watermarkPlacement.top-watermarkPlacement.bottom>=3*PrestigePolicy.watermarkHeight+2*PrestigePolicy.watermarkGap
         val upperFits=maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight
         val twoAcross=maxWidth.value>=2*(PrestigePolicy.watermarkWidth+PrestigePolicy.edgeInset)
         var pair by remember(seriesId,episode){mutableStateOf(0 to 3)}
         var playedMs by remember(seriesId,episode){mutableLongStateOf(0L)}
-        LaunchedEffect(playing,ended,modalOpen,lowerFits,twoAcross){
+        LaunchedEffect(playing,ended,modalOpen,lowerFits,middleFits,twoAcross){
             if(!playing||ended||modalOpen)return@LaunchedEffect
             while(true){
                 delay(1000)
                 playedMs+=1000L
                 if(playedMs>=PrestigePolicy.WATERMARK_INTERVAL_MS){
                     playedMs=0L
-                    pair=PrestigePolicy.nextWatermarkPair(pair,lowerFits,kotlin.random.Random.nextInt())
+                    pair=PrestigePolicy.nextWatermarkPair(pair,lowerFits,middleFits,kotlin.random.Random.nextInt())
                 }
             }
         }
         if(!ended&&!modalOpen&&upperFits&&maxWidth>=160.dp){
             val safePair=if(!lowerFits&&pair.first>=2)1 to 0 else pair
-            val corners=PrestigePolicy.watermarkPairs(lowerFits)
+            val corners=PrestigePolicy.watermarkPairs(lowerFits,middleFits)
             val current=if(safePair in corners)safePair else corners.first()
             val positions=if(!lowerFits&&!twoAcross)listOf(current.first) else listOf(current.first,current.second)
             positions.forEach{slot->
-                val right=slot==1||slot==3
-                val lower=slot>=2
-                val alignment=when(slot){0->Alignment.TopStart;1->Alignment.TopEnd;2->Alignment.BottomStart;else->Alignment.BottomEnd}
+                val right=slot%2==1
+                val lower=slot in 2..3
+                val middle=slot>=4
+                val midTop=((maxHeight.value-watermarkPlacement.bottom-PrestigePolicy.watermarkHeight+watermarkPlacement.top)/2).dp
+                val alignment=if(lower){if(right)Alignment.BottomEnd else Alignment.BottomStart}else{if(right)Alignment.TopEnd else Alignment.TopStart}
                 CinemaBrandWatermark(
                     Modifier.align(alignment).padding(start=if(right)0.dp else edge,end=if(right)edge else 0.dp,
-                        top=if(lower)0.dp else watermarkPlacement.top.dp,bottom=if(lower)watermarkPlacement.bottom.dp else 0.dp),
+                        top=if(lower)0.dp else if(middle)midTop else watermarkPlacement.top.dp,bottom=if(lower)watermarkPlacement.bottom.dp else 0.dp),
                     reverse=right)
             }
         }
