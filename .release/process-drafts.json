@@ -1,4 +1,5 @@
 {
-  "reason": "Drain December 8 queued draft episodes; verify HLS before readiness",
-  "maxJobs": 6
+  "reason": "Process newest owner test upload movie-bdd988f3; live Worker automatically publishes verified owner-authorized ready episode",
+  "maxJobs": 6,
+  "request": "2026-12-09-owner-auto-publish"
 }
