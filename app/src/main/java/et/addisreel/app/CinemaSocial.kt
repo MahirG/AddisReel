@@ -378,7 +378,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                     }
                                 })
                                 FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=AddisCinema.accent,contentColor=Color(0xFF101318))){
-                                    if(sending)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.ArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
+                                    if(sending)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
                                 }
                             }
                             if(draft.length>=450)Text("${draft.length}/500",style=AddisType.caption,color=AddisCinema.muted,modifier=Modifier.align(Alignment.End))
