@@ -112,7 +112,7 @@ import androidx.compose.ui.unit.sp
     Row(Modifier.fillMaxWidth().background(p.background.copy(alpha=.97f))
         .padding(horizontal=12.dp,vertical=4.dp).heightIn(min=56.dp),
         verticalAlignment=Alignment.CenterVertically){
-        Image(painterResource(R.drawable.ic_addisreel_mark),contentDescription=null,modifier=Modifier.size(34.dp))
+        TitaniumArrivalMark(Modifier.size(34.dp))
         Spacer(Modifier.width(7.dp))
         Text("AddisReel",modifier=Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Medium,
             color=p.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
