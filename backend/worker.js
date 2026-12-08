@@ -1,3 +1,4 @@
+import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
 import { clientScript } from "./client.js";
@@ -587,6 +588,17 @@ export default {
             await env.DB.batch([seriesClaim(env.DB,d.id,d.title),seriesWrite]);
           }else await seriesWrite.run();
           return reply({saved:true,id:d.id},200,false);
+        }
+        if(request.method==="POST" && path==="/v1/admin/upload-drafts"){
+          const d=await inputJSON(request);
+          if(!idOK(d.seriesId)||!textField(d.title,150)||typeof d.requestId!=="string"||! /^[a-f0-9-]{36}$/.test(d.requestId))return fail("Invalid draft request",400,false);
+          if(!await env.DB.prepare("SELECT id FROM series WHERE id=?").bind(d.seriesId).first())return fail("Series not found",404,false);
+          await env.DB.batch(allocateDraftStatements(env.DB,d.requestId,d.seriesId,d.title));
+          const row=await env.DB.prepare("SELECT series_id,episode_number,title FROM upload_draft_requests WHERE request_id=?").bind(d.requestId).first();
+          if(!row||row.series_id!==d.seriesId||row.title!==d.title)return fail("Upload request already belongs to another draft",409,false);
+          const episode=await env.DB.prepare("SELECT status FROM episodes WHERE series_id=? AND number=?").bind(row.series_id,row.episode_number).first();
+          if(!episode||episode.status!=="draft")return fail("Original upload request is no longer a draft",409,false);
+          return reply({seriesId:row.series_id,number:row.episode_number,requestId:d.requestId},200,false);
         }
         if (request.method === "POST" && path === "/v1/admin/episodes") {
           const d=await inputJSON(request);
