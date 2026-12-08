@@ -246,9 +246,10 @@ export default {
         const base = url.origin + "/v1/media/" + e.series_id + "/" + e.number + "/";
         const hls = await env.MEDIA.head(e.media_prefix + "/master.m3u8");
         const mp4 = hls ? null : await env.MEDIA.head(e.media_prefix + "/source.mp4");
-        if (!hls && !mp4) return fail("Episode media is not ready",404);
+        const legacy = hls || mp4 ? null : await env.MEDIA.head(e.media_prefix+"/video.mp4");
+        if (!hls && !mp4 && !legacy) return fail("Episode media is not ready",404);
         return reply({seriesId:e.series_id,episode:e.number,title:e.title,
-          playbackUrl:base + (hls ? "master.m3u8" : "source.mp4"),
+          playbackUrl:base + (hls ? "master.m3u8" : mp4 ? "source.mp4" : "video.mp4"),
           format:hls ? "hls" : "mp4"});
       }
       const media = /^\/v1\/media\/([a-z0-9-]+)\/([1-9][0-9]*)\/(.+)$/.exec(path);
@@ -617,7 +618,7 @@ export default {
             if(!await canStageScheduledRelease(env,d.seriesId))
               return fail("Approve a valid exclusive agreement before publishing the episode",409,false);
             const manifest = await env.MEDIA.get(prefix + "/master.m3u8");
-            const mp4 = manifest ? null : await env.MEDIA.head(prefix + "/source.mp4");
+            const mp4 = manifest ? null : (await env.MEDIA.head(prefix + "/source.mp4") || await env.MEDIA.head(prefix+"/video.mp4"));
             const raw=await env.MEDIA.head(prefix+"/source.bin");
             if(raw){
               const job=await env.DB.prepare("SELECT id FROM video_processing_jobs WHERE series_id=? AND episode_number=? AND source_key=? AND status='ready' ORDER BY updated_at DESC LIMIT 1").bind(d.seriesId,d.number,prefix+"/source.bin").first();
