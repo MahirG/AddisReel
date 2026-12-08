@@ -1173,7 +1173,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 Column(verticalArrangement=Arrangement.spacedBy(3.dp)){AddisSectionTitle("Personal Cinema");Text("Your stories. Your time. Your cinema.",style=AddisType.caption,color=AddisColors.textSecondary)}
                             }
                             item(key="personal-summary"){
-                                PersonalCinemaHeader(personalName,insights,onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},onSaved={libraryFilter="Saved"},onCompleted={libraryFilter="Completed"},onContinue={libraryFilter="Continue"},onHistory={libraryFilter="History"})
+                                PersonalCinemaHeader(personalName,insights,onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},onSaved={libraryFilter="Saved";libraryQuery=""},onCompleted={libraryFilter="Completed";libraryQuery=""},onContinue={libraryFilter="Continue";libraryQuery=""},onHistory={libraryFilter="History";libraryQuery=""})
                             }
                             item(key="personal-filters"){
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
