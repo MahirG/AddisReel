@@ -355,7 +355,11 @@ private fun PremiumPremieres(){
                         }
                     }
                     Text("${event.readyEpisodes} episode(s) prepared for premiere",style=AddisType.caption,color=AddisColors.textSecondary)
-                    FilledTonalButton(onClick={addPremiereCalendarEvent(context,event)},enabled=confirmed&&upcoming,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                    FilledTonalButton(onClick={
+                        val anchor=snapshot
+                        if(anchor!=null&&PremiereSignaturePolicy.validReminder(event.utc,PremiereSignaturePolicy.estimatedNow(anchor.serverUtc,anchor.receivedElapsed,SystemClock.elapsedRealtime()),confirmed))addPremiereCalendarEvent(context,event)
+                        else{refresh++;Toast.makeText(context,"Refreshing the premiere schedule.",Toast.LENGTH_SHORT).show()}
+                    },enabled=confirmed&&upcoming,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
                         Icon(Icons.Default.NotificationsNone,null,Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp));Text("Add calendar reminder")
                     }
