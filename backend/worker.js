@@ -1,4 +1,4 @@
-import { handleSocial } from "./social.js";
+import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -174,6 +174,14 @@ export default {
       }
       if (path.startsWith("/v1/auth/")) return handleAuth(request,env,url);
       if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return handleSocial(request,env,url,playableEpisode,requireAdmin);
+      const watchMatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})\/(\d{1,6})$/.exec(path);
+      if(request.method==="GET"&&watchMatch)return sharePage(env,watchMatch[1],Number(watchMatch[2]),playableEpisode);
+      if(request.method==="GET"&&path==="/admin/social.js")return new Response(moderationClient,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+      if(request.method==="GET"&&path==="/admin/social"){
+        const access=await requireAdmin(request,env,url);
+        if(access.error)return Response.redirect(url.origin+"/admin",302);
+        return new Response(moderationHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'","Referrer-Policy":"no-referrer"}});
+      }
       if (request.method === "GET" && path === "/admin/password-client.js")
         return new Response("window.addisreelPassword={newSalt:"+newSalt.toString()+",deriveProof:"+deriveProof.toString()+"};\n",{
           headers:{"Content-Type":"application/javascript; charset=utf-8",
