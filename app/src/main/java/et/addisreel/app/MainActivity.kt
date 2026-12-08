@@ -1535,16 +1535,16 @@ private fun AddisReelApp() {
         val metered = connectivity.isActiveNetworkMetered
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(buildUponParameters().setMaxVideoBitrate(
-                PlaybackPolicy.maxVideoBitrate("Auto", metered)
+                PlaybackPolicy.resilientBitrate(quality, metered, true, false)
             ))
         }
         // Keep enough video buffered for variable mobile networks without excessive data use.
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                if (metered) 8_000 else 15_000,  // lower memory/data buffering on metered links
-                if (metered) 25_000 else 50_000,
-                1_000, // start playback promptly
-                2_500  // resume after rebuffering
+                if (metered) 18_000 else 25_000,
+                if (metered) 45_000 else 60_000,
+                1_200, // start quickly at a conservative rendition
+                4_000  // recover with more playable runway
             )
             .build()
         // Cache only media bytes actually requested by the viewer.
@@ -1585,12 +1585,28 @@ private fun AddisReelApp() {
     }
     // React to Wi-Fi/mobile handover without replacing the player or losing
     // the current position. Unmetered connections regain unrestricted ABR.
-    LaunchedEffect(player, isMetered, quality) {
+    var buffering by remember(url, episodeKey) { mutableStateOf(true) }
+    var warming by remember(url, episodeKey) { mutableStateOf(true) }
+    var recovering by remember(url, episodeKey) { mutableStateOf(false) }
+    LaunchedEffect(player, isMetered, quality, warming, recovering) {
         val selector = player.trackSelector as? DefaultTrackSelector
-        val bitrateLimit = PlaybackPolicy.maxVideoBitrate(quality, isMetered)
+        val bitrateLimit = PlaybackPolicy.resilientBitrate(quality, isMetered, warming, recovering)
         selector?.setParameters(selector.buildUponParameters().setMaxVideoBitrate(bitrateLimit))
     }
-    var buffering by remember(url, episodeKey) { mutableStateOf(true) }
+    LaunchedEffect(player, buffering) {
+        if (buffering) {
+            delay(2_500L)
+            if (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) recovering = true
+        } else {
+            var stableMs = 0L
+            while (stableMs < 12_000L) {
+                delay(1_000L)
+                if (player.isPlaying) stableMs += 1_000L else stableMs = 0L
+            }
+            warming = false
+            recovering = false
+        }
+    }
     // Avoid flashing a loading spinner for brief, normal buffer transitions.
     var showBuffering by remember(url, episodeKey) { mutableStateOf(false) }
     LaunchedEffect(buffering, url, episodeKey) {
@@ -1658,8 +1674,15 @@ private fun AddisReelApp() {
     // connections. Detect a prolonged stall and use the same bounded retry path.
     LaunchedEffect(buffering, isOnline, inForeground, playbackError, player) {
         if (buffering && isOnline && inForeground && player.playWhenReady && !playbackError && !credentialRejected) {
-            delay(15_000L)
-            if (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && !playbackError) {
+            var lastBuffered = player.bufferedPosition
+            var idleMs = 0L
+            while (idleMs < 25_000L && player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
+                delay(2_500L)
+                val nowBuffered = player.bufferedPosition
+                idleMs = if (nowBuffered > lastBuffered + 100L) 0L else idleMs + 2_500L
+                lastBuffered = nowBuffered
+            }
+            if (idleMs >= 25_000L && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && !playbackError) {
                 failurePositionMs = player.currentPosition.coerceAtLeast(0L)
                 if (failurePositionMs > 0L) {
                     preferences.edit().putLong(positionKey, failurePositionMs).apply()
@@ -1834,7 +1857,7 @@ private fun AddisReelApp() {
                 TitaniumLoading(AddisCinema.accent)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    if (isOnline) "Buffering your episode…" else "Waiting for an internet connection…",
+                    if (!isOnline) "Waiting for an internet connection…" else if (recovering) "Adjusting quality for smoother playback…" else "Preparing your episode…",
                     color = Color.White,
                     fontSize = AddisTypeSize.label
                 )
