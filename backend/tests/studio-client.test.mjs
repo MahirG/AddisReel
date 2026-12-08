@@ -178,3 +178,26 @@ test("Titanium Fluidity preserves single upload controls and previews local sele
  assert.deepEqual(app.revoked,["blob:local-preview"]);
  assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
 });
+
+test("Amharic three-field metadata and punctuation work without a Latin slug",()=>{
+ const title="የተረሳው ወራሽ";
+ const a=parseMovieFields("ርዕስ፦ "+title+"\nዘውግ: ድራማ\nማጠቃለያ: የቤተሰብ ምስጢር ይገለጣል።");
+ assert.equal(a.title,title);assert.equal(a.genre,"ድራማ");assert.equal(a.description,"የቤተሰብ ምስጢር ይገለጣል።");
+ assert.match(a.slug,/^movie-[0-9a-f]{8}$/);
+ assert.equal(a.slug,parseMovieFields("Title: "+title+"\nGenre: Drama\nSynopsis: A secret.").slug);
+ assert.notEqual(a.slug,parseMovieFields("ርዕስ: የነገ ተስፋ\nዘውግ: ድራማ\nማጠቃለያ: አዲስ ታሪክ").slug);
+ assert.equal(a.licensed,false);assert.equal(a.status,"draft");
+});
+test("Guided movie metadata shows only the editable story fields",async()=>{
+ const movie={id:"story",title:"የተረሳው ወራሽ",genre:"ድራማ",description:"ታሪክ",status:"draft",licensed:0};
+ const app=browser({authenticated:true,email:"admin@example.com"},{series:[movie],episodes:[]});
+ await app.settle();
+ app.el("catalogList").children[0].children[1].children[3].children.find(x=>x.textContent==="Publishing checklist").handlers.click();
+ app.el("movieGuide").children[3].children[2].handlers.click();
+ assert.equal(app.el("seriesEditor").hidden,false);
+ for(const id of ["episodeEditor","simpleUpload","smartImport","seriesPublication","technicalSeries"])assert.equal(app.el(id).hidden,true,id);
+ assert.equal(app.el("stitle").value,movie.title);
+ assert.equal(app.el("sgenre").value,movie.genre);
+ assert.equal(app.el("sid").value,"story");
+ assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
+});
