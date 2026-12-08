@@ -124,7 +124,8 @@ private fun timeLabel(ms:Long):String {
         val wideShort=geometry.wideShort
         val compact=geometry.compact
         val controlVisible=(visible||ended)&&!loading
-        val reserve=if(compact)116.dp else 144.dp
+        val edge=PrestigePolicy.edgeInset.dp
+        val railBottom=PrestigePolicy.railBottom(geometry.footerBottom).dp
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(geometry.subtitleInset)
         }
@@ -160,26 +161,25 @@ private fun timeLabel(ms:Long):String {
             }
         }
         AnimatedVisibility((visible||ended)&&!modalOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
-            Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                IconButton(onClick=onCinema){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White)}
+            Row(Modifier.fillMaxWidth().padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                SignatureIconButton(onClick=onCinema,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White,modifier=Modifier.size(24.dp))}
                 Spacer(Modifier.weight(1f))
                 SignatureIconButton(haptic=true,onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
-        AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=reserve),enter=footerEnter,exit=footerExit){
+        AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=edge-4.dp,bottom=railBottom),enter=footerEnter,exit=footerExit){
             CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending)
         }
-        AnimatedVisibility(showStory,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=16.dp,end=if(compact)8.dp else 80.dp,bottom=geometry.footerBottom.dp),enter=footerEnter,exit=footerExit){
+        AnimatedVisibility(showStory,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=edge,end=if(compact)8.dp else (PrestigePolicy.railWidth+PrestigePolicy.edgeInset+8f).dp,bottom=geometry.footerBottom.dp),enter=footerEnter,exit=footerExit){
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
                 Text("EPISODE ${episode.toString().padStart(2,'0')} / $episodes",color=silver,style=AddisType.metadata,maxLines=1)
                 Text(title,color=AddisCinema.text,style=AddisScript.style(title,if(compact)AddisType.subtitle else AddisType.headline),maxLines=if(compact)1 else 2,overflow=TextOverflow.Ellipsis)
                 if(!compact&&genre.isNotBlank())Text(genre,color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(!compact&&description.isNotBlank())Text(description,color=AddisCinema.text,style=AddisScript.style(description,AddisType.caption),maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.clickable(onClick=onDetails))
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    if(!compact)TextButton(onClick=onDetails,contentPadding=PaddingValues(horizontal=4.dp)){Text("More",color=silver);Icon(Icons.Default.ExpandMore,null,tint=silver,modifier=Modifier.size(18.dp))}
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick=onEpisodes,contentPadding=PaddingValues(horizontal=6.dp)){Icon(Icons.Default.VideoLibrary,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(5.dp));Text("Episodes",color=silver)}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    if(!compact)TextButton(onClick=onDetails,modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp)){Text("More",color=silver,style=AddisType.action);Spacer(Modifier.width(4.dp));Icon(Icons.Default.ExpandMore,null,tint=silver,modifier=Modifier.size(18.dp))}
+                    TextButton(onClick=onEpisodes,modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp)){Icon(Icons.Default.VideoLibrary,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Episodes",color=silver,style=AddisType.action,maxLines=1,overflow=TextOverflow.Ellipsis)}
                 }
             }
         }
@@ -187,7 +187,7 @@ private fun timeLabel(ms:Long):String {
             CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(PrestigePolicy.shouldBurst(social.summary?.liked==true,social.likeBusy,reduced,clean))burst++;action("like",social.summary?.liked!=true)},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
         }
         if(showStory||controlVisible){
-            PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=4.dp),onDragging={dragging=it;interact()})
+            PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
         }
         if(burst>0&&!reduced&&!clean){
             key(burst){PrestigeHeartBurst(Modifier.align(Alignment.Center))}
