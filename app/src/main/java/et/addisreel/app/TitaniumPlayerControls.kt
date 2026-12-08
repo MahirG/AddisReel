@@ -248,7 +248,7 @@ private fun timeLabel(ms:Long):String {
         val compact=geometry.compact
         val controlVisible=(visible||ended)&&!loading
         val edge=PrestigePolicy.edgeInset.dp
-        val railBottom=PrestigePolicy.railBottom(geometry.footerBottom).dp
+        val railBottom=PrestigePolicy.extendedRailBottom(geometry.footerBottom).dp
         val volumeBottom=PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
         LaunchedEffect(showStory,compact,subtitles){
             onSubtitleInset(geometry.subtitleInset)
@@ -316,7 +316,7 @@ private fun timeLabel(ms:Long):String {
             })
         // Gradient is an independent, non-interactive plane, not a container for every action.
         AnimatedVisibility(showStory,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
-            Box(Modifier.fillMaxWidth().height(if(compact)146.dp else 214.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.45f),Color.Black.copy(alpha=.88f)))))
+            Box(Modifier.fillMaxWidth().height(if(compact)146.dp else 126.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.25f),Color.Black.copy(alpha=.76f)))))
         }
         // Keep the center playback cluster centered, independent of editorial height.
         AnimatedVisibility(ended&&!modalOpen,Modifier.matchParentSize(),enter=fadeIn(tween(if(reduced)0 else 380)),exit=fadeOut(tween(fade))){
@@ -338,22 +338,16 @@ private fun timeLabel(ms:Long):String {
             }
         }
         AnimatedVisibility(showStory&&!compact,Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=railBottom),enter=footerEnter,exit=footerExit){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending)
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,savePending=savePending,onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
         }
-        AnimatedVisibility(showStory,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=edge,end=if(compact)8.dp else (PrestigePolicy.railWidth+PrestigePolicy.edgeInset+8f).dp,bottom=geometry.footerBottom.dp),enter=footerEnter,exit=footerExit){
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(compact)0.dp else 4.dp)){
-                Text("EPISODE ${episode.toString().padStart(2,'0')} / $episodes",color=silver,style=AddisType.metadata,maxLines=1)
-                Text(title,color=AddisCinema.text,style=AddisScript.style(title,if(compact)AddisType.subtitle else AddisType.headline),maxLines=if(compact)1 else 2,overflow=TextOverflow.Ellipsis)
-                if(!compact&&genre.isNotBlank())Text(genre,color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
-                if(!compact&&description.isNotBlank())Text(description,color=AddisCinema.text,style=AddisScript.style(description,AddisType.caption),maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.clickable(onClick=onDetails))
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    if(!compact)TextButton(onClick=onDetails,modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp)){Text("More",color=silver,style=AddisType.action);Spacer(Modifier.width(4.dp));Icon(Icons.Default.ExpandMore,null,tint=silver,modifier=Modifier.size(18.dp))}
-                    TextButton(onClick=onEpisodes,modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp)){Icon(Icons.Default.VideoLibrary,null,tint=silver,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Episodes",color=silver,style=AddisType.action,maxLines=1,overflow=TextOverflow.Ellipsis)}
-                }
+        AnimatedVisibility(showStory&&controlVisible,Modifier.align(Alignment.BottomStart).fillMaxWidth(if(wideShort).50f else 1f).padding(start=edge,end=if(compact)8.dp else (PrestigePolicy.railWidth+PrestigePolicy.edgeInset+8f).dp,bottom=if(compact)geometry.footerBottom.dp else 28.dp),enter=footerEnter,exit=footerExit){
+            Column(Modifier.fillMaxWidth().clickable(onClick=onDetails).padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(title,color=AddisCinema.text,style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("EP. ${episode.toString().padStart(2,'0')}"+if(genre.isNotBlank())" · $genre" else "",color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
         AnimatedVisibility(showStory&&compact,Modifier.align(if(wideShort)Alignment.BottomEnd else Alignment.BottomCenter).fillMaxWidth(if(wideShort).50f else 1f).padding(bottom=62.dp),enter=footerEnter,exit=footerExit){
-            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending)
+            CinemaActionRail(social,seriesId,episode,title,saved,onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},onSave={onSave(!saved)},modifier=Modifier,compact=true,savePending=savePending,onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
         }
         if(!ended&&(showStory||controlVisible)){
             PrestigeTimeline(player,controlVisible&&!ended&&!loading&&!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})

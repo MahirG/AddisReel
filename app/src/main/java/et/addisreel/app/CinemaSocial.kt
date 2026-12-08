@@ -206,15 +206,16 @@ internal class CinemaSocialState {
         }
     }
 }
-@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false){
+@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false,onEpisodes:()->Unit={},remainingEpisodes:Int=0){
     val actions:@Composable (androidx.compose.ui.unit.Dp)->Unit={width->
         val liked=state.summary?.liked==true
         RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF3B46) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike,width)
         RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.let(::shortCount)?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true},width)
         RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{state.shareOpen=true},width)
         RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave,width)
+        RailAction(Icons.Filled.VideoLibrary,"Episodes","Browse episodes; $remainingEpisodes remaining",Color.White,true,onEpisodes,width)
     }
-    if(compact)BoxWithConstraints(modifier.fillMaxWidth()){val width=minOf(PrestigePolicy.railWidth.dp,maxWidth/4);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions(width)}}
+    if(compact)BoxWithConstraints(modifier.fillMaxWidth()){val width=minOf(PrestigePolicy.railWidth.dp,maxWidth/5);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions(width)}}
     else Column(modifier.width(PrestigePolicy.railWidth.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(PrestigePolicy.railGap.dp)){actions(PrestigePolicy.railWidth.dp)}
 }
 internal fun shortCount(n:Long):String=when{
@@ -290,6 +291,12 @@ internal fun shortCount(n:Long):String=when{
                     drawLine(tint,Offset(7f,10.6f),Offset(16.6f,5.6f),2.05f,StrokeCap.Round)
                     drawLine(tint,Offset(7f,13.4f),Offset(16.6f,18.4f),2.05f,StrokeCap.Round)
                     listOf(Offset(4.6f,12f),Offset(19.3f,4.3f),Offset(19.3f,19.7f)).forEach{drawCircle(tint,2.65f,it,style=outline)}
+                }
+                Icons.Filled.VideoLibrary->{
+                    val back=Path().apply{moveTo(3f,8f);lineTo(3f,21f);lineTo(17f,21f)}
+                    val front=Path().apply{moveTo(7f,3f);lineTo(21f,3f);lineTo(21f,17f);lineTo(7f,17f);close()}
+                    val play=Path().apply{moveTo(12f,7f);lineTo(17f,10f);lineTo(12f,13f);close()}
+                    drawPath(back,tint,style=outline);drawPath(front,tint,style=outline);drawPath(play,tint)
                 }
                 else->{
                     val shape=Path().apply{moveTo(6f,3f);lineTo(18f,3f);lineTo(18f,21f);lineTo(12f,17f);lineTo(6f,21f);close()}
