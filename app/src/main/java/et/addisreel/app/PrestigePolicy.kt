@@ -26,7 +26,7 @@ internal object PrestigePolicy {
         hasSeries&&!modal&&!dragging&&!loading&&!ended&&!busy&&!liked
     // Lock the dominant swipe axis once touch slop has been crossed.
     enum class Adjustment { VOLUME, BRIGHTNESS, EPISODE, NONE }
-    const val brightnessBottomFraction=.75f
+    const val brightnessBottomFraction=.25f
     const val volumeRightStartFraction=.70f
     fun volumeBottom(height:Float,compact:Boolean,footerBottom:Float):Float =
         (height-if(compact)62f+railActionHeight else railBottom(footerBottom)+4*railActionHeight+3*railGap).coerceIn(0f,height.coerceAtLeast(0f))
