@@ -72,9 +72,9 @@ import kotlinx.coroutines.launch
                 }else if(challenge==null){
                     Text("Verify your email with a one-time code. No password needed.",style=AddisType.caption,color=AddisColors.textSecondary)
                     Button(enabled=!busy&&email.contains("@"),onClick={action{
-                        val reply=EmailAccountApi.start(email)
+                        val reply=EmailAccountApi.start(email,mode=="create")
                         val id=reply.body.optString("challengeId")
-                        if(reply.status==202&&id.matches(Regex("[a-f0-9-]{36}"))){challenge=id;message="Check your email for an eight-digit code."}
+                        if(reply.status==202&&id==email.trim().lowercase(java.util.Locale.ROOT)){challenge=id;message="Check your email for an eight-digit code."}
                         else message=when(reply.status){429->"Too many requests. Try again later.";400->"Enter a valid email address.";else->"Email verification is not available yet. Guest viewing remains available."}
                     }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Send verification code")}
                 }else{
