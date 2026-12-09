@@ -17,6 +17,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -284,7 +286,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         incomingWatch=watchTarget(intent)
-        setContent { AddisReelTheme { AddisOriginGate { AddisReelApp(incomingWatch){incomingWatch=null} } } }
+        setContent { AddisReelTheme { AddisOriginGate { ScopedViewerLibrary { accountKey->AddisReelApp(incomingWatch,accountKey){incomingWatch=null} } } } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
@@ -294,9 +296,30 @@ class MainActivity : ComponentActivity() {
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->Unit={}) {
+private fun ScopedViewerLibrary(content:@Composable (String?)->Unit){
+    val context=LocalContext.current
+    fun activeKey():String?=runCatching{
+        ViewerAccountApi.emailSession(context)?.key?.takeIf{ViewerAccountApi.authorization(context)=="Bearer ar1."+it}
+    }.getOrNull()
+    var accountKey by remember{mutableStateOf(activeKey())}
+    DisposableEffect(context){
+        val vault=context.getSharedPreferences("viewer_account_credentials",Context.MODE_PRIVATE)
+        val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,_->accountKey=activeKey()}
+        vault.registerOnSharedPreferenceChangeListener(listener)
+        accountKey=activeKey()
+        onDispose{vault.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
+    key(accountKey){content(accountKey)}
+}
+
+@Composable
+private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=null,onWatchConsumed:()->Unit={}) {
     val context = LocalContext.current
-    val preferences = remember(context) { context.getSharedPreferences("addisreel_library", android.content.Context.MODE_PRIVATE) }
+    val preferences = remember(context,accountKey) {
+        val namespace=accountKey?.let{key->java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
+        context.getSharedPreferences(if(namespace==null)"addisreel_library" else "addisreel_account_library_"+namespace,Context.MODE_PRIVATE)
+    }
+    val libraryMutex=remember{Mutex()}
     val playbackPreferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
     // Display only validated, public licensed metadata from a bounded device snapshot.
     // Playback still checks the server for the current publication/license state.
@@ -415,7 +438,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     var tokenRefreshAttempts by remember(selected.id, episode) { mutableIntStateOf(0) }
     // Browsing a title or tapping a chapter is not proof of watching it.
     // Mark history and last-reached episode only when the player actually runs.
+    fun syncProgress(title:String,chapter:Int,completed:Boolean){
+        val key=accountKey?:return
+        val id=catalog.find{it.title==title}?.id?.takeIf{it.isNotBlank()}?:return
+        appScope.launch{
+            try{libraryMutex.withLock{ViewerLibraryApi.progress(key,id,chapter,completed)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+        }
+    }
     fun markPlaybackStarted(title: String, chapter: Int) {
+        syncProgress(title,chapter,false)
         recentlyWatched = title
         recordViewing(title)
         preferences.edit()
@@ -611,10 +642,10 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         pendingSaved=pendingSaved+drama.title
         appScope.launch{
             try{
-                val result=SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(drama.id,chapter)+"/save","PUT",JSONObject().put("active",active)))
-                setSavedLocal(drama.title,result.saved)
+                val confirmed=if(accountKey!=null)libraryMutex.withLock{ViewerLibraryApi.save(accountKey,drama.id,active)} else SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(drama.id,chapter)+"/save","PUT",JSONObject().put("active",active))).saved
+                setSavedLocal(drama.title,confirmed)
                 preferences.edit().putBoolean("social_saved_migrated_"+drama.id,true).apply()
-                android.widget.Toast.makeText(context,if(result.saved)"Saved to your library" else "Removed from library",android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context,if(confirmed)"Saved to your library" else "Removed from library",android.widget.Toast.LENGTH_SHORT).show()
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){
                 android.widget.Toast.makeText(context,"Save not confirmed. Try again.",android.widget.Toast.LENGTH_SHORT).show()
             }finally{pendingSaved=pendingSaved-drama.title}
@@ -627,6 +658,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     // Keep pre-3.1 local bookmarks; import them only once when their licensed episode is available.
     LaunchedEffect(selected.id,episode,tab){
+        if(accountKey!=null)return@LaunchedEffect
         val target=selected
         if(tab==0&&target.id.isNotBlank()&&target.title !in pendingSaved&&!preferences.getBoolean("social_saved_migrated_"+target.id,false)){
             pendingSaved=pendingSaved+target.title
@@ -637,6 +669,25 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 setSavedLocal(target.title,confirmed.saved)
                 preferences.edit().putBoolean("social_saved_migrated_"+target.id,true).apply()
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}finally{pendingSaved=pendingSaved-target.title}
+        }
+    }
+    LaunchedEffect(accountKey,catalog,accountForeground,tab){
+        if(accountKey!=null&&accountForeground&&remoteCatalogAvailable){
+            try{
+                libraryMutex.withLock{
+                    val snapshot=ViewerLibraryApi.snapshot(accountKey)
+                    val titles=catalog.filter{it.id.isNotBlank()}.associateBy{it.id}
+                    saved=snapshot.saved.mapNotNull{titles[it]?.title}.toSet()
+                    viewingHistory=snapshot.history.mapNotNull{titles[it.series]?.title}.distinct().take(12)
+                    recentlyWatched=viewingHistory.firstOrNull().orEmpty()
+                    val edit=preferences.edit().putStringSet("saved_titles",saved).putString("viewing_history",viewingHistory.joinToString("|")).putString("recently_watched",recentlyWatched)
+                    snapshot.history.forEach{entry->titles[entry.series]?.let{edit.putInt("episode_"+it.title,entry.episode)}}
+                    val completed=snapshot.completed.groupBy{it.series}
+                    titles.values.forEach{drama->edit.putStringSet("watched_"+drama.title,completed[drama.id].orEmpty().map{it.episode.toString()}.toSet())}
+                    edit.apply()
+                    libraryCompletionRevision++
+                }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
         }
     }
     // Predictable Android Back: exit fullscreen first, then return to Home instead
@@ -662,13 +713,19 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         AlertDialog(
             onDismissRequest = { confirmClearHistory = false },
             title = { Text("Clear viewing history?") },
-            text = { Text("This removes the recently watched list on this device. Saved dramas and completed episode records will remain.") },
+            text = { Text(if(accountKey==null)"This removes the recently watched list on this device. Saved dramas and completed episode records will remain." else "This clears recent history across your account. Saved dramas and completed episodes remain.") },
             confirmButton = {
                 AddisTextButton(onClick = {
-                    viewingHistory = emptyList()
-                    recentlyWatched = ""
-                    preferences.edit().remove("viewing_history").remove("recently_watched").apply()
-                    confirmClearHistory = false
+                    appScope.launch{
+                        try{
+                            libraryMutex.withLock{
+                                if(accountKey!=null)ViewerLibraryApi.clearHistory(accountKey)
+                                viewingHistory=emptyList();recentlyWatched=""
+                                preferences.edit().remove("viewing_history").remove("recently_watched").apply()
+                            }
+                        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){android.widget.Toast.makeText(context,"History could not be cleared. Try again.",android.widget.Toast.LENGTH_SHORT).show()}
+                        finally{confirmClearHistory=false}
+                    }
                 }) { Text("Clear history") }
             },
             dismissButton = { AddisTextButton(onClick = { confirmClearHistory = false }) { Text("Keep history") } }
@@ -864,6 +921,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     // A very short episode may finish before the 3-second
                                     // history threshold; completion still counts as viewing.
                                     markPlaybackStarted(selected.title, episode)
+                                    syncProgress(selected.title,episode,true)
                                     val key = "watched_" + selected.title
                                     val updated = preferences.getStringSet(key, emptySet())?.toSet().orEmpty() + episode.toString()
                                     preferences.edit().putStringSet(key, updated).apply()
@@ -1243,7 +1301,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                         }
                                         Switch(checked=personalizedDiscovery,onCheckedChange={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()})
                                     }
-                                    Text("Your viewing records and profile name stay on this device. Social bookmarks use the installation identity.",style=AddisType.caption,color=AddisColors.textMuted)
+                                    Text(if(accountKey==null)"Your viewing records and profile name stay on this device. Social bookmarks use the installation identity." else "Saved movies and episode history sync with your account when connected.",style=AddisType.caption,color=AddisColors.textMuted)
                                 }
                             }
                         }
