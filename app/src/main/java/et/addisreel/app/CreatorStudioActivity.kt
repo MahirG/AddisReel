@@ -99,6 +99,13 @@ class CreatorStudioActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        work.launch {
+            val allowed=try{OwnerSession.authorized()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){false}
+            if(!allowed||isFinishing||isDestroyed){finish();return@launch}
+            openAuthorizedStudio()
+        }
+    }
+    private fun openAuthorizedStudio() {
         window.statusBarColor = Color.rgb(17, 16, 20)
         window.navigationBarColor = Color.rgb(17, 16, 20)
 
