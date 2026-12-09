@@ -280,7 +280,7 @@ export default {
         if (!hls && !mp4 && !legacy) return fail("Episode media is not ready",404);
         return reply({seriesId:e.series_id,episode:e.number,title:e.title,
           playbackUrl:base + (hls ? "master.m3u8" : mp4 ? "source.mp4" : "video.mp4"),
-          format:hls ? "hls" : "mp4"});
+          format:hls ? "hls" : "mp4",protectedMedia:access.locked});
       }
       const media = /^\/v1\/media\/([a-z0-9-]+)\/([1-9][0-9]*)\/(.+)$/.exec(path);
       if ((request.method === "GET" || request.method === "HEAD") && media) {
