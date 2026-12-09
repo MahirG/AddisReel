@@ -10,9 +10,15 @@ const validUuid=id=>typeof id==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-
 async function verifiedUser(request,env){
  const auth=request.headers.get("Authorization")||"";
  if(auth.length>8192||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth))return null;
- const upstream=await fetch(origin+"/auth/v1/user",{headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:auth},redirect:"error",signal:AbortSignal.timeout(8000)});
- if(upstream.status===401||upstream.status===403)return null;
- if(!upstream.ok)throw Error("Auth unavailable");
+ // Explicit timeout controller and manual redirect rejection; never forward credentials to a redirect.
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),10000);
+ let upstream;
+ try{upstream=await fetch(origin+"/auth/v1/user",{method:"GET",headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:auth,Accept:"application/json"},redirect:"manual",signal:controller.signal});}
+ catch{throw Error("PROVIDER_NETWORK");}
+ finally{clearTimeout(timer);}
+ if(upstream.status===400||upstream.status===401||upstream.status===403)return null;
+ if(!upstream.ok)throw Error("PROVIDER_HTTP_"+upstream.status);
  const user=await upstream.json();
  const email=typeof user.email==="string"?user.email.trim().toLowerCase():"";
  if(!validUuid(user.id)||!user.email_confirmed_at||user.is_anonymous||!email||email===OWNER_EMAIL)return null;
@@ -35,19 +41,28 @@ export async function handleSupabaseViewer(request,env,url){
  // The candidate app token must be independently random. No client-provided identity or admin flag.
  const key=request.headers.get("X-AddisReel-Session")||"";
  if(!/^[a-f0-9]{64}$/.test(key))return json({error:"Invalid request"},400);
+ let stage="PROVIDER";
  try{
   const user=await verifiedUser(request,env);if(!user)return json({error:"Verification required"},401);
+  stage="IDENTITY";
   const uid=await hash("addisreel-supabase-v1:plouhhhdmxtpcacgvhhm:"+user.id);
   const session=await hash("addisreel-session-v1:"+key);
   const recovery=await hash("addisreel-recovery-v1:"+hex(crypto.getRandomValues(new Uint8Array(32))));
   // Short application session. No legacy email matching or guest purchase reassignment.
+  stage="DATABASE_WRITE";
   await env.DB.batch([
    env.DB.prepare("INSERT INTO viewer_accounts(viewer_id,recovery_hash,session_hash,session_expires_at) VALUES(?,?,?,0) ON CONFLICT(viewer_id) DO NOTHING").bind(uid,recovery,await hash("addisreel-disabled:"+hex(crypto.getRandomValues(new Uint8Array(32))))),
    env.DB.prepare("INSERT INTO viewer_supabase_identities(supabase_user_id,viewer_id) VALUES(?,?) ON CONFLICT(supabase_user_id) DO NOTHING").bind(user.id,uid),
    env.DB.prepare("INSERT INTO viewer_supabase_sessions(session_hash,viewer_id,expires_at) VALUES(?,?,?) ON CONFLICT(session_hash) DO UPDATE SET expires_at=excluded.expires_at WHERE viewer_supabase_sessions.viewer_id=excluded.viewer_id").bind(session,uid,user.expires)
   ]);
+  stage="DATABASE_READ";
   const confirmed=await env.DB.prepare("SELECT viewer_id FROM viewer_supabase_sessions WHERE session_hash=? AND expires_at>unixepoch()").bind(session).first();
   if(confirmed?.viewer_id!==uid)return json({error:"Session conflict"},409);
   return json({ok:true,email:user.email,expiresIn:Math.max(0,user.expires-Math.floor(Date.now()/1000))});
- }catch{return json({code:"EMAIL_UNAVAILABLE"},503);}
+ }catch(error){
+  const reason=stage==="PROVIDER"&&/^PROVIDER_(NETWORK|HTTP_[1-5][0-9]{2})$/.test(error?.message||"")?error.message:stage;
+  // Only coarse failure stages, no email, token, SQL parameters or provider body.
+  console.warn("viewer_exchange_failed",reason);
+  return json({code:"EMAIL_UNAVAILABLE",stage:reason},503);
+ }
 }
