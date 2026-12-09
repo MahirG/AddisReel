@@ -104,7 +104,8 @@ def process(job):
             call(url, method="PUT", body=data, sha256=checksum)
             confirmed += size
             report(job_id, "processing", min(99, 5 + (confirmed * 94 // total)))
-        report(job_id, "ready", 100)
+        result = report(job_id, "ready", 100)
+        print("Publication result:", json.dumps(result.get("publication")), flush=True)
     return job_id
 
 
@@ -119,6 +120,9 @@ def main():
         raise SystemExit("PROCESSOR_TOKEN secret is missing (minimum 32 characters)")
     if not all(shutil.which(p) for p in ("ffmpeg", "ffprobe")):
         raise SystemExit("ffmpeg and ffprobe must be installed on the processing host")
+    # Reconcile verified owner-authorized drafts even when conversion has already finished.
+    reconciliation = call("/v1/processor/publish-owner-ready", method="POST")
+    print("Owner publication reconciliation:", json.dumps(reconciliation), flush=True)
     while True:
         job = call("/v1/processor/claim", method="POST").get("job")
         if job:
