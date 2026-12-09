@@ -90,11 +90,4 @@ internal object ViewerAccountApi {
         if(code in 200..299)check(prefs(c).edit().remove("session").commit())
         code
     }
-    // A candidate can be removed only after the server confirms it is inactive.
-    suspend fun discardPending(c:Context,p:Pending):Int=withContext(Dispatchers.IO){
-        check(pending(c)==p)
-        val code=request("/v1/viewer/account",auth="Bearer ar1."+p.session)
-        if(code==200){promote(c,p);return@withContext 200}
-        if(code==401){check(prefs(c).edit().remove("pending").commit());204}else code
-    }
 }
