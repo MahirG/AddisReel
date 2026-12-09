@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
             }
             if(signedIn){
                 OutlinedButton(enabled=!busy,onClick={action{
-                    val ok=if(ownerAuthorized)OwnerSession.signOut() else ViewerAccountApi.logout(context) in 200..299
+                    val ok=if(ownerAuthorized)OwnerSession.signOut() else EmailAccountApi.logout(context)
                     if(ok){if(ownerAuthorized)onOwnerChanged(false) else {viewerEmail=null;onViewerChanged()};message="Signed out."}
                     else message="Sign-out could not be confirmed. Retry."
                 }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Outlined.ExitToApp,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Sign out")}
