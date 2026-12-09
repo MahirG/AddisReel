@@ -596,6 +596,20 @@ export default {
           ).all();
           return reply({jobs:rows.results},200,false);
         }
+        // Only remove an unclaimed or failed draft preparation job. Original media stays intact.
+        const deleteJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})$/.exec(path);
+        if (request.method === "DELETE" && deleteJob) {
+          const d=await inputJSON(request);
+          if(d.confirm!=="DELETE_JOB")return fail("Explicit delete confirmation required",400,false);
+          if(!await lockJob(deleteJob[1]))return fail("Episode is busy or job was removed; refresh activity",409,false);
+          const removed=await env.DB.prepare(
+            "DELETE FROM video_processing_jobs WHERE id=? AND status IN ('queued','failed') "+
+            "AND EXISTS (SELECT 1 FROM episodes e WHERE e.series_id=video_processing_jobs.series_id "+
+            "AND e.number=video_processing_jobs.episode_number AND e.status='draft') RETURNING id"
+          ).bind(deleteJob[1]).first();
+          if(!removed)return fail("Only queued or failed draft jobs can be deleted; refresh activity",409,false);
+          return reply({deleted:true,jobId:removed.id,sourceRetained:true},200,false);
+        }
         const retryJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/retry$/.exec(path);
         if (request.method === "POST" && retryJob) {
           if(!await lockJob(retryJob[1])) return fail("Episode is busy; retry shortly",409,false);
