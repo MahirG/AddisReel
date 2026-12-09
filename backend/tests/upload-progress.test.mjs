@@ -21,7 +21,7 @@ function harness({ resumable = new Set(), jobs = [] } = {}) {
     const elem = {
       tagName: tag, value: "", textContent: "", hidden: false, disabled: false,
       files: [], children: [], className: "",
-      classList: { toggle() {} },
+      classList: { toggle() {}, remove() {} },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children=[...children]; },
       setAttribute() {}, getAttribute() { return null; },
