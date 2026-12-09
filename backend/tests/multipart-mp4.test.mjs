@@ -13,7 +13,7 @@ function fixture() {
   const uploads=new Map(),objects=new Map();
   let serial=0,episodeStatus="draft";
   const db={prepare(sql){return {bind(){return {async first(){
-    if(sql.includes("FROM admin_sessions s JOIN"))return {id:1,email:"owner@example.test",expires_at:Date.now()/1000+60};
+    if(sql.includes("FROM admin_sessions s JOIN"))return {id:1,email:"yenedeen@gmail.com",expires_at:Date.now()/1000+60};
     if(sql.includes("FROM episodes WHERE series_id"))return {media_prefix:"series/demo/episodes/1",status:episodeStatus};
     return null;
   }}}}}};
