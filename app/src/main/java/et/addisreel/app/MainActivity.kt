@@ -874,7 +874,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                     if (selected.id.isNotBlank() && streamLoading) {
                                         TitaniumMovieLoading()
                                     } else if(lockedEpisode) {
-                                        EpisodeUnlockPanel(title=selected.title,episode=episode,onRetry={prefetchedEpisode=null;streamRefresh+=1},onBack={if(episode>1)selectEpisode(episode-1)else{cinemaMode=false;tab=1}})
+                                        EpisodeUnlockPanel(seriesId=selected.id,title=selected.title,episode=episode,onRetry={prefetchedEpisode=null;streamRefresh+=1},onAccount={navigatePremium(2)},onBack={if(episode>1)selectEpisode(episode-1)else{cinemaMode=false;tab=1}})
                                     } else {
                                         Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=AddisCinema.accent)
                                         Spacer(Modifier.height(12.dp))
