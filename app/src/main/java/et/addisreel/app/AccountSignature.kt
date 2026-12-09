@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     val focus=LocalFocusManager.current
+    var firstName by remember{mutableStateOf("")}
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
@@ -70,9 +71,10 @@ import kotlinx.coroutines.launch
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Sign in")}
                     }
                 }else if(challenge==null){
+                    if(mode=="create")OutlinedTextField(value=firstName,onValueChange={firstName=it.take(60)},label={Text("First name (optional)")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.PersonOutline,null)},modifier=Modifier.fillMaxWidth())
                     Text("Verify your email with a one-time code. No password needed.",style=AddisType.caption,color=AddisColors.textSecondary)
                     Button(enabled=!busy&&email.contains("@"),onClick={action{
-                        val reply=EmailAccountApi.start(email,mode=="create")
+                        val reply=EmailAccountApi.start(email,mode=="create",firstName)
                         val id=reply.body.optString("challengeId")
                         if(reply.status==202&&id==email.trim().lowercase(java.util.Locale.ROOT)){challenge=id;message="Check your email for an eight-digit code."}
                         else message=when(reply.status){429->"Too many requests. Try again later.";400->"Enter a valid email address.";else->"Email verification is not available yet. Guest viewing remains available."}
