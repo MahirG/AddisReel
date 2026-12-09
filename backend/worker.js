@@ -1,5 +1,6 @@
 import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
 import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
+import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
@@ -411,6 +412,8 @@ export default {
           });
           return reply({uploaded:true,bytes:bytes.byteLength,sha256:expected},200,false);
         }
+        const reconcile = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})\/reconcile-publication$/.exec(path);
+        if(request.method==="POST" && reconcile) return reply(await reconcileAutoPublication(env,reconcile[1],verifyHlsPackage),200,false);
         const update = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})$/.exec(path);
         if (request.method === "PATCH" && update) {
           const d = await inputJSON(request);
@@ -433,7 +436,11 @@ export default {
             "WHERE id=? AND status='processing'"
           ).bind(d.status,d.progress,d.status==="failed"?d.error:null,update[1]).run();
           if (!changed.meta?.changes) return fail("Job is not processing",409,false);
-          return reply({updated:true},200,false);
+          let publication;
+          if(d.status==="ready"&&autoPublicationEnabled(env)){
+            try{publication=await reconcileAutoPublication(env,update[1],verifyHlsPackage);}catch(error){console.error("Auto publication reconciliation failed",error);publication={status:"retry_required"};}
+          }
+          return reply({updated:true,...(publication?{publication}:{})},200,false);
         }
         return fail("Processor route not found",404,false);
       }
@@ -441,6 +448,15 @@ export default {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
         if (path==="/v1/admin/access") return handleAccessAdmin(request,env,url);
+        const autoApprove=/^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/auto-publication$/.exec(path);
+        if(autoApprove&&request.method==="POST"){
+          const d=await inputJSON(request);
+          if(d.confirm!=="PUBLISH_WHEN_VERIFIED")return fail("Explicit publication approval required",400,false);
+          const approved=await approveAutoPublication(env,autoApprove[1]);
+          if(approved.status!=="approved")return reply(approved,approved.status==="published"?200:409,false);
+          try{return reply({approval:approved.status,...await reconcileAutoPublication(env,autoApprove[1],verifyHlsPackage)},200,false);}catch(error){console.error("Approved publication reconciliation failed",error);return reply({approval:"approved",status:"retry_required"},200,false);}
+        }
+        if(autoApprove&&request.method==="DELETE")return reply(await cancelAutoPublication(env,autoApprove[1]),200,false);
         if (path==="/v1/admin/premieres" || path.startsWith("/v1/admin/premieres/"))
           return handlePremiereAdmin(request,env,url);
         if (path==="/v1/admin/rights" || path.startsWith("/v1/admin/rights/"))
