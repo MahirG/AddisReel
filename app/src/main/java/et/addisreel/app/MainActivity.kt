@@ -294,7 +294,6 @@ class MainActivity : ComponentActivity() {
         incomingWatch=watchTarget(intent)
     }
 }
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScopedViewerLibrary(content:@Composable (String?)->Unit){
     val context=LocalContext.current
@@ -312,6 +311,7 @@ private fun ScopedViewerLibrary(content:@Composable (String?)->Unit){
     key(accountKey){content(accountKey)}
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=null,onWatchConsumed:()->Unit={}) {
     val context = LocalContext.current
