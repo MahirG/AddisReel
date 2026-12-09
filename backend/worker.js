@@ -1,4 +1,5 @@
 import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
+import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -100,7 +101,8 @@ async function serveR2(env, key, path, request) {
   if (!object) return fail("Media unavailable",404);
   const headers = new Headers(publicHeaders);
   headers.set("Content-Type", extType(path));
-  headers.set("Cache-Control", path.endsWith(".m3u8") ? "public, max-age=30" : "public, max-age=120");
+  headers.set("Cache-Control", accessEnabled(env) ? "private, no-store" : path.endsWith(".m3u8") ? "public, max-age=30" : "public, max-age=120");
+  if(accessEnabled(env)) headers.set("Vary","Authorization");
   headers.set("Accept-Ranges","bytes");
   headers.set("ETag",object.httpEtag);
   if (!range && request.headers.get("If-None-Match") === object.httpEtag)
@@ -250,7 +252,7 @@ export default {
           "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
         }});
       if (request.method === "OPTIONS" && path.startsWith("/v1/") && !path.startsWith("/v1/admin/"))
-        return new Response(null,{status:204,headers:{...publicHeaders,"Access-Control-Allow-Methods":"GET, OPTIONS"}});
+        return new Response(null,{status:204,headers:{...publicHeaders,"Access-Control-Allow-Methods":"GET, HEAD, OPTIONS","Access-Control-Allow-Headers":"Authorization, Range"}});
       if (request.method === "GET" && path === "/v1/catalog")
         return publicCatalogResponse(request,env);
       if (request.method === "GET" && path === "/v1/premieres")
@@ -269,6 +271,8 @@ export default {
       if (request.method === "GET" && play) {
         const e = await playableEpisode(env,play[1],Number(play[2]));
         if (!e) return fail("Episode unavailable",404);
+        const access=await episodeAccess(request,env,e);
+        if(!access.allowed)return reply(unlockPayload(e,access),access.reason==="VIEWER_REQUIRED"?401:403);
         const base = url.origin + "/v1/media/" + e.series_id + "/" + e.number + "/";
         const hls = await env.MEDIA.head(e.media_prefix + "/master.m3u8");
         const mp4 = hls ? null : await env.MEDIA.head(e.media_prefix + "/source.mp4");
@@ -284,12 +288,15 @@ export default {
         let file;
         try { file=decodeURIComponent(media[3]); } catch { return fail("Invalid media filename"); }
         if (!e || !fileOK(file)) return fail("Media unavailable",404);
+        const access=await episodeAccess(request,env,e);
+        if(!access.allowed)return new Response(request.method==="HEAD"?null:JSON.stringify(unlockPayload(e,access)),{status:access.reason==="VIEWER_REQUIRED"?401:403,headers:{...publicHeaders,"Content-Type":JSON_TYPE,"Cache-Control":"private, no-store","Vary":"Authorization"}});
         if (request.method === "HEAD") {
           const object = await env.MEDIA.head(e.media_prefix + "/" + file);
           if (!object) return fail("Media unavailable",404);
           return new Response(null,{headers:{
             ...publicHeaders,"Content-Type":extType(file),"Content-Length":String(object.size),
-            "Cache-Control":file.endsWith(".m3u8") ? "public, max-age=30" : "public, max-age=120",
+            "Cache-Control":accessEnabled(env) ? "private, no-store" : file.endsWith(".m3u8") ? "public, max-age=30" : "public, max-age=120",
+            ...(accessEnabled(env)?{"Vary":"Authorization"}:{}),
             "Accept-Ranges":"bytes","ETag":object.httpEtag
           }});
         }
