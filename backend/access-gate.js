@@ -1,6 +1,7 @@
 // Feature-gated viewer access. Rights and drip scheduling must be checked before calling.
 export const accessEnabled=env=>env.ACCESS_GATE_ENABLED==="1";
 export function isEpisodeLocked(number,policy,override){
+ if(policy!==null&&policy!==undefined&&number<=Number(policy))return false;
  if(override!==null&&override!==undefined)return Number(override)===1;
  return policy!==null&&policy!==undefined&&number>Number(policy);
 }
