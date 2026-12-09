@@ -130,7 +130,8 @@ private val SignatureRed=Color(0xFFFF343B)
             content()
             if(updater.visible&&!blocked){
                 val cap=maxHeight*.25f
-                Box(Modifier.align(Alignment.TopCenter).zIndex(20f).fillMaxWidth().statusBarsPadding().padding(horizontal=10.dp,vertical=4.dp)){
+                // Bottom-anchored, rising from the footer; never a top banner.
+                Box(Modifier.align(Alignment.BottomCenter).zIndex(20f).fillMaxWidth().navigationBarsPadding().padding(horizontal=10.dp,vertical=4.dp)){
                     CompactUpdateSignature(updater,Modifier.fillMaxWidth().heightIn(max=cap))
                 }
             }
