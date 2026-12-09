@@ -131,6 +131,8 @@ jobs:
           node-version: '22'
       - name: Run catalog API tests
         run: node --test backend/tests/*.test.mjs
+      - name: Verify SQLite revenue ledger and grant atomicity
+        run: python3 backend/tools/test_revenue_ledger.py
       - name: Install FFmpeg if missing
         shell: bash
         run: |
