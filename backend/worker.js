@@ -5,6 +5,7 @@ import { handleRevenueQuote } from "./revenue-quote.js";
 import { handlePurchaseHistory } from "./purchase-history.js";
 import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
+import { handleRevenueAdmin } from "./revenue-admin.js";
 import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
 import { acquireEpisodeMutation, acquireJobMutation, approvedPublicationExists, conversionOwnsMedia } from "./episode-mutation-lock.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
@@ -468,6 +469,7 @@ export default {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
         if (path==="/v1/admin/access" || path==="/v1/admin/access/episodes") return handleAccessAdmin(request,env,url);
+        if (path==="/v1/admin/revenue"||path.startsWith("/v1/admin/revenue/")) return handleRevenueAdmin(request,env,url);
         if (path==="/v1/admin/auto-publication" && request.method==="GET") return reply(await publicationJobs(env),200,false);
         const autoApprove=/^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/auto-publication$/.exec(path);
         if(autoApprove&&request.method==="POST"){
