@@ -1,6 +1,7 @@
 // AddisReel owner authentication. No admin token/password is stored in browser storage.
 // Bootstrap with ADMIN_TOKEN once; afterwards use email+password and a HttpOnly session.
 const COOKIE = "__Host-addisreel_session";
+export const OWNER_EMAIL = "yenedeen@gmail.com";
 const SESSION_SECONDS = 90 * 24 * 60 * 60;
 const encoder = new TextEncoder();
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -67,7 +68,7 @@ export async function sessionUser(request,env) {
   const hash=await digest(token), now=nowSeconds();
   const s=await env.DB.prepare("SELECT a.id,a.email,s.expires_at FROM admin_sessions s JOIN admin_account a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>?")
     .bind(hash,now).first();
-  return s ? {id:s.id,email:s.email,expiry:s.expires_at,sessionHash:hash} : null;
+  return s && s.email === OWNER_EMAIL ? {id:s.id,email:s.email,expiry:s.expires_at,sessionHash:hash} : null;
 }
 export async function requireAdmin(request,env,url) {
   // SameSite=Strict cookie + exact Origin validation protects state-changing requests.
@@ -105,8 +106,8 @@ export async function handleAuth(request,env,url) {
     const email=typeof data.email==="string"?data.email.trim().toLowerCase():"";
     const salt=data.passwordSalt;
     const proof=data.passwordProof;
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)
-      return json({error:"Enter a valid email address"},400);
+    if(email!==OWNER_EMAIL)
+      return json({error:"Account not authorized"},403);
     if(!Number.isInteger(data.passwordLength)||data.passwordLength<12||data.passwordLength>128||
        !saltValid(salt)||!proofValid(proof))
       return json({error:"Invalid password setup. Enter 12–128 characters."},400);
@@ -126,11 +127,11 @@ export async function handleAuth(request,env,url) {
     const data=await bodyJSON(request);
     const email=typeof data.email==="string"?data.email.trim().toLowerCase():"";
     const proof=data.passwordProof;
-    if(email.length>254 || !proofValid(proof))return json({error:"Invalid credentials"},401);
+    if(email!==OWNER_EMAIL || !proofValid(proof))return json({error:"Invalid credentials"},401);
     if(!env.ADMIN_TOKEN||env.ADMIN_TOKEN.length<32)
       return json({error:"Password service not configured"},503);
     const account=await owner(env);
-    if(!account || account.locked_until>nowSeconds())
+    if(!account || account.email!==OWNER_EMAIL || account.locked_until>nowSeconds())
       return json({error:"Invalid credentials or temporarily locked. Try later."},401);
     const valid=email===account.email && await equalString(await protectedProof(proof,env),account.password_hash);
     if(!valid) {
