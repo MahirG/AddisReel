@@ -6,8 +6,8 @@ android {
         applicationId = "et.addisreel.studio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0.2"
+        versionCode = 5
+        versionName = "2.0.3"
     }
     signingConfigs {
         create("production") {
@@ -32,4 +32,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+
+dependencies {
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.core:core:1.13.1")
+    testImplementation("junit:junit:4.13.2")
 }

@@ -45,10 +45,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Only first-party HTTPS URLs can load inside the WebView. The owner's
  * deliberate Upload button launches a separate native background transfer.
  */
+@androidx.media3.common.util.UnstableApi
 public final class StudioActivity extends Activity {
     private static final int PICK_NATIVE = 430;
     private static final int PICK_WEB = 431;
     private WebView web;
+    private HyperCompress hyperCompress;
     private TextView transferTitle,transferText;
     private ProgressBar transferProgress;
     private Button uploadButton, pauseButton, resumeButton, activityBell; 
@@ -75,6 +77,7 @@ public final class StudioActivity extends Activity {
     }
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        hyperCompress=new HyperCompress(this);
         getWindow().setStatusBarColor(Color.rgb(18,17,22));
         getWindow().setNavigationBarColor(Color.rgb(18,17,22));
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
@@ -230,8 +233,11 @@ public final class StudioActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==PICK_WEB){
             if(webFileCallback!=null){
-                webFileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));
+                ValueCallback<Uri[]> callback=webFileCallback;
                 webFileCallback=null;
+                Uri[] picked=WebChromeClient.FileChooserParams.parseResult(result,data);
+                if(picked==null||hyperCompress==null)callback.onReceiveValue(picked);
+                else hyperCompress.prepare(picked,512L*1024*1024,callback::onReceiveValue);
             }
             return;
         }
@@ -239,6 +245,11 @@ public final class StudioActivity extends Activity {
         Uri uri=data.getData();
         try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
         catch(SecurityException error){message("Choose a video from Android Documents to allow resumable background access");return;}
+        hyperCompress.prepare(new Uri[]{uri},1024L*1024*1024,prepared->{
+            if(prepared!=null&&prepared.length==1&&!isFinishing()&&!isDestroyed())handleNativeVideo(prepared[0]);
+        });
+    }
+    private void handleNativeVideo(Uri uri){
         String name="episode.mp4";long size=-1;
         try(Cursor cursor=getContentResolver().query(uri,
                 new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
@@ -409,6 +420,8 @@ public final class StudioActivity extends Activity {
     @Override protected void onDestroy(){
         handler.removeCallbacks(refresh);
         processingExecutor.shutdownNow();
+        if(hyperCompress!=null){hyperCompress.close();hyperCompress=null;}
+        if(webFileCallback!=null){webFileCallback.onReceiveValue(null);webFileCallback=null;}
         if(web!=null){web.stopLoading();web.destroy();web=null;}
         super.onDestroy();
     }

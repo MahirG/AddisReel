@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle :studio:assembleDebug --no-daemon --console=plain 2>&1 | tee studio-build.log
+          gradle :studio:testDebugUnitTest :studio:assembleDebug --no-daemon --console=plain 2>&1 | tee studio-build.log
       - name: Verify installable Studio APK
         shell: bash
         run: |
