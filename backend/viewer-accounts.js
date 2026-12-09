@@ -9,7 +9,12 @@ export async function resolveAccountViewer(request,env){
  if(!viewerAccountsEnabled(env))return null;
  const match=/^Bearer ar1\.([a-f0-9]{64})$/.exec(request.headers.get("Authorization")||"");
  if(!match)return null;
- const row=await env.DB.prepare("SELECT viewer_id FROM viewer_accounts WHERE session_hash=? AND session_expires_at>unixepoch()").bind(await sessionHash(match[1])).first();
+ const digest=await sessionHash(match[1]);
+ if(env.SUPABASE_VIEWER_ENABLED==="1"){
+  const device=await env.DB.prepare("SELECT viewer_id FROM viewer_supabase_sessions WHERE session_hash=? AND expires_at>unixepoch()").bind(digest).first();
+  if(device)return device.viewer_id;
+ }
+ const row=await env.DB.prepare("SELECT viewer_id FROM viewer_accounts WHERE session_hash=? AND session_expires_at>unixepoch()").bind(digest).first();
  return row?.viewer_id||null;
 }
 async function boundedJson(request){
@@ -30,7 +35,9 @@ export async function handleViewerAccount(request,env,url){
  if(path==="/v1/viewer/logout"){
   const match=/^Bearer ar1\.([a-f0-9]{64})$/.exec(request.headers.get("Authorization")||"");
   if(!match)return json({error:"Account credential required"},401);
-  await env.DB.prepare("UPDATE viewer_accounts SET session_expires_at=0,updated_at=unixepoch() WHERE session_hash=?").bind(await sessionHash(match[1])).run();
+  const digest=await sessionHash(match[1]);
+  if(env.SUPABASE_VIEWER_ENABLED==="1")await env.DB.prepare("DELETE FROM viewer_supabase_sessions WHERE session_hash=?").bind(digest).run();
+  await env.DB.prepare("UPDATE viewer_accounts SET session_expires_at=0,updated_at=unixepoch() WHERE session_hash=?").bind(digest).run();
   return json({ok:true});
  }
  let d;try{d=await boundedJson(request);}catch{return json({error:"Invalid request"},400);}
