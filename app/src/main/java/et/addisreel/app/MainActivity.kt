@@ -671,7 +671,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}finally{pendingSaved=pendingSaved-target.title}
         }
     }
-    LaunchedEffect(accountKey,catalog,accountForeground,tab){
+    LaunchedEffect(accountKey,catalog,remoteCatalogAvailable,accountForeground,tab){
         if(accountKey!=null&&accountForeground&&remoteCatalogAvailable){
             try{
                 libraryMutex.withLock{
