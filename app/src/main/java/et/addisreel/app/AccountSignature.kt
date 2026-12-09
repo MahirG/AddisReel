@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@Composable internal fun AccountSignature(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,onViewerChanged:()->Unit,onGuest:()->Unit){
+@Composable internal fun AccountSignature(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,onViewerChanged:()->Unit,onGuest:()->Unit,initialMode:String="signin",onAuthenticated:()->Unit={}){
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     val focus=LocalFocusManager.current
@@ -26,13 +26,13 @@ import kotlinx.coroutines.launch
     var password by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
-    var mode by remember{mutableStateOf("signin")}
+    var mode by remember{mutableStateOf(if(initialMode=="create")"create" else "signin")}
     var challenge by remember{mutableStateOf<String?>(null)}
     var code by remember{mutableStateOf("")}
     var viewerEmail by remember{mutableStateOf<String?>(null)}
     var legacyRecovery by remember{mutableStateOf(false)}
     LaunchedEffect(Unit){
-        try{viewerEmail=EmailAccountApi.email(context)}catch(e:CancellationException){throw e}catch(_:Exception){}
+        try{viewerEmail=EmailAccountApi.email(context);if(viewerEmail!=null)onAuthenticated()}catch(e:CancellationException){throw e}catch(_:Exception){}
     }
     fun action(block:suspend ()->Unit){
         if(busy)return
@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
                     else{
                         OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth())
                         Button(enabled=!busy&&password.length>=12,onClick={action{
-                            try{val ok=OwnerSession.signIn(email,password)&&OwnerSession.authorized();onOwnerChanged(ok);message=if(ok)"Signed in." else "Sign-in failed. Check your credentials."}finally{password=""}
+                            try{val ok=OwnerSession.signIn(email,password)&&OwnerSession.authorized();onOwnerChanged(ok);message=if(ok)"Signed in." else "Sign-in failed. Check your credentials.";if(ok)onAuthenticated()}finally{password=""}
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Sign in")}
                     }
                 }else if(challenge==null){
@@ -86,7 +86,7 @@ import kotlinx.coroutines.launch
                         if(reply.status==200){
                             viewerEmail=EmailAccountApi.email(context)
                             clearChallenge();onViewerChanged()
-                            message=if(viewerEmail!=null)"Email verified." else "Could not confirm sign-in. Please try again."
+                            message=if(viewerEmail!=null)"Email verified." else "Could not confirm sign-in. Please try again.";if(viewerEmail!=null)onAuthenticated()
                         }else{code="";message=reply.body.optString("error").ifBlank{"Verification unavailable. Try again."}}
                     }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Verify and continue")}
                     TextButton(enabled=!busy,onClick={clearChallenge();message=""}){Text("Change email or request a new code")}
