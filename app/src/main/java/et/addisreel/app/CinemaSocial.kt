@@ -123,7 +123,8 @@ internal object CinemaSocialApi {
         return value
     }
     // The same installation credential is used for scoped playback grants.
-    fun playbackAuthorization(context:Context):String = "Bearer "+key(context)
+    fun guestAuthorization(context:Context):String = "Bearer "+key(context)
+    fun playbackAuthorization(context:Context):String = ViewerAccountApi.authorization(context) ?: guestAuthorization(context)
     fun path(series:String,episode:Int):String {
         require(series.matches(Regex("[a-z0-9][a-z0-9-]{0,63}"))&&episode in 1..999999)
         return "/v1/social/$series/$episode"
