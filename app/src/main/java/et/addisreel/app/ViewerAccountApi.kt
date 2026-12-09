@@ -70,6 +70,18 @@ internal object ViewerAccountApi {
             return conn.responseCode
         }finally{conn.disconnect()}
     }
+    internal data class EmailSession(val refresh:String,val key:String,val email:String,val expiresAt:Long)
+    @Synchronized internal fun emailSession(c:Context):EmailSession?=prefs(c).getString("email_session",null)?.let{
+        val j=JSONObject(unseal(it))
+        EmailSession(j.getString("refresh"),j.getString("key"),j.getString("email"),j.getLong("expiresAt"))
+    }
+    @Synchronized internal fun saveEmailSession(c:Context,p:EmailSession){
+        require(p.refresh.isNotBlank()&&format.matches(p.key))
+        check(prefs(c).edit().putString("email_session",seal(JSONObject().put("refresh",p.refresh).put("key",p.key).put("email",p.email).put("expiresAt",p.expiresAt).toString())).commit())
+    }
+    @Synchronized internal fun clearEmailSession(c:Context){
+        check(prefs(c).edit().remove("email_session").remove("session").commit())
+    }
     internal fun emailSessionCandidate():String=randomKey()
     suspend fun installEmailSession(c:Context,key:String):Boolean=withContext(Dispatchers.IO){
         require(format.matches(key))
