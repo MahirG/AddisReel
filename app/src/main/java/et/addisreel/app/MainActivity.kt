@@ -345,6 +345,19 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     var discoverQuery by remember { mutableStateOf("") }
     var homeSearchExpanded by remember { mutableStateOf(false) }
     var dockVisible by remember { mutableStateOf(true) }
+    val accountLifecycle=LocalLifecycleOwner.current
+    var accountForeground by remember(accountLifecycle){mutableStateOf(accountLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
+    DisposableEffect(accountLifecycle){
+        val observer=LifecycleEventObserver{_,_->accountForeground=accountLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}
+        accountLifecycle.lifecycle.addObserver(observer)
+        onDispose{accountLifecycle.lifecycle.removeObserver(observer)}
+    }
+    LaunchedEffect(accountForeground){
+        if(accountForeground)while(true){
+            try{EmailAccountApi.renew(context)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+            delay(60000)
+        }
+    }
     var ownerAuthorized by remember { mutableStateOf(false) }
     LaunchedEffect(Unit){
         while(true){
