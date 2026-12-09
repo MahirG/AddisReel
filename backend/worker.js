@@ -3,7 +3,7 @@ import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { handleViewerAccount } from "./viewer-accounts.js";
 import { handleRevenueQuote } from "./revenue-quote.js";
 import { handlePurchaseHistory } from "./purchase-history.js";
-import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
+import { autoPublicationEnabled, defaultAutoPublicationEnabled, authorizeDefaultPublication, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { handleRevenueAdmin } from "./revenue-admin.js";
 import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
@@ -153,6 +153,20 @@ async function verifyHlsPackage(env, prefix) {
   return null;
 }
 export default {
+  // Attach a Cloudflare Cron Trigger only after the staged rollout checks pass.
+  async scheduled(event,env){
+    if(!defaultAutoPublicationEnabled(env))return;
+    const rows=await env.DB.prepare("SELECT j.id FROM video_processing_jobs j JOIN episodes e ON e.series_id=j.series_id AND e.number=j.episode_number JOIN series s ON s.id=j.series_id LEFT JOIN auto_publication_intents i ON i.job_id=j.id WHERE j.status='ready' AND e.status='draft' AND s.status='published' AND s.licensed=1 AND (i.state IS NULL OR i.state='approved') AND NOT EXISTS(SELECT 1 FROM publication_video_keys k WHERE k.series_id=e.series_id AND k.episode_number=e.number) AND NOT EXISTS(SELECT 1 FROM video_processing_jobs other WHERE other.series_id=j.series_id AND other.episode_number=j.episode_number AND other.id<>j.id AND other.status IN ('queued','processing','ready')) AND "+rightsPredicate("s")+" ORDER BY j.updated_at,j.id LIMIT 5").all();
+    for(const job of rows.results||[]){
+      const lock=await acquireJobMutation(env,job.id);
+      if(!lock.allowed)continue;
+      try{
+        const intent=await authorizeDefaultPublication(env,job.id);
+        if(intent.status==="approved")await reconcileAutoPublication(env,job.id,verifyHlsPackage);
+      }catch(error){console.error("Scheduled publication reconciliation failed",job.id,error);}
+      finally{await lock.release();}
+    }
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -443,6 +457,7 @@ export default {
         const reconcile = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})\/reconcile-publication$/.exec(path);
         if(request.method==="POST" && reconcile) {
           if(!await lockJob(reconcile[1])) return fail("Episode is busy; retry shortly",409,false);
+          await authorizeDefaultPublication(env,reconcile[1]);
           return reply(await reconcileAutoPublication(env,reconcile[1],verifyHlsPackage),200,false);
         }
         const update = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})$/.exec(path);
@@ -470,7 +485,7 @@ export default {
           if (!changed.meta?.changes) return fail("Job is not processing",409,false);
           let publication;
           if(d.status==="ready"&&autoPublicationEnabled(env)){
-            try{publication=await reconcileAutoPublication(env,update[1],verifyHlsPackage);}catch(error){console.error("Auto publication reconciliation failed",error);publication={status:"retry_required"};}
+            try{await authorizeDefaultPublication(env,update[1]);publication=await reconcileAutoPublication(env,update[1],verifyHlsPackage);}catch(error){console.error("Auto publication reconciliation failed",error);publication={status:"retry_required"};}
           }
           return reply({updated:true,...(publication?{publication}:{})},200,false);
         }
