@@ -133,6 +133,8 @@ jobs:
         run: node --test backend/tests/*.test.mjs
       - name: Verify SQLite revenue ledger and grant atomicity
         run: python3 backend/tools/test_revenue_ledger.py
+      - name: Verify payment settlement atomicity and replay protection
+        run: python3 backend/tools/test_payment_settlement.py
       - name: Install FFmpeg if missing
         shell: bash
         run: |
