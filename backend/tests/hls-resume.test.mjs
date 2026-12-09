@@ -19,7 +19,7 @@ function fixtures(status="draft") {
         bind(...args) {
           return {
             async first() {
-              if(sql.includes("FROM admin_sessions s JOIN"))return {id:1,email:"owner@example.test",expires_at:Date.now()/1000+600};
+              if(sql.includes("FROM admin_sessions s JOIN"))return {id:1,email:"yenedeen@gmail.com",expires_at:Date.now()/1000+600};
               if(sql.includes("FROM episodes WHERE series_id"))return {media_prefix:prefix,status};
               return null;
             }
