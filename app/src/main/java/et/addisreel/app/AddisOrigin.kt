@@ -260,7 +260,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
     }
 }
 
-@Composable private fun OriginRibbon(modifier:Modifier,reveal:Float){
+@Composable internal fun OriginRibbon(modifier:Modifier,reveal:Float){
     val upper=remember{PathParser().parsePathString("M35,9 C34,8 33,9 33,11 L36,34 C37,40 40,43 46,46 L63,56 C65,57 65,59 62,61 L55,66 L83,68 C90,69 96,64 96,56 C96,49 92,44 86,40 Z").toPath()}
     val fold=remember{PathParser().parsePathString("M54,66 L66,59 L82,65 L79,71 Z").toPath()}
     val lower=remember{PathParser().parsePathString("M27,41 C25,40 23,42 22,46 L14,68 C12,74 12,82 13,88 C14,98 25,104 35,99 L83,71 L57,67 C52,66 46,71 41,69 C36,68 35,65 34,60 L29,44 C29,42 28,41 27,41 Z").toPath()}
