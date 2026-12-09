@@ -1,3 +1,4 @@
+import {viewerAccountsEnabled,resolveAccountViewer} from "./viewer-accounts.js";
 // Feature-gated viewer access. Rights and drip scheduling must be checked before calling.
 export const accessEnabled=env=>env.ACCESS_GATE_ENABLED==="1";
 export function isEpisodeLocked(number,policy,override){
@@ -16,7 +17,8 @@ export async function episodeAccess(request,env,episode){
  const policy=await env.DB.prepare("SELECT (SELECT free_episodes_count FROM series_access_policy WHERE series_id=?) AS free_count,(SELECT is_locked FROM episode_access_override WHERE series_id=? AND episode_number=?) AS override").bind(episode.series_id,episode.series_id,episode.number).first();
  if(!policy)throw Error("Access policy query failed");
  if(!isEpisodeLocked(episode.number,policy.free_count,policy.override))return {allowed:true,locked:false};
- const uid=await viewerId(request);
+ // When recoverable accounts are enabled, guest credentials cannot authorize paid media.
+ const uid=viewerAccountsEnabled(env)?await resolveAccountViewer(request,env):await viewerId(request);
  if(!uid)return {allowed:false,locked:true,reason:"VIEWER_REQUIRED"};
  const grant=await env.DB.prepare("SELECT grant_id FROM viewer_access_grants WHERE viewer_id=? AND series_id=? AND (episode_number=? OR (kind='pass' AND episode_number IS NULL)) AND starts_at<=unixepoch() AND (expires_at IS NULL OR expires_at>unixepoch()) AND revoked_at IS NULL LIMIT 1").bind(uid,episode.series_id,episode.number).first();
  return {allowed:!!grant,locked:true,reason:grant?null:"UNLOCK_REQUIRED"};

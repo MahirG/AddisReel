@@ -1,0 +1,6 @@
+# AddisReel payment UI requirements
+Reuse only Anso's approved payment icons and emojis. Preserve AddisReel's own brand colors, typography, buttons, spacing, layouts, transitions and all other design properties. Reuse actual licensed/official Telebirr, CBE Birr, Chapa and SantimPay assets from the approved design after verifying source and usage rights. Do not draw substitutes or present an unconnected provider as available.
+- Coins: coin icon; series passes: ticket icon; checkout: lock/shield; cards: card icon; receipts: receipt icon; confirmation: check icon. Compact, accessible controls and readable price hierarchy.
+- Keep real provider availability server-authoritative. Disabled methods cannot initiate payment. Never simulate a successful payment or credit.
+- Premium pass duration and price must come from a server-controlled offer. A verified receipt grants only that series and the purchased duration, starting at settlement. Premiere/drip and rights restrictions remain authoritative. Existing active passes must be considered before allowing renewals.
+- Apply premium-pass-schema.sql after payment-settlement-schema.sql. Shared receipt registry prevents coin/pass cross-product reuse. The internal settlement primitives must be called only by verified provider adapters. No checkout or provider logos have been deployed by this milestone.
