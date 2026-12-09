@@ -1,0 +1,34 @@
+name: HyperEncode validation
+on:
+  push:
+    branches: ['feature/addisreel-hyperencode']
+    paths: ['backend/tools/**', '.github/workflows/hyperencode-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate agent offline without credentials
+        working-directory: backend/tools
+        run: python -m unittest -v test_hyperencode
+  windows-scripts:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows startup scripts without executing them
+        shell: pwsh
+        run: |
+          foreach ($name in @('Setup-HyperEncode.ps1','Start-HyperEncode.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Resolve-Path backend/tools) $name), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | Format-List; throw 'PowerShell syntax error' }
+          }
