@@ -1,5 +1,5 @@
 {
-  "reason": "Process newest owner test upload movie-bdd988f3; live Worker automatically publishes verified owner-authorized ready episode",
+  "reason": "Reconcile latest owner-authorized ready draft and report exact publication result",
   "maxJobs": 6,
-  "request": "2026-12-09-owner-auto-publish"
+  "request": "2026-12-09-reconcile-ready"
 }
