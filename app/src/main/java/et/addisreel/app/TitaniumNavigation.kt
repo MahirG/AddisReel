@@ -111,7 +111,7 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
-    onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit
+    onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false
 ){
     var menu by remember{mutableStateOf(false)}
     val context=LocalContext.current
@@ -155,7 +155,7 @@ import androidx.compose.ui.unit.sp
                 EditorialMenuRow(R.string.premium_section_premieres,Icons.Outlined.NotificationsNone){menu=false;onPremieres()}
                 HorizontalDivider(color=p.border.copy(alpha=.22f))
                 Text("MANAGE",style=MaterialTheme.typography.labelSmall,color=brandRed,letterSpacing=1.5.sp,modifier=Modifier.padding(top=8.dp))
-                EditorialMenuRow(R.string.studio_title,Icons.Outlined.Movie){menu=false;onStudio()}
+                if(ownerAuthorized)EditorialMenuRow(R.string.studio_title,Icons.Outlined.Movie){menu=false;onStudio()}
                 EditorialMenuRow(R.string.premium_section_settings,Icons.Outlined.Settings){menu=false;onSettings()}
                 EditorialMenuRow(R.string.app_updates,Icons.Outlined.SystemUpdate){menu=false;onUpdates()}
                 Text("AddisReel "+version,style=MaterialTheme.typography.labelSmall,color=p.textMuted,modifier=Modifier.padding(top=12.dp,bottom=4.dp))
