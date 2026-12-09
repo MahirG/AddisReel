@@ -436,6 +436,7 @@ private fun timeLabel(ms:Long):String {
         }
         // Target 8% of player height; preserve a 48dp tap target on short displays.
         val dockHeight=(maxHeight*.08f-2.dp).coerceAtLeast(48.dp)
+        val showDockTime=maxWidth>=320.dp&&density.fontScale<1.3f
         // Flush rectangular cinema footer, with progress directly on its top edge.
         if(showStory){
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{occupiedBottomPx=it.height},
@@ -455,7 +456,7 @@ private fun timeLabel(ms:Long):String {
                                 Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle).copy(fontSize=14.sp,lineHeight=17.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                     Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=Color(0xFFF1F3F5),style=AddisType.caption.copy(fontSize=11.sp,lineHeight=14.sp),modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                                    if(maxWidth>=320.dp&&density.fontScale<1.3f)Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption.copy(fontSize=10.sp,lineHeight=13.sp),maxLines=1)
+                                    if(showDockTime)Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption.copy(fontSize=10.sp,lineHeight=13.sp),maxLines=1)
                                 }
                             }
                             CinemaEpisodesDockAction(onEpisodes,(episodes-episode).coerceAtLeast(0),compactDock=true)
