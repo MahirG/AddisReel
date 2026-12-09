@@ -14,6 +14,26 @@ import sys
 def run(args):
     subprocess.run(args, check=True)
 
+def display_dimensions(stream):
+    width, height = int(stream.get("width", 0)), int(stream.get("height", 0))
+    if min(width, height) < 2:
+        raise SystemExit("Invalid video dimensions")
+    rotation = stream.get("tags", {}).get("rotate", 0)
+    for side in stream.get("side_data_list", []):
+        if "rotation" in side:
+            rotation = side["rotation"]
+            break
+    if abs(round(float(rotation))) % 180 == 90:
+        width, height = height, width
+    return width, height
+
+def rendition_dimensions(width, height, short_edge):
+    # Explicit even dimensions for H.264, keeping the original orientation.
+    even = lambda value: max(2, 2 * round(value / 2))
+    if width <= height:
+        return short_edge, even(height * short_edge / width)
+    return even(width * short_edge / height), short_edge
+
 def main():
     if len(sys.argv) != 3:
         raise SystemExit("Usage: prepare_hls.py INPUT.mp4 OUTPUT_DIRECTORY")
@@ -35,12 +55,12 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     # Two renditions share the same source but have independent HLS playlists.
     # Use scaled-down variants only; never upscale low-resolution sources.
-    width = next(s.get("width", 0) for s in info["streams"] if s.get("codec_type") == "video")
-    height = next(s.get("height", 0) for s in info["streams"] if s.get("codec_type") == "video")
+    video_stream = next(s for s in info["streams"] if s.get("codec_type") == "video")
+    width, height = display_dimensions(video_stream)
     # For portrait shorts, target the short edge to preserve portrait framing.
     short_edge = min(width, height)
-    targets = [x for x in (240, 360, 480, 720) if short_edge >= x]
-    rates = {240: (180, 250, 48), 360: (350, 450, 64), 480: (650, 850, 80), 720: (1250, 1600, 96)}
+    targets = [x for x in (240, 360, 480, 720, 1080) if short_edge >= x]
+    rates = {240: (180, 250, 48), 360: (350, 450, 64), 480: (650, 850, 80), 720: (1250, 1600, 96), 1080: (2400, 3200, 128)}
     if not targets:
         targets = [short_edge // 2 * 2]
     variants = []
@@ -53,7 +73,8 @@ def main():
         if has_audio:
             args += ["-map", "0:a:0"]
         rate, peak, audio = rates.get(target, rates[240])
-        args += ["-vf", f"scale={target}:-2" if width <= height else f"scale=-2:{target}",
+        out_width, out_height = rendition_dimensions(width, height, target)
+        args += ["-vf", f"scale={out_width}:{out_height}",
                  "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                  "-maxrate", f"{peak}k", "-bufsize", f"{peak*2}k",
                  "-r", "24", "-force_key_frames", "expr:gte(t,n_forced*2)",
@@ -65,12 +86,12 @@ def main():
                  "-hls_segment_filename", str(folder / "segment_%05d.ts"),
                  str(folder / "index.m3u8")]
         run(args)
-        variants.append((label, target, peak, audio if has_audio else 0))
-    lines = ["#EXTM3U", "#EXT-X-VERSION:3"]
-    for label, target, peak, audio in variants:
+        variants.append((label, out_width, out_height, peak, audio if has_audio else 0))
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
+    for label, out_width, out_height, peak, audio in variants:
         # Conservative advertised bandwidth; clients adapt from actual throughput.
         bandwidth = int((peak+audio)*1000*1.15)
-        lines += [f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth}", f"{label}/index.m3u8"]
+        lines += [f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={out_width}x{out_height},FRAME-RATE=24.000", f"{label}/index.m3u8"]
     (output / "master.m3u8").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Prepared {len(variants)} HLS rendition(s) in {output}")
     print("Upload the entire output folder to the episode's HLS directory in Studio.")
