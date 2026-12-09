@@ -1,0 +1,26 @@
+name: Studio safety validation
+on:
+  push:
+    branches: ['fix/studio-safe-content-controls']
+  pull_request:
+    branches: ['feature/addisreel-v710-studio-one-flow']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify backend syntax
+        run: |
+          node --check backend/worker.js
+          node --check backend/auto-publication.js
+          node --check backend/client.js
+      - name: Run backend tests without live credentials
+        working-directory: backend
+        run: npm test

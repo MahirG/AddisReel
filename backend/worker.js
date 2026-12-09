@@ -3,7 +3,7 @@ import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { handleViewerAccount } from "./viewer-accounts.js";
 import { handleRevenueQuote } from "./revenue-quote.js";
 import { handlePurchaseHistory } from "./purchase-history.js";
-import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
+import { autoPublicationEnabled, defaultAutoPublicationEnabled, authorizeDefaultPublication, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { handleRevenueAdmin } from "./revenue-admin.js";
 import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
@@ -153,6 +153,20 @@ async function verifyHlsPackage(env, prefix) {
   return null;
 }
 export default {
+  // Attach a Cloudflare Cron Trigger only after the staged rollout checks pass.
+  async scheduled(event,env){
+    if(!defaultAutoPublicationEnabled(env))return;
+    const rows=await env.DB.prepare("SELECT j.id FROM video_processing_jobs j JOIN episodes e ON e.series_id=j.series_id AND e.number=j.episode_number JOIN series s ON s.id=j.series_id LEFT JOIN auto_publication_intents i ON i.job_id=j.id WHERE j.status='ready' AND e.status='draft' AND s.status='published' AND s.licensed=1 AND (i.state IS NULL OR i.state='approved') AND NOT EXISTS(SELECT 1 FROM publication_video_keys k WHERE k.series_id=e.series_id AND k.episode_number=e.number) AND NOT EXISTS(SELECT 1 FROM video_processing_jobs other WHERE other.series_id=j.series_id AND other.episode_number=j.episode_number AND other.id<>j.id AND other.status IN ('queued','processing','ready')) AND "+rightsPredicate("s")+" ORDER BY j.updated_at,j.id LIMIT 5").all();
+    for(const job of rows.results||[]){
+      const lock=await acquireJobMutation(env,job.id);
+      if(!lock.allowed)continue;
+      try{
+        const intent=await authorizeDefaultPublication(env,job.id);
+        if(intent.status==="approved")await reconcileAutoPublication(env,job.id,verifyHlsPackage);
+      }catch(error){console.error("Scheduled publication reconciliation failed",job.id,error);}
+      finally{await lock.release();}
+    }
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -443,6 +457,7 @@ export default {
         const reconcile = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})\/reconcile-publication$/.exec(path);
         if(request.method==="POST" && reconcile) {
           if(!await lockJob(reconcile[1])) return fail("Episode is busy; retry shortly",409,false);
+          await authorizeDefaultPublication(env,reconcile[1]);
           return reply(await reconcileAutoPublication(env,reconcile[1],verifyHlsPackage),200,false);
         }
         const update = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})$/.exec(path);
@@ -470,7 +485,7 @@ export default {
           if (!changed.meta?.changes) return fail("Job is not processing",409,false);
           let publication;
           if(d.status==="ready"&&autoPublicationEnabled(env)){
-            try{publication=await reconcileAutoPublication(env,update[1],verifyHlsPackage);}catch(error){console.error("Auto publication reconciliation failed",error);publication={status:"retry_required"};}
+            try{await authorizeDefaultPublication(env,update[1]);publication=await reconcileAutoPublication(env,update[1],verifyHlsPackage);}catch(error){console.error("Auto publication reconciliation failed",error);publication={status:"retry_required"};}
           }
           return reply({updated:true,...(publication?{publication}:{})},200,false);
         }
@@ -596,6 +611,20 @@ export default {
           ).all();
           return reply({jobs:rows.results},200,false);
         }
+        // Only remove an unclaimed or failed draft preparation job. Original media stays intact.
+        const deleteJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})$/.exec(path);
+        if (request.method === "DELETE" && deleteJob) {
+          const d=await inputJSON(request);
+          if(d.confirm!=="DELETE_JOB")return fail("Explicit delete confirmation required",400,false);
+          if(!await lockJob(deleteJob[1]))return fail("Episode is busy or job was removed; refresh activity",409,false);
+          const removed=await env.DB.prepare(
+            "DELETE FROM video_processing_jobs WHERE id=? AND status IN ('queued','failed') "+
+            "AND EXISTS (SELECT 1 FROM episodes e WHERE e.series_id=video_processing_jobs.series_id "+
+            "AND e.number=video_processing_jobs.episode_number AND e.status='draft') RETURNING id"
+          ).bind(deleteJob[1]).first();
+          if(!removed)return fail("Only queued or failed draft jobs can be deleted; refresh activity",409,false);
+          return reply({deleted:true,jobId:removed.id,sourceRetained:true},200,false);
+        }
         const retryJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/retry$/.exec(path);
         if (request.method === "POST" && retryJob) {
           if(!await lockJob(retryJob[1])) return fail("Episode is busy; retry shortly",409,false);
@@ -669,10 +698,41 @@ export default {
           await env.DB.batch([seriesClaim(env.DB,d.seriesId,row.title),...hashes.map(hash=>videoClaim(env.DB,d.seriesId,d.number,hash))]);
           return reply({verified:true,seriesId:d.seriesId,number:d.number,fingerprints:hashes.length},200,false);
         }
+        // Permanently remove eligible draft records, never paid or published history.
+        // R2 originals are retained for a separately verified cleanup operation.
+        const deleteEpisode = /^\/v1\/admin\/episodes\/([a-z0-9-]+)\/([1-9][0-9]*)$/.exec(path);
+        const deleteSeries = /^\/v1\/admin\/series\/([a-z0-9-]+)$/.exec(path);
+        if(request.method==="DELETE" && (deleteEpisode||deleteSeries)){
+          if(env.STUDIO_DRAFT_DELETION_ENABLED!=="1"||!autoPublicationEnabled(env))return fail("Draft deletion is not enabled yet",503,false);
+          const d=await inputJSON(request), id=(deleteEpisode||deleteSeries)[1];
+          if(!idOK(id))return fail("Invalid movie identifier",400,false);
+          if(deleteEpisode){
+            const n=Number(deleteEpisode[2]);
+            if(d.confirm!=="DELETE_EPISODE"||!Number.isSafeInteger(n)||n>10000)return fail("Explicit episode deletion confirmation required",400,false);
+            if(!await lockEpisode(id,n))return fail("Episode is busy; retry shortly",409,false);
+            try{
+              const removed=await env.DB.prepare("DELETE FROM episodes WHERE series_id=? AND number=? AND status='draft' AND licensed=0 RETURNING number").bind(id,n).first();
+              if(!removed)return fail("Only unpublished, unlicensed drafts can be permanently removed",409,false);
+            }catch(error){
+              if(/constraint|publication history|active processing/i.test(String(error?.message)))return fail("Episode has active processing or protected references; use Unpublish instead",409,false);
+              throw error;
+            }
+          }else{
+            if(d.confirm!=="DELETE_MOVIE")return fail("Explicit movie deletion confirmation required",400,false);
+            try{
+              const removed=await env.DB.prepare("DELETE FROM series WHERE id=? AND status='draft' AND licensed=0 AND NOT EXISTS(SELECT 1 FROM episodes WHERE series_id=?) RETURNING id").bind(id,id).first();
+              if(!removed)return fail("Remove eligible draft episodes first; published movies must be unpublished",409,false);
+            }catch(error){
+              if(/constraint|rights\/publication history/i.test(String(error?.message)))return fail("Movie has protected rights or publication history; use Unpublish instead",409,false);
+              throw error;
+            }
+          }
+          return reply({deleted:true,mediaRetained:true},200,false);
+        }
         if (request.method === "GET" && path === "/v1/admin/series") {
           const s=await env.DB.prepare("SELECT * FROM series ORDER BY sort_order,created_at DESC").all();
           const e=await env.DB.prepare("SELECT * FROM episodes ORDER BY series_id,number").all();
-          return reply({series:s.results,episodes:e.results},200,false);
+          return reply({series:s.results,episodes:e.results,draftDeletionEnabled:env.STUDIO_DRAFT_DELETION_ENABLED==="1"&&autoPublicationEnabled(env)},200,false);
         }
         if (request.method === "POST" && path === "/v1/admin/series") {
           const d=await inputJSON(request);
@@ -698,7 +758,7 @@ export default {
           const d=await inputJSON(request);
           if(!idOK(d.seriesId)||!textField(d.title,150)||typeof d.requestId!=="string"||! /^[a-f0-9-]{36}$/.test(d.requestId))return fail("Invalid draft request",400,false);
           if(!await env.DB.prepare("SELECT id FROM series WHERE id=?").bind(d.seriesId).first())return fail("Series not found",404,false);
-          await env.DB.batch(allocateDraftStatements(env.DB,d.requestId,d.seriesId,d.title));
+          await env.DB.batch(allocateDraftStatements(env.DB,d.requestId,d.seriesId,d.title,env.STUDIO_DRAFT_DELETION_ENABLED==="1"));
           const row=await env.DB.prepare("SELECT series_id,episode_number,title FROM upload_draft_requests WHERE request_id=?").bind(d.requestId).first();
           if(!row||row.series_id!==d.seriesId||row.title!==d.title)return fail("Upload request already belongs to another draft",409,false);
           const episode=await env.DB.prepare("SELECT status FROM episodes WHERE series_id=? AND number=?").bind(row.series_id,row.episode_number).first();
