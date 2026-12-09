@@ -3,6 +3,7 @@ import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
+import { acquireEpisodeMutation, acquireJobMutation, approvedPublicationExists } from "./episode-mutation-lock.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -148,6 +149,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    let mutation;
+    const lockEpisode=async(series,number)=>{mutation=await acquireEpisodeMutation(env,series,number);return mutation.allowed;};
+    const lockJob=async(id)=>{mutation=await acquireJobMutation(env,id);return mutation.allowed;};
     try {
       if (request.method === "GET" && path === "/health")
         return reply({status:"ok",service:"addisreel-catalog",phase:6,features:["multipart-mp4","processor-hls","studio-ops","processor-job-recovery","catalog-etag","creator-verification","exclusive-rights","scheduled-premieres","episode-drop-calendar"]});
@@ -393,6 +397,7 @@ export default {
         }
         const output = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})\/files\/(.+)$/.exec(path);
         if (request.method === "PUT" && output) {
+          if(!await lockJob(output[1])) return fail("Episode is busy; retry shortly",409,false);
           let file;
           try { file = decodeURIComponent(output[2]); }
           catch { return fail("Invalid output path",400,false); }
@@ -418,9 +423,13 @@ export default {
           return reply({uploaded:true,bytes:bytes.byteLength,sha256:expected},200,false);
         }
         const reconcile = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})\/reconcile-publication$/.exec(path);
-        if(request.method==="POST" && reconcile) return reply(await reconcileAutoPublication(env,reconcile[1],verifyHlsPackage),200,false);
+        if(request.method==="POST" && reconcile) {
+          if(!await lockJob(reconcile[1])) return fail("Episode is busy; retry shortly",409,false);
+          return reply(await reconcileAutoPublication(env,reconcile[1],verifyHlsPackage),200,false);
+        }
         const update = /^\/v1\/processor\/jobs\/([a-f0-9-]{36})$/.exec(path);
         if (request.method === "PATCH" && update) {
+          if(!await lockJob(update[1])) return fail("Episode is busy; retry shortly",409,false);
           const d = await inputJSON(request);
           if (!["processing","ready","failed"].includes(d.status) ||
               !Number.isInteger(d.progress) || d.progress<0 || d.progress>100 ||
@@ -456,13 +465,17 @@ export default {
         if (path==="/v1/admin/auto-publication" && request.method==="GET") return reply(await publicationJobs(env),200,false);
         const autoApprove=/^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/auto-publication$/.exec(path);
         if(autoApprove&&request.method==="POST"){
+          if(!await lockJob(autoApprove[1])) return fail("Episode is busy; retry shortly",409,false);
           const d=await inputJSON(request);
           if(d.confirm!=="PUBLISH_WHEN_VERIFIED")return fail("Explicit publication approval required",400,false);
           const approved=await approveAutoPublication(env,autoApprove[1]);
           if(approved.status!=="approved")return reply(approved,approved.status==="published"?200:409,false);
           try{return reply({approval:approved.status,...await reconcileAutoPublication(env,autoApprove[1],verifyHlsPackage)},200,false);}catch(error){console.error("Approved publication reconciliation failed",error);return reply({approval:"approved",status:"retry_required"},200,false);}
         }
-        if(autoApprove&&request.method==="DELETE")return reply(await cancelAutoPublication(env,autoApprove[1]),200,false);
+        if(autoApprove&&request.method==="DELETE"){
+          if(!await lockJob(autoApprove[1])) return fail("Episode is busy; retry shortly",409,false);
+          return reply(await cancelAutoPublication(env,autoApprove[1]),200,false);
+        }
         if (path==="/v1/admin/premieres" || path.startsWith("/v1/admin/premieres/"))
           return handlePremiereAdmin(request,env,url);
         if (path==="/v1/admin/rights" || path.startsWith("/v1/admin/rights/"))
@@ -477,6 +490,8 @@ export default {
         // transports at most 8 MiB, respecting the Worker request-size limit.
         const multipart = /^\/v1\/admin\/multipart\/([a-z0-9-]+)\/([1-9][0-9]*)$/.exec(path);
         if (multipart) {
+          if(!await lockEpisode(multipart[1],Number(multipart[2]))) return fail("Episode is busy; retry shortly",409,false);
+          if(await approvedPublicationExists(env,multipart[1],Number(multipart[2]))) return fail("Cancel publication approval before changing media",409,false);
           const episode = await env.DB.prepare(
             "SELECT media_prefix,status FROM episodes WHERE series_id=? AND number=?"
           ).bind(multipart[1],Number(multipart[2])).first();
@@ -563,11 +578,13 @@ export default {
         }
         const retryJob = /^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/retry$/.exec(path);
         if (request.method === "POST" && retryJob) {
+          if(!await lockJob(retryJob[1])) return fail("Episode is busy; retry shortly",409,false);
           const job = await env.DB.prepare(
-            "SELECT j.source_key,j.status,e.status AS episode_status FROM video_processing_jobs j " +
+            "SELECT j.source_key,j.status,j.series_id,j.episode_number,e.status AS episode_status FROM video_processing_jobs j " +
             "JOIN episodes e ON e.series_id=j.series_id AND e.number=j.episode_number WHERE j.id=?"
           ).bind(retryJob[1]).first();
           if (!job) return fail("Processing job not found",404,false);
+          if(await approvedPublicationExists(env,job.series_id,job.episode_number))return fail("Cancel publication approval before retrying conversion",409,false);
           if (job.episode_status !== "draft")
             return fail("Only draft episodes may be processed",409,false);
           if (!await env.MEDIA.head(job.source_key))
@@ -587,6 +604,8 @@ export default {
           const d = await inputJSON(request);
           if (!idOK(d.seriesId) || !Number.isInteger(d.episode) || d.episode < 1)
             return fail("Invalid episode",400,false);
+          if(!await lockEpisode(d.seriesId,d.episode)) return fail("Episode is busy; retry shortly",409,false);
+          if(await approvedPublicationExists(env,d.seriesId,d.episode))return fail("Cancel publication approval before queuing a new conversion",409,false);
           const e = await env.DB.prepare(
             "SELECT media_prefix,status FROM episodes WHERE series_id=? AND number=?"
           ).bind(d.seriesId,d.episode).first();
@@ -672,6 +691,8 @@ export default {
               !textField(d.title,150) || !["draft","published"].includes(d.status) ||
               !Number.isInteger(d.durationSeconds || 0) || (d.durationSeconds || 0) < 0)
             return fail("Invalid episode fields",400,false);
+          if(!await lockEpisode(d.seriesId,d.number)) return fail("Episode is busy; retry shortly",409,false);
+          if(await approvedPublicationExists(env,d.seriesId,d.number))return fail("Cancel publication approval before editing this episode",409,false);
           const parent=await env.DB.prepare("SELECT id FROM series WHERE id=?").bind(d.seriesId).first();
           if (!parent) return fail("Series not found",404,false);
           const prefix="series/" + d.seriesId + "/episodes/" + d.number;
@@ -781,6 +802,8 @@ export default {
         }
         const upHls=/^\/v1\/admin\/hls\/([a-z0-9-]+)\/([1-9][0-9]*)\/(.+)$/.exec(path);
         if (request.method === "PUT" && upHls) {
+          if(!await lockEpisode(upHls[1],Number(upHls[2]))) return fail("Episode is busy; retry shortly",409,false);
+          if(await approvedPublicationExists(env,upHls[1],Number(upHls[2])))return fail("Cancel publication approval before changing media",409,false);
           let file;
           try { file=decodeURIComponent(upHls[3]); } catch { return fail("Invalid filename",400,false); }
           if (!fileOK(file)) return fail("Invalid HLS filename",400,false);
@@ -812,6 +835,8 @@ export default {
       if(path.startsWith("/v1/admin/")&&duplicateError(error))return fail("Already published: this title or exact video belongs to another entry. Open the original instead.",409,false);
       console.error("AddisReel catalog request failed",error);
       return fail("Service temporarily unavailable",500,path.startsWith("/v1/admin/")?false:true);
+    } finally {
+      if(mutation?.allowed)try{await mutation.release();}catch(error){console.error("Episode lock release failed; operator review required",error);}
     }
   }
 };
