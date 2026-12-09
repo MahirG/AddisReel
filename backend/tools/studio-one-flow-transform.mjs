@@ -26,7 +26,7 @@ export function transform(modules){
  for(const id of ["sstatus","estatus"]){h=h.replace(new RegExp('<label class="label" for="'+id+'">Status</label><select id="'+id+'">'),'<select hidden id="'+id+'">');}
  h=h.replace('<label class="label"><input type="checkbox" id="slicensed"> Distribution rights independently verified</label>','<input hidden type="checkbox" id="slicensed">').replace('<label class="label"><input type="checkbox" id="elicensed"> Distribution rights independently verified</label>','<input hidden type="checkbox" id="elicensed">');
  j=change(j,'let pendingImport = null, installPrompt = null','let installPrompt = null');
- j=j.replace('pendingImport=null;','');
+ j=j.replaceAll('pendingImport=null;','');
  j=cut(j,'  function fillFromCopy(raw) {','  async function refreshProcessingJobs() {');
  j=cut(j,'    el("pasteMovie").addEventListener','    el("seriesForm").addEventListener');
  j=cut(j,'    const checkpoint=await uploadSessionStore("read",guideKey());','  }\n  function selectPage(name)',`    const returned=new URLSearchParams(window.location.search).get("resumeSeries");
@@ -157,7 +157,7 @@ export function transform(modules){
  j=j.replace(/      if\(guideStage===3&&guided\?\.poster_key[^\n]*\n/,'');
  j=j.replace(/        if\(stage===2&&guidedMovie===id&&guideStage===stage\)await advanceGuide\(id,3\);\n        else if\(stage===6&&guidedMovie===id&&payload.status==="published"&&payload.licensed\)await advanceGuide\(id,7\);\n        else if\(stage===6\)status\("createNotice","Draft saved. Select Published and confirm rights when ready."\);/,'        el("editTools").hidden=true;selectPage("library");');
  j=j.replace(/        if\(stage===5&&guidedMovie===id&&guideStage===stage&&payload.status==="published"&&payload.licensed\)\{[\s\S]*?          else await advanceGuide\(id,6\);\n        \}/,'        el("editTools").hidden=true;selectPage("library");');
- if(/Smart Paste|id="smartImport"|\/admin\/importer\.js/.test(h)||/fillFromCopy|saveImported|pendingImport|testing-publish/.test(j))throw Error("Old workflow remains");
+ if(/Smart Paste|id="smartImport"|\/admin\/importer\.js/.test(h)||/fillFromCopy|saveImported|pendingImport|testing-publish/.test(j))throw Error("Old workflow remains: "+JSON.stringify({html:h.match(/Smart Paste|id="smartImport"|\/admin\/importer\.js/g),js:j.match(/fillFromCopy|saveImported|pendingImport|testing-publish/g)}));
  modules["studio.js"]="export const studioHtml = "+JSON.stringify(h)+";\n";
  modules["client.js"]="export const clientScript = "+JSON.stringify(j)+";\n";
  return modules;
