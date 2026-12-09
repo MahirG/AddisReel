@@ -221,8 +221,20 @@ internal class CinemaSocialState {
     if(compact)BoxWithConstraints(modifier.fillMaxWidth()){val width=minOf(PrestigePolicy.railWidth.dp,maxWidth/(if(includeEpisodes)5 else 4));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions(width)}}
     else Column(modifier.width(PrestigePolicy.railWidth.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(PrestigePolicy.railGap.dp)){actions(PrestigePolicy.railWidth.dp)}
 }
-@Composable internal fun CinemaEpisodesDockAction(onEpisodes:()->Unit,remainingEpisodes:Int,width:androidx.compose.ui.unit.Dp=PrestigePolicy.railWidth.dp){
-    RailAction(Icons.Filled.VideoLibrary,"Episodes","Browse episodes; $remainingEpisodes remaining",Color.White,true,onEpisodes,width)
+@Composable internal fun CinemaEpisodesDockAction(onEpisodes:()->Unit,remainingEpisodes:Int,width:androidx.compose.ui.unit.Dp=PrestigePolicy.railWidth.dp,compactDock:Boolean=false){
+    if(!compactDock){
+        RailAction(Icons.Filled.VideoLibrary,"Episodes","Browse episodes; $remainingEpisodes remaining",Color.White,true,onEpisodes,width)
+    }else{
+        val view=LocalView.current
+        Column(Modifier.width(width).fillMaxHeight()
+            .semantics(mergeDescendants=true){contentDescription="Browse episodes; $remainingEpisodes remaining"}
+            .clickable(role=Role.Button){view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onEpisodes()},
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+            ThinRailGlyph(Icons.Filled.VideoLibrary,Color.White,Modifier.size(20.dp))
+            Spacer(Modifier.height(1.dp))
+            Text("Episodes",color=Color.White,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
 }
 internal fun shortCount(n:Long):String=when{
     n<1000->n.toString()
