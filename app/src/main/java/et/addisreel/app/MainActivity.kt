@@ -345,9 +345,16 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     var discoverQuery by remember { mutableStateOf("") }
     var homeSearchExpanded by remember { mutableStateOf(false) }
     var dockVisible by remember { mutableStateOf(true) }
+    var ownerAuthorized by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit){
+        while(true){
+            ownerAuthorized=try{OwnerSession.authorized()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){false}
+            delay(30000)
+        }
+    }
     var premiumSection by remember { mutableIntStateOf(0) }
     var premiumRequest by remember { mutableIntStateOf(0) }
-    fun navigatePremium(section:Int) { premiumSection=section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
+    fun navigatePremium(section:Int) { premiumSection=if(section==1&&!ownerAuthorized)2 else section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
     var discoverMood by remember { mutableStateOf("All") }
     var personalizedDiscovery by remember { mutableStateOf(preferences.getBoolean("personalized_discovery",true)) }
     fun clearDiscovery(){homeSearchExpanded=false;discoverQuery="";discoverMood="All"}
@@ -790,7 +797,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         onPremieres={navigatePremium(0)},
                         onHome={tab=1;cinemaMode=false;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false;dockVisible=true},
                         onLibrary={tab=2;cinemaMode=false;dockVisible=true},
-                        onStudio={navigatePremium(1)},onSettings={navigatePremium(2)},onUpdates={navigatePremium(2)}
+                        onStudio={if(ownerAuthorized)navigatePremium(1)},onSettings={navigatePremium(2)},onUpdates={navigatePremium(2)},ownerAuthorized=ownerAuthorized
                     )
                 }
             }
@@ -1234,7 +1241,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                         PremiumExperience(onExplore = { tab = 1; clearDiscovery() }, initialSection=premiumSection, navigationRequest=premiumRequest,
                             autoplay=autoNextEnabled,onAutoplay={autoNextEnabled=it;preferences.edit().putBoolean("cinema_auto_next",it).apply()},
                             quality=videoQuality,onQuality={videoQuality=it;preferences.edit().putString("cinema_quality",it).apply()},
-                            subtitles=subtitlesEnabled,onSubtitles={subtitlesEnabled=it;preferences.edit().putBoolean("cinema_subtitles",it).apply()})
+                            subtitles=subtitlesEnabled,onSubtitles={subtitlesEnabled=it;preferences.edit().putBoolean("cinema_subtitles",it).apply()},ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it})
                     }
                 }
             }
