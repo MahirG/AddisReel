@@ -40,6 +40,16 @@ internal object PrestigePolicy {
     const val watermarkHeight=28f
     const val watermarkGap=8f
     const val watermarkWidth=132f
+    const val WATERMARK_INTERVAL_MS=30000L
+    // Slots: 0/1 top, 2/3 bottom, 4/5 middle; opposite screen sides.
+    fun watermarkPairs(lowerFits:Boolean,middleFits:Boolean):List<Pair<Int,Int>> =
+        if(!lowerFits)listOf(0 to 1,1 to 0)
+        else if(middleFits)listOf(0 to 3,1 to 2,0 to 5,1 to 4,2 to 5,3 to 4)
+        else listOf(0 to 3,1 to 2)
+    fun nextWatermarkPair(current:Pair<Int,Int>,lowerFits:Boolean,middleFits:Boolean,randomIndex:Int):Pair<Int,Int>{
+        val options=watermarkPairs(lowerFits,middleFits).filterNot{it==current}
+        return options[Math.floorMod(randomIndex,options.size)]
+    }
     fun watermarkBottomInset(footer:Float,occupiedStack:Float,showStory:Boolean):Float =
         if(showStory)maxOf(footer,occupiedStack) else footer
     data class WatermarkPlacement(val top:Float,val bottom:Float,val showLower:Boolean)

@@ -296,13 +296,19 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     // Signed playback URLs may expire. Never reuse a prefetched URL indefinitely.
     var prefetchedAtMs by remember { mutableLongStateOf(0L) }
     var prefetchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    // Open on the cinematic drama storefront; playback is a deliberate viewer action.
-    var tab by remember { mutableIntStateOf(1) }
+    // Restore the most recent valid route; new installs still start on Discover.
+    val lastRouteId=remember{preferences.getString("return_series_id","").orEmpty()}
+    val lastRouteTab=remember{preferences.getInt("return_tab",1).coerceIn(0,3)}
+    val lastRouteEpisode=remember{preferences.getInt("return_episode",1)}
+    val lastRouteCinema=remember{preferences.getBoolean("return_cinema",false)}
+    val cachedRoute=remember{cachedTitles.find{it.id.isNotBlank()&&it.id==lastRouteId}}
+    var awaitingRoute by remember{mutableStateOf(lastRouteTab==0&&lastRouteId.isNotBlank()&&cachedRoute==null)}
+    var tab by remember { mutableIntStateOf(if(lastRouteTab==0&&cachedRoute==null)1 else lastRouteTab) }
     var showEpisodes by remember { mutableStateOf(false) }
     var showFullDescription by remember { mutableStateOf(false) }
     // Viewers can move between short episodes with a deliberate vertical swipe.
     // Keep the gesture on the player container so it works with real video too.
-    var cinemaMode by remember { mutableStateOf(false) }
+    var cinemaMode by remember { mutableStateOf(tab==0&&lastRouteCinema) }
     // Default to the original frame so subtitles and credits are never cropped.
     var fillVideo by remember {
         mutableStateOf(preferences.getBoolean("cinema_fill_video", false))
@@ -353,8 +359,14 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         preferences.getInt("episode_" + drama.title, 1), drama.episodes,
         preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
     )
-    var selected by remember { mutableStateOf(catalog.find { it.title == recentlyWatched } ?: catalog.first()) }
-    var episode by remember { mutableIntStateOf(savedResumeEpisode(selected)) }
+    var selected by remember { mutableStateOf(cachedRoute ?: catalog.find { it.title == recentlyWatched } ?: catalog.first()) }
+    var episode by remember { mutableIntStateOf(if(tab==0&&cachedRoute!=null)lastRouteEpisode.coerceIn(1,selected.episodes) else savedResumeEpisode(selected)) }
+    LaunchedEffect(tab,selected.id,episode,cinemaMode,awaitingRoute){
+        if(!awaitingRoute){
+            preferences.edit().putInt("return_tab",tab).putBoolean("return_cinema",cinemaMode)
+                .putString("return_series_id",selected.id).putInt("return_episode",episode).apply()
+        }
+    }
     // A rejected signed URL gets one automatic credential refresh per episode,
     // never an unlimited refresh loop against an unavailable or forbidden asset.
     var tokenRefreshAttempts by remember(selected.id, episode) { mutableIntStateOf(0) }
@@ -370,6 +382,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         libraryCompletionRevision += 1
     }
     fun selectDrama(drama: Drama) {
+        awaitingRoute=false
         selected = drama
         showEpisodes = false
         showFullDescription = false
@@ -404,11 +417,17 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 catalog = published
                 remoteCatalogAvailable = true
                 catalogStatus = "live"
-                val restored = published.find { it.id == selected.id && it.id.isNotBlank() }
+                val requested=if(awaitingRoute&&tab==1&&watchTarget==null)published.find{it.id==lastRouteId} else null
+                val restored = requested ?: published.find { it.id == selected.id && it.id.isNotBlank() }
                     ?: published.find { it.title == recentlyWatched }
                     ?: published.first()
+                val same=selected.id.isNotBlank()&&selected.id==restored.id
+                if(requested!=null){tab=0;cinemaMode=lastRouteCinema}
+                else if(tab==0&&!same){tab=1;cinemaMode=false}
                 selected = restored
-                episode = savedResumeEpisode(restored)
+                episode = if(requested!=null)lastRouteEpisode.coerceIn(1,restored.episodes)
+                    else if(same)episode.coerceIn(1,restored.episodes) else savedResumeEpisode(restored)
+                awaitingRoute=false
                 withContext(Dispatchers.IO) {
                     rememberPublicTitles(preferences, published, response.etag)
                 }
@@ -418,6 +437,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 catalog = previewCatalog
                 remoteCatalogAvailable = false
                 catalogStatus = "empty"
+                awaitingRoute=false
+                if(tab==0){tab=1;cinemaMode=false}
                 selected = previewCatalog.first()
                 episode = 1
                 withContext(Dispatchers.IO) { clearCachedPublicTitles(preferences) }
@@ -1420,6 +1441,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
 @Composable private fun Video(url:String, episodeKey:String, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val introBlocked=LocalOriginPlaybackBlocked.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
     // Stable episode identity survives refreshed or signed playback URLs.
     val positionKey = remember(episodeKey) { "position_" + episodeKey }
@@ -1491,7 +1513,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             )
             if (savedPosition > 0L) seekTo(savedPosition)
             repeatMode = ExoPlayer.REPEAT_MODE_OFF
-            playWhenReady = true
+            playWhenReady = !introBlocked
             prepare()
         }
     }
@@ -1548,6 +1570,17 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     var inForeground by remember(url, episodeKey) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    var resumeAfterIntro by remember(player){mutableStateOf(introBlocked)}
+    // A returning reveal is an opaque, input-blocking overlay; retain the player and resume intent.
+    LaunchedEffect(player,introBlocked,inForeground,playbackError){
+        if(introBlocked||!inForeground){
+            if(player.playWhenReady&&player.playbackState!=Player.STATE_ENDED)resumeAfterIntro=true
+            player.pause()
+        }else if(resumeAfterIntro&&!playbackError){
+            resumeAfterIntro=false
+            if(player.playbackState!=Player.STATE_ENDED)player.play()
+        }
     }
     var observedOutage by remember(url, episodeKey) { mutableStateOf(!isOnline) }
     LaunchedEffect(isOnline) {
@@ -1648,8 +1681,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     val currentOnEpisodeCompleted by rememberUpdatedState(onEpisodeCompleted)
     val currentOnWatchedToEnd by rememberUpdatedState(onWatchedToEnd)
     val currentOnPlaybackUrlExpired by rememberUpdatedState(onPlaybackUrlExpired)
-    LaunchedEffect(playbackEnded, hasNextEpisode, autoPlayNext, episodeKey,socialOverlayOpen,externalOverlayOpen,inForeground) {
-        if (PrestigePolicy.shouldAutoAdvance(playbackEnded,hasNextEpisode,autoPlayNext,nextRequested,socialOverlayOpen,externalOverlayOpen,inForeground)) {
+    LaunchedEffect(playbackEnded, hasNextEpisode, autoPlayNext, episodeKey,socialOverlayOpen,externalOverlayOpen,inForeground,introBlocked) {
+        if (PrestigePolicy.shouldAutoAdvance(playbackEnded,hasNextEpisode,autoPlayNext,nextRequested,socialOverlayOpen,externalOverlayOpen,inForeground&&!introBlocked)) {
             nextCountdown = 3
             while (nextCountdown > 0 && !nextRequested) {
                 delay(1000L)
@@ -1661,12 +1694,12 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             }
         }
     }
-    LaunchedEffect(playbackError, retryCount, isOnline, inForeground, player) {
-        if (playbackError && isOnline && inForeground && !credentialRejected && retryCount < 3) {
+    LaunchedEffect(playbackError, retryCount, isOnline, inForeground, player,introBlocked) {
+        if (playbackError && isOnline && inForeground && !introBlocked && !credentialRejected && retryCount < 3) {
             retryPending = true
             // Back off repeated failures; never spin endlessly on a bad stream.
             delay(when (retryCount) { 0 -> 800L; 1 -> 2000L; else -> 4000L })
-            if (isOnline && inForeground) {
+            if (isOnline && inForeground && !introBlocked) {
                 retryCount += 1
                 player.seekTo(failurePositionMs)
                 player.prepare()
@@ -1681,7 +1714,6 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     DisposableEffect(player, lifecycleOwner) {
         var completed = false
-        var wasPlayingBeforeBackground = false
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame(){firstFrameRendered=true}
             override fun onPlaybackStateChanged(state: Int) {
@@ -1722,14 +1754,10 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     inForeground = true
-                    if (wasPlayingBeforeBackground && !playbackError && !completed) {
-                        player.play()
-                    }
-                    wasPlayingBeforeBackground = false
                 }
                 Lifecycle.Event.ON_STOP -> {
                     inForeground = false
-                    wasPlayingBeforeBackground = player.playWhenReady && !completed
+                    if(player.playWhenReady&&!completed)resumeAfterIntro=true
                     if (!completed && player.currentPosition > 0L) {
                         preferences.edit().putLong(positionKey, player.currentPosition).apply()
                     }

@@ -37,6 +37,12 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -68,14 +74,15 @@ private val originAmharic=OriginCopy(
     val context=LocalContext.current
     val prefs=remember(context){context.getSharedPreferences("addisreel_origin_v1",0)}
     val reduced=AddisMotion.isReduced()
-    var complete by remember{mutableStateOf(prefs.getBoolean("onboarding_complete",false))}
+    val alreadyOnboarded=remember{prefs.getBoolean("onboarding_complete",false)}
+    var complete by remember{mutableStateOf(alreadyOnboarded)}
     var introducing by remember{mutableStateOf(!complete&&OriginPolicy.shouldIntroduce(prefs.getBoolean("intro_seen",false),reduced))}
     var chapter by remember{mutableIntStateOf(OriginPolicy.chapter(prefs.getInt("chapter",0)))}
     var language by remember{mutableStateOf(prefs.getString("language",if(Locale.getDefault().language=="am")"am" else "en")?:"en")}
     val copy=if(language=="am")originAmharic else originEnglish
     fun finishIntro(){prefs.edit().putBoolean("intro_seen",true).apply();introducing=false}
     fun enterGuest(){prefs.edit().putBoolean("intro_seen",true).putBoolean("onboarding_complete",true).remove("chapter").apply();introducing=false;complete=true}
-    if(complete){content();return}
+    if(complete){ReturningOriginGate(alreadyOnboarded,copy.tagline,content);return}
 
     // Immersive presentation only during the introduction and onboarding.
     val activity=context as? Activity
@@ -177,6 +184,66 @@ private val originAmharic=OriginCopy(
                         Text(if(pager.currentPage==OriginPolicy.CHAPTERS-1)copy.guest else copy.next,fontWeight=FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp));Icon(Icons.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Existing composition stays mounted underneath the returning-viewer reveal. */
+internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
+
+@Composable private fun ReturningOriginGate(initialReveal:Boolean,tagline:String,content:@Composable ()->Unit){
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    val reduced=AddisMotion.isReduced()
+    var foreground by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
+    var reveal by remember{mutableStateOf(initialReveal&&!reduced)}
+    val elapsed=remember{Animatable(0f)}
+    DisposableEffect(lifecycle,reduced){
+        val observer=LifecycleEventObserver{_,event->
+            when(event){
+                Lifecycle.Event.ON_STOP->{foreground=false;reveal=!reduced}
+                Lifecycle.Event.ON_START->foreground=true
+                else->Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer)}
+    }
+    LaunchedEffect(reveal,foreground,reduced){
+        if(reduced){reveal=false;return@LaunchedEffect}
+        if(reveal&&foreground){
+            elapsed.snapTo(0f)
+            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(OriginPolicy.INTRO_MS,easing=LinearEasing))
+            reveal=false
+        }
+    }
+    val blocked=reveal&&!reduced
+    Box(Modifier.fillMaxSize()){
+        CompositionLocalProvider(LocalOriginPlaybackBlocked provides blocked){
+            content()
+        }
+        if(blocked){
+            BackHandler{}
+            val time=elapsed.value
+            val progress=OriginEase.transform(OriginPolicy.progress(time,0f,1500f))
+            val ribbon=OriginEase.transform(OriginPolicy.progress(time,600f,1500f))
+            val wordA=OriginEase.transform(OriginPolicy.progress(time,1500f,2100f))
+            val wordB=OriginEase.transform(OriginPolicy.progress(time,1650f,2300f))
+            val line=OriginEase.transform(OriginPolicy.progress(time,2250f,2900f))
+            val introAlpha=1f-OriginEase.transform(OriginPolicy.progress(time,3150f,3500f))
+            Box(Modifier.matchParentSize().zIndex(100f).background(OriginBase)
+                .pointerInput(Unit){awaitPointerEventScope{while(true){awaitPointerEvent(PointerEventPass.Initial).changes.forEach{it.consume()}}}}
+                .clearAndSetSemantics{contentDescription="AddisReel opening animation"}){
+                OriginAtmosphere(progress,time/3500f)
+                Column(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=24.dp).graphicsLayer{
+                    alpha=introAlpha;scaleX=1.10f-.10f*progress;scaleY=scaleX
+                },horizontalAlignment=Alignment.CenterHorizontally){
+                    OriginRibbon(Modifier.size(120.dp),ribbon)
+                    Spacer(Modifier.height(12.dp))
+                    OriginWordmark(wordA,wordB)
+                    Spacer(Modifier.height(12.dp))
+                    Text(tagline,color=Color.White.copy(alpha=.78f),fontSize=13.sp,textAlign=TextAlign.Center,modifier=Modifier.graphicsLayer{alpha=line})
                 }
             }
         }
