@@ -209,17 +209,20 @@ internal class CinemaSocialState {
         }
     }
 }
-@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false,onEpisodes:()->Unit={},remainingEpisodes:Int=0){
+@Composable internal fun CinemaActionRail(state:CinemaSocialState,series:String,episode:Int,title:String,saved:Boolean,onLike:()->Unit,onSave:()->Unit,modifier:Modifier=Modifier,compact:Boolean=false,savePending:Boolean=false,onEpisodes:()->Unit={},remainingEpisodes:Int=0,includeEpisodes:Boolean=true){
     val actions:@Composable (androidx.compose.ui.unit.Dp)->Unit={width->
         val liked=state.summary?.liked==true
         RailAction(if(liked)Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,state.summary?.likes?.let(::shortCount)?:"Like",if(liked)"Unlike episode" else "Like episode",if(liked)Color(0xFFFF3B46) else Color.White,series.isNotBlank()&&!state.likeBusy,onLike,width)
         RailAction(Icons.Filled.ChatBubbleOutline,state.summary?.comments?.let(::shortCount)?:"Comment","Open comments",Color.White,series.isNotBlank(),{state.commentsOpen=true},width)
         RailAction(Icons.Filled.Share,"Share","Share movie",Color.White,series.isNotBlank(),{state.shareOpen=true},width)
         RailAction(if(saved)Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,if(saved)"Saved" else "Save",if(saved)"Remove saved story" else "Save story",if(saved)AddisCinema.accent else Color.White,!savePending,onSave,width)
-        RailAction(Icons.Filled.VideoLibrary,"Episodes","Browse episodes; $remainingEpisodes remaining",Color.White,true,onEpisodes,width)
+        if(includeEpisodes)CinemaEpisodesDockAction(onEpisodes,remainingEpisodes,width)
     }
-    if(compact)BoxWithConstraints(modifier.fillMaxWidth()){val width=minOf(PrestigePolicy.railWidth.dp,maxWidth/5);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions(width)}}
+    if(compact)BoxWithConstraints(modifier.fillMaxWidth()){val width=minOf(PrestigePolicy.railWidth.dp,maxWidth/(if(includeEpisodes)5 else 4));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){actions(width)}}
     else Column(modifier.width(PrestigePolicy.railWidth.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(PrestigePolicy.railGap.dp)){actions(PrestigePolicy.railWidth.dp)}
+}
+@Composable internal fun CinemaEpisodesDockAction(onEpisodes:()->Unit,remainingEpisodes:Int,width:androidx.compose.ui.unit.Dp=PrestigePolicy.railWidth.dp){
+    RailAction(Icons.Filled.VideoLibrary,"Episodes","Browse episodes; $remainingEpisodes remaining",Color.White,true,onEpisodes,width)
 }
 internal fun shortCount(n:Long):String=when{
     n<1000->n.toString()
