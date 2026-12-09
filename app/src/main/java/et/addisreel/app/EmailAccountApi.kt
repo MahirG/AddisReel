@@ -46,11 +46,14 @@ internal object EmailAccountApi {
         val r=request(origin+"me",auth=token)
         if(r.status==200&&r.body.optBoolean("authenticated"))"Verified viewer" else null
     }
-    suspend fun start(email:String,create:Boolean):Reply=withContext(Dispatchers.IO){
+    suspend fun start(email:String,create:Boolean,firstName:String=""):Reply=withContext(Dispatchers.IO){
         val address=email.trim().lowercase(Locale.ROOT)
         if(OwnerSession.isOwnerEmail(address)||address.length>254||!address.contains("@"))return@withContext Reply(400,JSONObject())
         val apiKey=config()?:return@withContext unavailable()
-        val r=request(provider+"/auth/v1/otp",JSONObject().put("email",address).put("create_user",create),apiKey=apiKey)
+        val payload=JSONObject().put("email",address).put("create_user",create)
+        val name=firstName.trim().filterNot{it.isISOControl()}.take(60)
+        if(create&&name.isNotBlank())payload.put("data",JSONObject().put("first_name",name))
+        val r=request(provider+"/auth/v1/otp",payload,apiKey=apiKey)
         if(r.status in 200..299)Reply(202,JSONObject().put("challengeId",address))
         else Reply(if(r.status==429)429 else if(r.status in 400..499)400 else 503,JSONObject())
     }
