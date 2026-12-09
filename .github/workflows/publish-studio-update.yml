@@ -1,7 +1,7 @@
 name: Publish Studio in-app update
 on:
   push:
-    branches: ['feature/studio-inapp-updates', 'feature/studio-v210-titanium', 'feature/studio-v220-cinema-elite']
+    branches: ['feature/studio-inapp-updates', 'feature/studio-v210-titanium', 'feature/studio-v220-cinema-elite', 'feature/studio-v230-hypercompress']
     paths: ['.release/studio-publish.json']
   workflow_dispatch:
 concurrency:
@@ -33,7 +33,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Check Titanium backend readiness
-        if: github.ref == 'refs/heads/feature/studio-v210-titanium' || github.ref == 'refs/heads/feature/studio-v220-cinema-elite'
+        if: github.ref == 'refs/heads/feature/studio-v210-titanium' || github.ref == 'refs/heads/feature/studio-v220-cinema-elite' || github.ref == 'refs/heads/feature/studio-v230-hypercompress'
         run: |
           set -euo pipefail
           curl --retry 3 -fsS https://ar.eddieaman475.workers.dev/health/ready | python3 -c 'import json,sys;x=json.load(sys.stdin);assert x["status"]=="ok" and "publication-identities" in x["checks"] and "processor-configured" in x["checks"]'
@@ -67,7 +67,7 @@ jobs:
           export ADDISREEL_KEYSTORE_PATH="$RUNNER_TEMP/addisreel-studio-sign.jks"
           printf '%s' "$ADDISREEL_KEYSTORE_B64" | base64 --decode > "$ADDISREEL_KEYSTORE_PATH"
           chmod 600 "$ADDISREEL_KEYSTORE_PATH"
-          gradle :studio:assembleRelease --no-daemon --console=plain
+          gradle :studio:testDebugUnitTest :studio:assembleRelease --no-daemon --console=plain
           APK=studio/build/outputs/apk/release/studio-release.apk
           test -s "$APK"
           unzip -t "$APK" >/dev/null
@@ -100,27 +100,29 @@ jobs:
           marker=json.loads(pathlib.Path(".release/studio-publish.json").read_text())
           assert marker["version"]==version and marker["versionCode"]==code
           assert re.fullmatch(r"\d+\.\d+\.\d+",version)
-          manifest={"packageName":match[1],"version":version,"versionCode":code,"sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"notes":("Studio Elite: compact header, simplified mobile creator workspace, active transfer panel and in-app update menu." if version=="2.2.0" else "Titanium creator workspace, simpler upload controls, secure resumable movie uploads and processing activity.")}
+          manifest={"packageName":match[1],"version":version,"versionCode":code,"sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"notes":("HyperCompress: quality-conscious on-device video optimization with original-file fallback." if version=="2.3.0" else "Studio Elite: compact header, simplified mobile creator workspace, active transfer panel and in-app update menu." if version=="2.2.0" else "Titanium creator workspace, simpler upload controls, secure resumable movie uploads and processing activity.")}
           pathlib.Path("studio-latest.json").write_text(json.dumps(manifest))
           PY
           ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
           VERSION=$(python3 -c 'import json;print(json.load(open("studio-latest.json"))["version"])')
           KEY="studio-releases/$VERSION/AddisReel-Studio.apk"
           if aws --endpoint-url "$ENDPOINT" s3 cp "s3://$R2_BUCKET/studio-releases/latest.json" "$RUNNER_TEMP/previous-studio.json" 2>"$RUNNER_TEMP/studio-r2-error"; then
-            python3 -c 'import json,sys;old=json.load(open(sys.argv[1]));new=json.load(open("studio-latest.json"));assert old["packageName"]==new["packageName"] and old["versionCode"]<new["versionCode"]' "$RUNNER_TEMP/previous-studio.json"
+            python3 -c 'import json,sys;old=json.load(open(sys.argv[1]));new=json.load(open("studio-latest.json"));assert old["packageName"]==new["packageName"] and old["versionCode"]<new["versionCode"];assert new["version"]!="2.3.0" or (old["version"]=="2.2.0" and old["versionCode"]==6)' "$RUNNER_TEMP/previous-studio.json"
             PREV=$(python3 -c 'import json,re,sys;v=json.load(open(sys.argv[1]))["version"];assert re.fullmatch(r"\d+\.\d+\.\d+",v);print(v)' "$RUNNER_TEMP/previous-studio.json")
             aws --endpoint-url "$ENDPOINT" s3 cp "s3://$R2_BUCKET/studio-releases/$PREV/AddisReel-Studio.apk" "$RUNNER_TEMP/previous-studio.apk"
             "$SDK/apksigner" verify --print-certs "$RUNNER_TEMP/previous-studio.apk" | grep 'certificate SHA-256 digest:' > "$RUNNER_TEMP/previous-studio-signer"
             "$SDK/apksigner" verify --print-certs "$APK" | grep 'certificate SHA-256 digest:' > "$RUNNER_TEMP/new-studio-signer"
             diff "$RUNNER_TEMP/previous-studio-signer" "$RUNNER_TEMP/new-studio-signer"
           else
-            if [[ "$VERSION" == "2.1.0" || "$VERSION" == "2.2.0" ]]; then echo "Prior release manifest required"; exit 1; fi
+            if [[ "$VERSION" == "2.1.0" || "$VERSION" == "2.2.0" || "$VERSION" == "2.3.0" ]]; then echo "Prior release manifest required"; exit 1; fi
             grep -Eq '404|NoSuchKey|Not Found' "$RUNNER_TEMP/studio-r2-error"
           fi
           if aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET" --key "$KEY" >/dev/null 2>&1; then
             echo "Version already exists; refusing overwrite"; exit 1
           fi
           aws --endpoint-url "$ENDPOINT" s3 cp "$APK" "s3://$R2_BUCKET/$KEY" --content-type application/vnd.android.package-archive
+          aws --endpoint-url "$ENDPOINT" s3 cp "s3://$R2_BUCKET/$KEY" "$RUNNER_TEMP/studio-roundtrip.apk"
+          cmp "$APK" "$RUNNER_TEMP/studio-roundtrip.apk"
           aws --endpoint-url "$ENDPOINT" s3 cp studio-latest.json "s3://$R2_BUCKET/studio-releases/latest.json" --content-type application/json --cache-control no-store
           curl --retry 3 -fsS https://addisreel-studio-updates.eddieaman475.workers.dev/v1/latest -o "$RUNNER_TEMP/live-studio.json"
           python3 -c 'import json,sys;assert json.load(open(sys.argv[1]))==json.load(open("studio-latest.json"))' "$RUNNER_TEMP/live-studio.json"
