@@ -85,13 +85,13 @@ class CreatorStudioActivity : ComponentActivity() {
     private fun control(label: Int, onClick: () -> Unit): Button = Button(this).apply {
         text = getString(label)
         isAllCaps = false
-        textSize = 12f
+        textSize = 14f
         setTextColor(Color.rgb(214, 226, 244))
         minHeight = px(48)
         background = GradientDrawable().apply {
-            setColor(Color.rgb(35, 41, 51))
+            setColor(Color.rgb(25, 29, 36))
             cornerRadius = px(12).toFloat()
-            setStroke(px(1), Color.rgb(57, 69, 85))
+            setStroke(px(1), Color.rgb(44, 50, 60))
         }
         setOnClickListener { onClick() }
     }
@@ -110,13 +110,13 @@ class CreatorStudioActivity : ComponentActivity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
             setPadding(px(9), px(6), px(9), px(6))
-            setBackgroundColor(Color.rgb(26, 31, 39))
+            setBackgroundColor(Color.rgb(16, 19, 24))
         }
         toolbar.addView(control(R.string.studio_back) { back() },
             LinearLayout.LayoutParams(px(62), px(48)))
         val title = TextView(this).apply {
             text = getString(R.string.studio_title)
-            textSize = 16f
+            textSize = 19f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(214, 226, 244))
             maxLines = 1
@@ -125,9 +125,9 @@ class CreatorStudioActivity : ComponentActivity() {
             setPadding(px(11), 0, 0, 0)
         }
         toolbar.addView(title, LinearLayout.LayoutParams(0, px(48), 1f))
-        val menuButton = control(R.string.studio_menu) {}
+        val menuButton = control(R.string.studio_menu) {}.apply { text = "☰"; contentDescription = getString(R.string.studio_menu); textSize = 23f }
         menuButton.setOnClickListener { openMenu(menuButton) }
-        toolbar.addView(menuButton, LinearLayout.LayoutParams(px(70), px(48)))
+        toolbar.addView(menuButton, LinearLayout.LayoutParams(px(48), px(48)))
         layout.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(60)))
 
         frame = FrameLayout(this)
@@ -135,7 +135,7 @@ class CreatorStudioActivity : ComponentActivity() {
         frame.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(214, 226, 244))
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 52, 59))
         }
         frame.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(3), android.view.Gravity.TOP))
         layout.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
