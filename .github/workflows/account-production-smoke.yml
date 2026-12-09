@@ -33,9 +33,6 @@ jobs:
           assert status==200, "Catalog unavailable"
           print("PASS public catalog")
           status,data=call("/v1/viewer/supabase/config")
-          if status in (404,503):
-              print("BASELINE RESTORED: catalog healthy; account bridge inactive")
-              raise SystemExit(0)
           assert status==200 and data.get("url")=="https://plouhhhdmxtpcacgvhhm.supabase.co" and data.get("publishableKey","").startswith("sb_publishable_"), "Provider configuration unavailable"
           print("PASS pinned Supabase public configuration")
           for path in ("/v1/viewer/supabase/me","/v1/viewer/library","/v1/viewer/wallet","/v1/viewer/account"):
