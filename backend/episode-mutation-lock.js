@@ -16,3 +16,8 @@ export async function approvedPublicationExists(env,series,number){
  if(!autoPublicationEnabled(env))return false;
  return !!await env.DB.prepare("SELECT job_id FROM auto_publication_intents WHERE series_id=? AND episode_number=? AND state='approved'").bind(series,number).first();
 }
+
+export async function conversionOwnsMedia(env,series,number){
+ if(!autoPublicationEnabled(env))return false;
+ return !!await env.DB.prepare("SELECT id FROM video_processing_jobs WHERE series_id=? AND episode_number=? AND status IN ('queued','processing','ready') LIMIT 1").bind(series,number).first();
+}
