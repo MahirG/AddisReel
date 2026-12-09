@@ -163,7 +163,9 @@ test("Admin PWA assets are installable and never expose account data", async () 
       const type=String.fromCharCode(...buf.slice(offset+4,offset+8));
       if(type==="IDAT"){
         const raw=inflateSync(buf.slice(offset+8,offset+8+length));
-        assert.equal(raw.length,px*(1+Math.ceil(px/8)));
+        assert.equal(buf[25],3); // indexed PNG
+        assert.ok([1,2,4,8].includes(buf[24]));
+        assert.equal(raw.length,px*(1+Math.ceil(px*buf[24]/8)));
         found=true;break;
       }
       offset+=12+length;
