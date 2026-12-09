@@ -1,0 +1,110 @@
+package et.addisreel.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+// Native Titanium settings: one compact directory, focused detail views.
+// No fictional membership, storage, payments or unavailable download controls.
+@Composable
+internal fun SettingsSignature(
+    autoplay:Boolean,onAutoplay:(Boolean)->Unit,
+    quality:String,onQuality:(String)->Unit,
+    subtitles:Boolean,onSubtitles:(Boolean)->Unit
+){
+    var page by rememberSaveable { mutableStateOf("home") }
+    var accountRevision by rememberSaveable { mutableIntStateOf(0) }
+    val context=LocalContext.current
+    val version=remember(context){context.packageManager.getPackageInfo(context.packageName,0).versionName.orEmpty()}
+    BackHandler(page!="home"){page="home"}
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        if(page!="home"){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                IconButton(onClick={page="home"}){Icon(Icons.Outlined.ArrowBack,"Back to settings",tint=AddisColors.textPrimary)}
+                Text(when(page){"account"->"Account";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+            }
+            when(page){
+                "account"->ViewerAccountPanel(onAccountChanged={accountRevision++})
+                "payment"->TitaniumCheckoutPanel()
+                "receipts"->key(accountRevision){PurchaseHistoryPanel()}
+                "appearance"->AddisAppearancePicker()
+                "update"->InAppUpdatePanel()
+            }
+        }else{
+            Text("Settings",style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.padding(start=2.dp,bottom=2.dp))
+            SettingGroup{
+                SettingLink(Icons.Outlined.PersonOutline,"My account",onClick={page="account"},detail="Manage access")
+                SettingDivider()
+                SettingLink(Icons.Outlined.SystemUpdate,"App updates",onClick={page="update"},detail=version)
+            }
+            SettingsLabel("Playback")
+            SettingGroup{
+                SettingToggle(Icons.Outlined.PlayCircleOutline,"Autoplay",autoplay,onAutoplay)
+                SettingDivider()
+                var qualityMenu by remember { mutableStateOf(false) }
+                Box{
+                    SettingLink(Icons.Outlined.Tune,"Video quality",onClick={qualityMenu=true},detail=quality)
+                    DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}){
+                        listOf("Auto","Data saver","High").forEach{option->
+                            DropdownMenuItem(text={Text(option)},onClick={onQuality(option);qualityMenu=false},trailingIcon={if(quality==option)Icon(Icons.Outlined.Check,null)})
+                        }
+                    }
+                }
+                SettingDivider()
+                SettingToggle(Icons.Outlined.Subtitles,"Subtitles",subtitles,onSubtitles)
+            }
+            SettingsLabel("Preferences")
+            SettingGroup{
+                SettingLink(Icons.Outlined.Palette,"Appearance",onClick={page="appearance"})
+            }
+            SettingsLabel("Purchases")
+            SettingGroup{
+                SettingLink(Icons.Outlined.CreditCard,"Payment methods",onClick={page="payment"},detail="Not active")
+                SettingDivider()
+                SettingLink(Icons.Outlined.ReceiptLong,"Purchase history",onClick={page="receipts"})
+            }
+            Text("AddisReel · "+version,style=MaterialTheme.typography.labelSmall,color=AddisColors.textMuted,modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp,bottom=4.dp))
+        }
+    }
+}
+
+@Composable private fun SettingsLabel(label:String){
+    Text(label,style=MaterialTheme.typography.labelMedium,color=AddisColors.textSecondary,modifier=Modifier.padding(start=12.dp,top=3.dp))
+}
+@Composable private fun SettingGroup(content:@Composable ColumnScope.()->Unit){
+    Surface(color=AddisColors.surface,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+        Column(content=content)
+    }
+}
+@Composable private fun SettingDivider(){
+    HorizontalDivider(Modifier.padding(start=48.dp,end=12.dp),color=AddisColors.border.copy(alpha=.55f))
+}
+@Composable private fun SettingLink(icon:ImageVector,title:String,onClick:()->Unit,detail:String?=null){
+    Surface(onClick=onClick,color=AddisColors.surface,modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){
+        Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Icon(icon,null,tint=AddisColors.accent,modifier=Modifier.size(22.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(title,style=MaterialTheme.typography.bodyMedium,color=AddisColors.textPrimary)
+                if(detail!=null)Text(detail,style=AddisType.caption,color=AddisColors.textSecondary)
+            }
+            Icon(Icons.Outlined.ChevronRight,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
+        }
+    }
+}
+@Composable private fun SettingToggle(icon:ImageVector,title:String,checked:Boolean,onChecked:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=12.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Icon(icon,null,tint=AddisColors.accent,modifier=Modifier.size(22.dp))
+        Text(title,style=MaterialTheme.typography.bodyMedium,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+        Switch(checked=checked,onCheckedChange=onChecked,colors=SwitchDefaults.colors(checkedThumbColor=AddisColors.background,checkedTrackColor=AddisColors.accent,uncheckedTrackColor=AddisColors.elevated))
+    }
+}
