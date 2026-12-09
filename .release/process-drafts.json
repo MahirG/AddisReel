@@ -1,5 +1,5 @@
 {
-  "reason": "Reconcile latest owner-authorized ready draft and report exact publication result",
+  "reason": "Drain queued owner-uploaded video conversions; preserve publication permissions",
   "maxJobs": 6,
-  "request": "2026-12-09-reconcile-ready"
+  "request": "2026-12-09-owner-queue-drain-2"
 }
