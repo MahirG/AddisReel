@@ -36,6 +36,24 @@ export async function handleDirector(request,env,url,access){
     }
     return fail("MP4 preview unavailable for this format",404);
   }
+  const episodeDraft=/^\/v1\/admin\/studio-drafts\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,4})$/.exec(path);
+  if(request.method==="DELETE"&&episodeDraft){
+    const d=await request.json().catch(()=>null),id=episodeDraft[1],n=Number(episodeDraft[2]);
+    if(d?.confirm!=="DELETE_DRAFT_EPISODE"||n>10000)return fail("Explicit episode deletion confirmation required",400);
+    const schema=(await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()).results||[];
+    const names=new Set(schema.map(t=>t.name));
+    if(!["studio_removed_episodes","upload_draft_requests","publication_video_keys","video_processing_jobs"].every(t=>names.has(t)))return fail("Episode deletion is unavailable until the storage safeguards are installed",503);
+    const excluded=new Set(["studio_removed_episodes","upload_draft_requests","video_processing_jobs","video_jobs"]);
+    const refs=schema.filter(t=>!excluded.has(t.name)&&/\bseries_id\b/i.test(t.sql||"")&&/\bepisode_number\b/i.test(t.sql||"")).map(t=>t.name);
+    if(refs.some(t=>!/^[a-z_][a-z0-9_]*$/i.test(t)))return fail("Protected references require review",409);
+    const guards=refs.map(t=>'NOT EXISTS (SELECT 1 FROM "'+t+'" WHERE series_id=episodes.series_id AND episode_number=episodes.number)');
+    for(const table of ["video_processing_jobs","video_jobs"])if(names.has(table))guards.push("NOT EXISTS (SELECT 1 FROM "+table+" WHERE series_id=episodes.series_id AND episode_number=episodes.number AND status='processing')");
+    try{
+      const deleted=await env.DB.prepare("DELETE FROM episodes WHERE series_id=? AND number=? AND status='draft' AND licensed=0 AND "+guards.join(" AND ")).bind(id,n).run();
+      if(deleted.meta?.changes!==1)return fail("Only unlicensed draft episodes without active conversion or protected history can be deleted. Published episodes can be unpublished.",409);
+      return result({deleted:true,mediaRetained:true});
+    }catch(error){console.error("Draft episode removal failed",error);return fail("Episode could not be safely removed; original media is preserved.",409);}
+  }
   const draft=/^\/v1\/admin\/studio-drafts\/([a-z0-9-]+)$/.exec(path);
   if(request.method==="DELETE"&&draft){
     const d=await request.json().catch(()=>null);
