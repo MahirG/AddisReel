@@ -2,6 +2,7 @@ import { handleSocial, sharePage, moderationHtml, moderationClient } from "./soc
 import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { handleViewerAccount } from "./viewer-accounts.js";
 import { handleRevenueQuote } from "./revenue-quote.js";
+import { handlePurchaseHistory } from "./purchase-history.js";
 import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
@@ -185,6 +186,7 @@ export default {
       }
       if (path.startsWith("/v1/auth/")) return handleAuth(request,env,url);
       if(path==="/v1/viewer/balance"||path.startsWith("/v1/viewer/quote/")) return await handleRevenueQuote(request,env,url,playableEpisode);
+      if(path==="/v1/viewer/purchases"||path.startsWith("/v1/viewer/purchases/")) return await handlePurchaseHistory(request,env,url);
       if(path.startsWith("/v1/viewer/")) return await handleViewerAccount(request,env,url);
       if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return await handleSocial(request,env,url,playableEpisode,requireAdmin);
       const watchMatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})\/(\d{1,6})$/.exec(path);
