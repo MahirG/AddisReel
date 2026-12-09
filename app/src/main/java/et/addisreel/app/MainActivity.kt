@@ -1507,9 +1507,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             .setBufferDurationsMs(
                 if (metered) 18_000 else 25_000,
                 if (metered) 45_000 else 60_000,
-                1_200, // start quickly at a conservative rendition
+                1_000, // start quickly at a conservative rendition
                 4_000  // recover with more playable runway
             )
+            .setTargetBufferBytes(PlaybackPolicy.targetBufferBytes(metered))
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         // Cache only media bytes actually requested by the viewer.
         // LRU eviction caps storage at 80 MiB; no whole-episode predownloads.
