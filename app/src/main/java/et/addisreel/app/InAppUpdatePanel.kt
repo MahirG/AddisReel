@@ -55,7 +55,7 @@ private class SignatureUpdater(val context:Context,private val scope:CoroutineSc
         launched=true
         val previous=prefs.getInt("seen_build",0)
         val pending=prefs.getInt("pending_build",0)
-        if((previous>0&&code>previous)||pending==code){
+        if((previous>0&&code>previous)||pending==code||(previous==0&&pkg.lastUpdateTime>pkg.firstInstallTime)){
             welcomeNotes=if(pending==code)prefs.getString("pending_notes","").orEmpty() else ""
             phase=UpdatePhase.WELCOME;visible=true
             prefs.edit().putInt("seen_build",code).remove("pending_build").remove("pending_notes").apply()
@@ -163,7 +163,7 @@ private fun mb(n:Long)=String.format(Locale.ROOT,"%.1f MB",n/1048576.0)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 OriginRibbon(Modifier.size(30.dp),reveal.value)
                 Column(Modifier.weight(1f)){
-                    Text("AddisReel",color=Color.White,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelMedium)
+                    Text(androidx.compose.ui.text.buildAnnotatedString{append("Addis");pushStyle(androidx.compose.ui.text.SpanStyle(color=SignatureRed));append("Reel");pop()},color=Color.White,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelMedium)
                     Text(title,color=Color.White,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
                 IconButton(onClick={u.dismiss()},modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.Close,"Dismiss update panel",tint=Color.White.copy(alpha=.8f))}
