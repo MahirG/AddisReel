@@ -16,6 +16,7 @@ import { manifest, serviceWorker } from "./pwa.js";
 import { icon192Base64, icon512Base64 } from "./icons.js";
 import { requireAdmin, handleAuth } from "./auth.js";
 import {handleSupabaseViewer} from "./viewer-supabase.js";
+import {handleViewerLibrary} from "./viewer-library.js";
 import { newSalt, deriveProof } from "./password-client.js";
 import { parseMovieFields } from "./importer.js";
 import { handleCreatorAdmin } from "./creators.js";
@@ -191,6 +192,7 @@ export default {
       if(path==="/v1/viewer/purchases"||path.startsWith("/v1/viewer/purchases/")) return await handlePurchaseHistory(request,env,url);
       if(path.startsWith("/v1/viewer/supabase/")) return await handleSupabaseViewer(request,env,url);
       if(path.startsWith("/v1/viewer/email/")) return fail("Email service replaced",503);
+      if(path==="/v1/viewer/library"||path.startsWith("/v1/viewer/library/")) return await handleViewerLibrary(request,env,url,playableEpisode);
       if(path.startsWith("/v1/viewer/")) return await handleViewerAccount(request,env,url);
       if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return await handleSocial(request,env,url,playableEpisode,requireAdmin);
       const watchMatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})\/(\d{1,6})$/.exec(path);
