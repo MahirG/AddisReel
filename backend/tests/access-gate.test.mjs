@@ -12,7 +12,8 @@ test('free count and overrides preserve existing catalog',()=>{
  assert.equal(isEpisodeLocked(4,3,null),true);
  assert.equal(isEpisodeLocked(4,null,null),false);
  assert.equal(isEpisodeLocked(4,3,0),false);
- assert.equal(isEpisodeLocked(1,3,1),true);
+ assert.equal(isEpisodeLocked(1,3,1),false);
+ assert.equal(isEpisodeLocked(4,3,1),true);
 });
 test('disabled feature does not query D1',async()=>{
  const x=env(null,null,'0');assert.equal((await episodeAccess(req(),x,e)).allowed,true);assert.equal(x.queries.length,0);
