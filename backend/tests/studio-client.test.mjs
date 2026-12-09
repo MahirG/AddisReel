@@ -9,7 +9,7 @@ function browser(initial,records={series:[],episodes:[]}) {
   const elements=new Map(),calls=[];
   const createNode=()=>({
     hidden:false,value:"",textContent:"",checked:false,disabled:false,
-    dataset:{},classList:{toggle(){},remove(){}},handlers:{},
+    dataset:{},classList:{toggle(){},remove(){},add(){}},handlers:{},
     addEventListener(name,fn){this.handlers[name]=fn;},
     removeAttribute(){},replaceChildren(...xs){this.children=xs;},append(...xs){this.children=(this.children||[]).concat(xs);},
     setAttribute(){},focus(){}
@@ -98,4 +98,26 @@ test("Cinema Elite keeps primary upload and processing controls unique and advan
  assert.match(studioHtml,/<details class="studioTools"><summary>Cover artwork &amp; advanced video tools/);
  assert.match(clientScript,/Waiting for a processing slot/);
  assert.match(clientScript,/Ready to review/);
+});
+
+test("Director: Amharic search, continue, add episodes and contextual back preserve metadata",async()=>{
+ const a={id:"movie-a",title:"አወጣዋት!",genre:"Drama",description:"A story",status:"draft",licensed:0};
+ const b={id:"movie-b",title:"Another title",genre:"Family",description:"Another",status:"published",licensed:1};
+ const app=browser({authenticated:true,email:"admin@example.com"},{series:[a,b],episodes:[]});
+ await app.settle();
+ const flatten=(n)=>[n,...(n.children||[]).flatMap(flatten)];
+ app.el("movieSearch").value="አወጣ";app.el("movieSearch").handlers.input();
+ assert.equal(app.el("catalogList").children.length,1);
+ const draft=flatten(app.el("continueList")).find(n=>n.textContent==="Continue");
+ assert.ok(draft);draft.handlers.click();
+ assert.equal(app.el("currentPage").textContent,"Movie workspace");
+ const add=flatten(app.el("movieWorkspace")).find(n=>n.textContent==="Add episodes");
+ assert.ok(add);add.handlers.click();
+ assert.equal(app.el("quickSeries").value,"movie-a");
+ assert.equal(app.el("newMovieFields").hidden,true);
+ app.el("uploadBack").handlers.click();
+ assert.equal(app.el("currentPage").textContent,"Movie workspace");
+ app.el("movieBack").handlers.click();
+ assert.equal(app.el("currentPage").textContent,"Movies");
+ assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
 });
