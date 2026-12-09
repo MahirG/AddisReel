@@ -129,6 +129,7 @@ private fun openStaff(context:Context,route:String){
 
 @Composable
 internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0){
+    var accountRevision by remember { mutableIntStateOf(0) }
     var section by remember { mutableIntStateOf(initialSection.coerceIn(0,2)) }
     LaunchedEffect(navigationRequest,initialSection){section=initialSection.coerceIn(0,2)}
     Column(
@@ -163,11 +164,11 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
                 )
                 InAppUpdatePanel()
                 HorizontalDivider(color=AddisColors.border)
-                ViewerAccountPanel()
+                ViewerAccountPanel(onAccountChanged={accountRevision++})
                 HorizontalDivider(color=AddisColors.border)
                 TitaniumCheckoutPanel()
                 HorizontalDivider(color=AddisColors.border)
-                PurchaseHistoryPanel()
+                key(accountRevision){PurchaseHistoryPanel()}
                 HorizontalDivider(color=AddisColors.border)
                 AddisAppearancePicker()
             }
