@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable internal fun ViewerAccountPanel(){
+@Composable internal fun ViewerAccountPanel(onAccountChanged:()->Unit={}){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var status by remember{mutableIntStateOf(0)}
@@ -54,7 +54,7 @@ import kotlinx.coroutines.withContext
             if(pending!=null&&status!=503&&status!=404){
                 OutlinedButton(enabled=!busy,onClick={backedUp=false;recoveryDialog=true},modifier=Modifier.fillMaxWidth()){Text("Continue pending account setup")}
             }
-            if(status==200&&pending==null)OutlinedButton(enabled=!busy,onClick={action{val code=ViewerAccountApi.logout(context);message=if(code in 200..299)"Signed out. Keep your backup key safe." else "Sign-out could not be confirmed.";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign out")}
+            if(status==200&&pending==null)OutlinedButton(enabled=!busy,onClick={action{val code=ViewerAccountApi.logout(context);if(code in 200..299)onAccountChanged();message=if(code in 200..299)"Signed out. Keep your backup key safe." else "Sign-out could not be confirmed.";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign out")}
             if(status!=200&&pending==null)TextButton(enabled=!busy,onClick={action{refresh()}},modifier=Modifier.fillMaxWidth()){Text("Check availability")}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message,color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
@@ -81,7 +81,7 @@ import kotlinx.coroutines.withContext
             confirmButton={
                 TextButton(enabled=!busy&&(if(p==null)previous.matches(Regex("[a-f0-9]{64}")) else backedUp),onClick={
                     if(p==null){action{pending=withContext(Dispatchers.IO){ViewerAccountApi.prepare(context,previous)};previous="";backedUp=false}}
-                    else action{val code=ViewerAccountApi.confirm(context,p);if(code==200){pending=null;recoveryDialog=false;backedUp=false;message="Account secured."}else message="Account not confirmed. Keep your backup key and retry.";refresh()}
+                    else action{val code=ViewerAccountApi.confirm(context,p);if(code==200){onAccountChanged();pending=null;recoveryDialog=false;backedUp=false;message="Account secured."}else message="Account not confirmed. Keep your backup key and retry.";refresh()}
                 }){Text(if(p==null)"Continue" else "Confirm")}
             },dismissButton={TextButton(enabled=!busy,onClick={recoveryDialog=false;backedUp=false;previous=""}){Text("Close")}})
     }
