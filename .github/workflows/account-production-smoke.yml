@@ -44,6 +44,9 @@ jobs:
           status,_=call("/v1/viewer/supabase/exchange","POST",{},{"Authorization":"Bearer invalid","X-AddisReel-Session":"0"*64})
           assert status==401,status
           print("PASS unverified provider token rejected")
+          status,data=call("/v1/viewer/supabase/exchange","POST",{},{"Authorization":"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJpbnZhbGlkIn0.aW52YWxpZA","X-AddisReel-Session":"0"*64})
+          assert status==401,("Provider verification probe",status,data.get("stage"))
+          print("PASS syntactically valid but untrusted JWT rejected by provider")
           status,_=call("/v1/viewer/wallet","POST",{})
           assert status==405,status
           print("PASS wallet mutation disabled")
