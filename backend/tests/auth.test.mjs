@@ -59,7 +59,7 @@ const options=(path,method="GET",body={},cookie=null,origin=base)=>{
   return new Request(base+path,{method,headers,body:method==="GET"?undefined:JSON.stringify(body)});
 };
 const token="P".repeat(48);
-const email="owner@example.com";
+const email="yenedeen@gmail.com";
 const password="A unique long passphrase 2026!";
 const passwordProof="a".repeat(64);
 const passwordSalt="AbCdEfGhIjKlMnOpQrStUv";
@@ -128,4 +128,18 @@ test("password and setup flows enforce valid origin and strong passwords",async(
  const response=await handleAuth(weak,env,new URL(weak.url));
  assert.equal(response.status,400);
  assert.match((await response.json()).error,/12/);
+});
+
+test("non-owner email cannot bootstrap or use an admin session",async()=>{
+ const {DB,state}=fakeDB(),env={DB,ADMIN_TOKEN:token};
+ const invalid=options("/v1/auth/setup","POST",{...setupPayload,email:"viewer@example.com"});
+ assert.equal((await handleAuth(invalid,env,new URL(invalid.url))).status,403);
+ const valid=options("/v1/auth/setup","POST",setupPayload);
+ const result=await handleAuth(valid,env,new URL(valid.url));
+ const cookie=result.headers.get("set-cookie").split(";")[0];
+ state.account.email="viewer@example.com";
+ const admin=options("/v1/admin/series","GET",undefined,cookie);
+ assert.equal((await requireAdmin(admin,env,new URL(admin.url))).error.status,401);
+ const login=options("/v1/auth/login","POST",{email:"viewer@example.com",passwordProof});
+ assert.equal((await handleAuth(login,env,new URL(login.url))).status,401);
 });
