@@ -134,7 +134,7 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
     Column(
         modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal=AddisSpacing.standard,vertical=AddisSpacing.standard),
-        verticalArrangement=Arrangement.spacedBy(AddisSpacing.comfortable)
+        verticalArrangement=Arrangement.spacedBy(16.dp)
     ){
         if(section==0) PremiumHero(onExplore=onExplore,onUpdates={section=2})
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -177,11 +177,11 @@ private fun PremiumHero(onExplore:()->Unit,onUpdates:()->Unit){
     // shrinking text or truncating the primary actions on compact 200%-font devices.
     val compact=LocalConfiguration.current.screenWidthDp<400 && LocalDensity.current.fontScale>=1.65f
     var expanded by remember { mutableStateOf(false) }
-    Card(shape=RoundedCornerShape(26.dp),
+    Card(shape=RoundedCornerShape(20.dp),
         colors=CardDefaults.cardColors(containerColor=Color(0xFF232933)),
         modifier=Modifier.fillMaxWidth()){
         Column(Modifier.background(Brush.linearGradient(listOf(
-            Color(0xFF101318),Color(0xFF333A45),Color(0xFF394555))))
+            Color(0xFF101318),Color(0xFF232933),Color(0xFF302229))))
             .padding(if(compact)14.dp else 22.dp),
             verticalArrangement=Arrangement.spacedBy(if(compact)8.dp else 13.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -327,7 +327,7 @@ private fun PremiumPremieres(){
             val isSaved=event.id in saved
             val upcoming by remember(event.utc,clock){derivedStateOf{PremiereSignaturePolicy.upcoming(event.utc,clock.longValue)}}
             val featured=event.id==nextEventId&&!savedOnly
-            val shape=RoundedCornerShape(AddisRadius.sheet)
+            val shape=RoundedCornerShape(18.dp)
             Card(shape=shape,modifier=Modifier.fillMaxWidth().then(if(featured)Modifier.border(1.dp,AddisColors.accent.copy(alpha=.35f),shape) else Modifier),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if(featured)listOf(AddisColors.accent.copy(alpha=.13f),AddisColors.elevated,AddisColors.surface) else listOf(AddisColors.elevated,AddisColors.surface))).padding(if(featured)20.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
