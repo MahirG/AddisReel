@@ -40,3 +40,14 @@ test("Studio launcher identity and hero-free icon-only navigation",async()=>{
  const icons=await import("../icons.js");
  for(const size of [192,512]){const b=Buffer.from(icons["icon"+size+"Base64"],"base64");assert.equal(b.readUInt32BE(16),size);assert.equal(b.readUInt32BE(20),size);}
 });
+
+test("Crimson Studio uses exact vector paths, cache-busted icons and separate grid tracks",async()=>{
+ const {manifest,serviceWorker}=await import("../pwa.js");
+ const {readFileSync}=await import("node:fs");
+ const vector=readFileSync(new URL("../../app/src/main/res/drawable/ic_addisreel_foreground.xml",import.meta.url),"utf8");
+ for(const [,color,path] of vector.matchAll(/android:fillColor="([^"]+)" android:pathData="([^"]+)"/g))assert.ok(studioHtml.includes('<path fill="'+color+'" d="'+path+'"/>'));
+ assert.match(studioHtml,/grid-template-rows:auto minmax\(0,1fr\) auto/);
+ assert.match(studioHtml,/\.movieBody\{display:flex;flex-direction:column;align-items:flex-start;gap:8px/);
+ assert.ok(JSON.parse(manifest).icons.every(i=>i.src.includes("?v=crimson10")));
+ assert.match(serviceWorker,/v10-crimson-studio/);
+});
