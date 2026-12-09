@@ -1,6 +1,8 @@
 name: AddisReel FFmpeg video processor
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
   push:
     branches: ['feature/addisreel-v201-stream-resilience']
     paths: ['.release/process-drafts.json']
@@ -14,6 +16,8 @@ concurrency:
 
 jobs:
   process-one:
+    # Scheduled use is explicitly enabled by the owner after quota and live API checks.
+    if: github.event_name != 'schedule' || vars.ADDISREEL_CLOUD_PROCESSOR_ENABLED == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
