@@ -19,6 +19,21 @@ export async function handleRevenueAdmin(request,env,url){
   ]);
   return json({checkoutAvailable:false,packages:packages.results||[],passes:passes.results||[]});
  }
+ if(request.method==="GET"&&path==="/v1/admin/revenue/report"){
+  const days=Number(url.searchParams.get("days")??30);
+  if(![7,30,90].includes(days))return json({error:"Invalid reporting period"},400);
+  const until=Math.floor(Date.now()/1000),since=until-days*86400;
+  // Gross verified receipts only. Not net revenue: fees, refunds and taxes are not reconciled.
+  const row=await env.DB.prepare(`SELECT
+   (SELECT COUNT(*) FROM verified_coin_payments WHERE paid_at>=? AND paid_at<? AND currency='ETB') AS coin_count,
+   (SELECT COALESCE(SUM(amount_minor),0) FROM verified_coin_payments WHERE paid_at>=? AND paid_at<? AND currency='ETB') AS coin_minor,
+   (SELECT COUNT(*) FROM verified_pass_payments WHERE paid_at>=? AND paid_at<? AND currency='ETB') AS pass_count,
+   (SELECT COALESCE(SUM(amount_minor),0) FROM verified_pass_payments WHERE paid_at>=? AND paid_at<? AND currency='ETB') AS pass_minor`).bind(since,until,since,until,since,until,since,until).first();
+  if(!row)throw Error("Report unavailable");
+  const values=[row.coin_count,row.coin_minor,row.pass_count,row.pass_minor].map(Number);
+  if(!values.every(v=>Number.isSafeInteger(v)&&v>=0)||!Number.isSafeInteger(values[1]+values[3]))throw Error("Invalid receipt totals");
+  return json({currency:"ETB",days,since,until,coinCount:values[0],coinMinor:values[1],passCount:values[2],passMinor:values[3],grossMinor:values[1]+values[3],checkoutAvailable:false});
+ }
  if(request.method!=="PUT")return json({error:"Not found"},404);
  let d;try{d=await body(request);}catch{return json({error:"Invalid request"},400);}
  if(!d||Array.isArray(d)||!int(d.amountMinor,1,100000000)||![0,1].includes(d.enabled))return json({error:"Invalid offer"},400);
