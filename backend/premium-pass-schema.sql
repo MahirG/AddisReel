@@ -13,6 +13,7 @@ INSERT INTO revenue_receipt_keys(provider,transaction_id,product,order_id)
  WHERE NOT EXISTS (SELECT 1 FROM revenue_receipt_keys k WHERE k.provider=verified_coin_payments.provider AND k.transaction_id=verified_coin_payments.provider_transaction_id);
 CREATE TRIGGER IF NOT EXISTS coin_payment_reserve_receipt AFTER INSERT ON verified_coin_payments
 BEGIN
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM revenue_receipt_keys WHERE provider=NEW.provider AND transaction_id=NEW.provider_transaction_id) THEN RAISE(ABORT,'Receipt already settled') END;
  INSERT INTO revenue_receipt_keys(provider,transaction_id,product,order_id)
  VALUES(NEW.provider,NEW.provider_transaction_id,'coins',NEW.order_id);
 END;
@@ -48,6 +49,7 @@ CREATE TRIGGER IF NOT EXISTS pass_payment_validate BEFORE INSERT ON verified_pas
  SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM series_pass_orders o WHERE o.id=NEW.order_id AND o.provider=NEW.provider AND o.amount_minor=NEW.amount_minor AND o.currency=NEW.currency AND NEW.paid_at BETWEEN o.created_at AND o.expires_at) THEN RAISE(ABORT,'Payment does not match pass order') END;
 END;
 CREATE TRIGGER IF NOT EXISTS pass_payment_grant AFTER INSERT ON verified_pass_payments BEGIN
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM revenue_receipt_keys WHERE provider=NEW.provider AND transaction_id=NEW.provider_transaction_id) THEN RAISE(ABORT,'Receipt already settled') END;
  INSERT INTO revenue_receipt_keys(provider,transaction_id,product,order_id) VALUES(NEW.provider,NEW.provider_transaction_id,'pass',NEW.order_id);
  INSERT INTO viewer_access_grants(grant_id,viewer_id,series_id,episode_number,kind,source_event,starts_at,expires_at)
  SELECT 'pass:'||o.id,o.viewer_id,o.series_id,NULL,'pass','pass:'||o.id,NEW.recorded_at,NEW.recorded_at+o.duration_seconds FROM series_pass_orders o WHERE o.id=NEW.order_id;
