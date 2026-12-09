@@ -28,3 +28,15 @@ test("empty draft deletion uses guarded SQL and never deletes media",async()=>{
  const r=await call(req("/v1/admin/studio-drafts/empty",{method:"DELETE",body:JSON.stringify({confirm:"DELETE_EMPTY_DRAFT"})}),env);
  assert.equal(r.status,200);assert.match(write,/status='draft' AND licensed=0 AND poster_key IS NULL/);assert.match(write,/NOT EXISTS \(SELECT 1 FROM "viewer_saves"/);
 });
+
+test("episode deletion is guarded and requires explicit confirmation",async()=>{
+ const path="/v1/admin/studio-drafts/movie-a/2";
+ const make=confirm=>req(path,{method:"DELETE",body:JSON.stringify({confirm})});
+ assert.equal((await call(make(""),{})).status,400);
+ let write="",args=[];
+ const schema=["studio_removed_episodes","upload_draft_requests","publication_video_keys","video_processing_jobs","video_jobs","viewer_coin_ledger","episode_release_schedules"].map(name=>({name,sql:"CREATE TABLE "+name+"(series_id TEXT,episode_number INTEGER)"}));
+ const env={DB:{prepare:sql=>sql.includes("sqlite_master")?{all:async()=>({results:schema})}:{bind:(...a)=>({run:async()=>{write=sql;args=a;return {meta:{changes:1}}}})}}};
+ const res=await call(make("DELETE_DRAFT_EPISODE"),env);
+ assert.equal(res.status,200);assert.deepEqual(args,["movie-a",2]);
+ assert.match(write,/status='draft' AND licensed=0/);assert.match(write,/publication_video_keys/);assert.match(write,/viewer_coin_ledger/);assert.match(write,/status='processing'/);assert.equal((await res.json()).mediaRetained,true);
+});
