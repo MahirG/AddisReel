@@ -135,6 +135,8 @@ jobs:
         run: python3 backend/tools/test_revenue_ledger.py
       - name: Verify payment settlement atomicity and replay protection
         run: python3 backend/tools/test_payment_settlement.py
+      - name: Verify premium pass scope and cross-product receipt replay protection
+        run: python3 backend/tools/test_premium_pass.py
       - name: Install FFmpeg if missing
         shell: bash
         run: |
