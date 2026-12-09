@@ -116,12 +116,12 @@ test("admin interface serves a non-cacheable, framed-denied page", async () => {
   assert.match(await response.text(), /CONTENT STUDIO/);
 });
 
-test("Content Studio serves Smart Paste controls and same-origin parser", async () => {
+test("Content Studio serves one-flow fields without the legacy importer", async () => {
   const page = await worker.fetch(request("/admin"), { DB: emptyDB });
   const html = await page.text();
-  assert.match(html, /Paste &amp; auto-fill/);
-  assert.match(html, /saveImported/);
-  assert.match(html, /\/admin\/importer\.js/);
+  assert.match(html, /id="quickTitle"/);
+  assert.match(html, /id="quickCover"/);
+  assert.doesNotMatch(html, /\/admin\/importer\.js/);
   assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
   const response = await worker.fetch(request("/admin/importer.js"), { DB: emptyDB });
   assert.equal(response.status, 200);
