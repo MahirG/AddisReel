@@ -434,29 +434,29 @@ private fun timeLabel(ms:Long):String {
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
-        // One measured bottom stack: rail, title/episode metadata, then timeline.
-        // Reserving the title and timestamp heights keeps the rail and gestures stable
-        // when controls fade. No absolute offsets between sibling controls.
+        // Flush rectangular cinema footer, with progress directly on its top edge.
         if(showStory){
-            val dockAlpha by animateFloatAsState(if(controlVisible&&!modalOpen)1f else 0f,
-                animationSpec=if(reduced)snap() else tween(fade),label="Titanium dock information")
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{occupiedBottomPx=it.height},
                 horizontalAlignment=Alignment.End){
                 CinemaActionRail(social,seriesId,episode,title,saved,
                     onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},
                     onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
-                    onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
-                Spacer(Modifier.height(1.dp))
-                Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.05f))
-                    .padding(start=edge,end=edge,bottom=1.dp)){
-                    val titleInteraction=if(controlVisible&&!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier.clearAndSetSemantics{}
-                    Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=0.dp,bottom=1.dp),
-                        verticalArrangement=Arrangement.spacedBy(1.dp)){
-                        Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=Color(0xFFF1F3F5),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
-                    PrestigeTimeline(player,controlVisible&&!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},reserveDockSpace=true)
-                }
+                    onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0),includeEpisodes=false)
+                PrestigeTimeline(player,!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},
+                    dockDetails={current,duration->
+                        Row(Modifier.fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xE608090B),Color(0xFF08090B))))
+                            .padding(start=12.dp,end=4.dp).heightIn(min=56.dp),
+                            verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f).then(if(!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier)
+                                .padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=Color(0xFFF1F3F5),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption,maxLines=1)
+                            }
+                            CinemaEpisodesDockAction(onEpisodes,(episodes-episode).coerceAtLeast(0))
+                        }
+                    })
             }
         }else if(!ended&&controlVisible){
             PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
@@ -524,7 +524,7 @@ private fun timeLabel(ms:Long):String {
     })
 }
 
-@Composable private fun PrestigeTimeline(player:ExoPlayer,expanded:Boolean,modifier:Modifier,onDragging:(Boolean)->Unit,reserveDockSpace:Boolean=false){
+@Composable private fun PrestigeTimeline(player:ExoPlayer,expanded:Boolean,modifier:Modifier,onDragging:(Boolean)->Unit,reserveDockSpace:Boolean=false,dockDetails:(@Composable (Long,Long)->Unit)?=null){
     var position by remember(player){mutableLongStateOf(player.currentPosition.coerceAtLeast(0))}
     var duration by remember(player){mutableLongStateOf(player.duration.coerceAtLeast(0))}
     var buffered by remember(player){mutableLongStateOf(player.bufferedPosition.coerceAtLeast(0))}
@@ -550,7 +550,7 @@ private fun timeLabel(ms:Long):String {
     val shown by animateFloatAsState(if(dragging)draft else fraction,animationSpec=if(reduced||dragging)snap() else tween(180,easing=LinearEasing),label="Cinema progress")
     val silver=AddisCinema.accent
     Column(modifier){
-        if(expanded||reserveDockSpace){
+        if(dockDetails==null&&(expanded||reserveDockSpace)){
             val timeAlpha by animateFloatAsState(if(expanded)1f else 0f,animationSpec=if(reduced)snap() else tween(180),label="Timeline timestamps")
             Row(Modifier.fillMaxWidth().graphicsLayer{alpha=timeAlpha}.then(if(expanded)Modifier else Modifier.clearAndSetSemantics{}),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -573,14 +573,15 @@ private fun timeLabel(ms:Long):String {
                 onDragCancel={cancelDrag()}
             )
         }else Modifier
-        Canvas(Modifier.fillMaxWidth().height(if(expanded||reserveDockSpace)48.dp else 2.dp).then(interaction)){
-            val y=if(expanded||reserveDockSpace)(size.height-2.dp.toPx()).coerceAtLeast(size.height/2) else size.height/2
+        Canvas(Modifier.fillMaxWidth().height(if(dockDetails!=null)24.dp else if(expanded||reserveDockSpace)48.dp else 2.dp).then(interaction)){
+            val y=if(dockDetails!=null)size.height-1.dp.toPx() else if(expanded||reserveDockSpace)(size.height-2.dp.toPx()).coerceAtLeast(size.height/2) else size.height/2
             val width=1.8.dp.toPx()
             val left=width/2;val right=(size.width-width/2).coerceAtLeast(left)
             fun line(f:Float,color:Color){val x=left+(right-left)*f.coerceIn(0f,1f);if(x>left)drawLine(color,Offset(left,y),Offset(x,y),width,StrokeCap.Round)}
-            line(1f,Color.White.copy(alpha=.25f))
-            line(PremiumPlayerPolicy.fraction(buffered,duration),Color.White.copy(alpha=.25f))
+            line(1f,if(dockDetails!=null)Color.White else Color.White.copy(alpha=.25f))
+            if(dockDetails==null)line(PremiumPlayerPolicy.fraction(buffered,duration),Color.White.copy(alpha=.25f))
             line(shown,Color(0xFFFF343B))
         }
+        dockDetails?.invoke(current,duration)
     }
 }
