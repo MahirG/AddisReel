@@ -128,14 +128,13 @@ private fun openStaff(context:Context,route:String){
 }
 
 @Composable
-internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0){
-    var accountRevision by remember { mutableIntStateOf(0) }
+internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0,autoplay:Boolean,onAutoplay:(Boolean)->Unit,quality:String,onQuality:(String)->Unit,subtitles:Boolean,onSubtitles:(Boolean)->Unit){
     var section by remember { mutableIntStateOf(initialSection.coerceIn(0,2)) }
     LaunchedEffect(navigationRequest,initialSection){section=initialSection.coerceIn(0,2)}
     Column(
         modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal=AddisSpacing.standard,vertical=AddisSpacing.standard),
-        verticalArrangement=Arrangement.spacedBy(16.dp)
+        verticalArrangement=Arrangement.spacedBy(if(section==2)10.dp else 16.dp)
     ){
         if(section==0) PremiumHero(onExplore=onExplore,onUpdates={section=2})
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -158,22 +157,10 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
             0->{PremiumPremieres();PremiumMembership()}
             1->PremiumStudio()
             else->{
-                PremiumHeading(
-                    stringResource(R.string.premium_section_settings),
-                    stringResource(R.string.premium_settings_description)
-                )
-                InAppUpdatePanel()
-                HorizontalDivider(color=AddisColors.border)
-                ViewerAccountPanel(onAccountChanged={accountRevision++})
-                HorizontalDivider(color=AddisColors.border)
-                TitaniumCheckoutPanel()
-                HorizontalDivider(color=AddisColors.border)
-                key(accountRevision){PurchaseHistoryPanel()}
-                HorizontalDivider(color=AddisColors.border)
-                AddisAppearancePicker()
+                SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles)
             }
         }
-        Text(stringResource(R.string.premium_footer_note),style=MaterialTheme.typography.labelSmall,
+        if(section!=2)Text(stringResource(R.string.premium_footer_note),style=MaterialTheme.typography.labelSmall,
             color=AddisColors.textMuted,modifier=Modifier.padding(bottom=18.dp))
     }
 }
