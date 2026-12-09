@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.dp
     var editing by remember{mutableStateOf(false)}
     // One quiet identity panel instead of a dashboard of oversized metric tiles.
     Column(Modifier.fillMaxWidth().background(
-        Brush.linearGradient(listOf(AddisColors.elevated,AddisColors.surface,AddisColors.surface)),RoundedCornerShape(22.dp))
-        .padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Brush.linearGradient(listOf(AddisColors.surface,AddisColors.background,AddisColors.surface)),RoundedCornerShape(18.dp))
+        .border(1.dp,AddisColors.border.copy(alpha=.20f),RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Box(Modifier.size(44.dp).background(AddisColors.background,CircleShape),contentAlignment=Alignment.Center){
+            Box(Modifier.size(50.dp).background(AddisColors.background,CircleShape),contentAlignment=Alignment.Center){
                 if(name.isBlank())Icon(Icons.Default.Person,null,tint=AddisColors.textSecondary,modifier=Modifier.size(24.dp))
                 else Text(name.take(1).uppercase(),style=AddisType.headline,color=AddisColors.textPrimary)
             }
@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 @Composable private fun SignatureLibraryMetric(value:Int,label:String,modifier:Modifier,onClick:()->Unit){
     Surface(onClick=onClick,modifier=modifier.heightIn(min=54.dp),shape=RoundedCornerShape(10.dp),color=androidx.compose.ui.graphics.Color.Transparent){
         Column(Modifier.padding(vertical=5.dp,horizontal=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(value.toString(),style=AddisType.subtitle,color=AddisColors.textPrimary)
+            Text(value.toString(),style=AddisType.headline,color=AddisColors.textPrimary)
             Text(label,style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
