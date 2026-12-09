@@ -34,7 +34,7 @@ internal fun SettingsSignature(
                 Text(when(page){"account"->"Account";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
-                "account"->{AccountSignature(ownerAuthorized,onOwnerChanged);if(!ownerAuthorized)ViewerAccountPanel(onAccountChanged={accountRevision++})}
+                "account"->AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged={accountRevision++},onGuest={page="home"})
                 "payment"->TitaniumCheckoutPanel()
                 "receipts"->key(accountRevision){PurchaseHistoryPanel()}
                 "appearance"->AddisAppearancePicker()
