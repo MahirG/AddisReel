@@ -167,6 +167,8 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
                 HorizontalDivider(color=AddisColors.border)
                 TitaniumCheckoutPanel()
                 HorizontalDivider(color=AddisColors.border)
+                PurchaseHistoryPanel()
+                HorizontalDivider(color=AddisColors.border)
                 AddisAppearancePicker()
             }
         }
