@@ -94,24 +94,30 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
     }.getOrDefault(.5f)
 }
 
-/** Monochrome version of the official ribbon; decorative and never touchable. */
-@Composable private fun CinemaBrandWatermark(modifier:Modifier,reverse:Boolean=false){
-    val white=Color.White.copy(alpha=PrestigePolicy.watermarkOpacity)
-    val shadow=Color.Black.copy(alpha=PrestigePolicy.watermarkShadowOpacity)
-    Row(modifier.widthIn(max=PrestigePolicy.watermarkWidth.dp).height(PrestigePolicy.watermarkHeight.dp).clearAndSetSemantics{},
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-        if(!reverse)CinemaWatermarkRibbon(white,shadow)
-        Text("AddisReel",color=white,fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Clip,
-            style=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(color=shadow,offset=Offset(1f,1f),blurRadius=2f)))
-        if(reverse)CinemaWatermarkRibbon(white,shadow)
+/** Full-color transparent brand overlay. Reuse Origin's actual ribbon geometry and motion. */
+@Composable private fun CinemaBrandSignature(modifier:Modifier,animate:Boolean,compact:Boolean){
+    val reduced=AddisMotion.isReduced()
+    val reveal=remember{Animatable(1f)}
+    LaunchedEffect(animate,reduced){
+        reveal.snapTo(1f)
+        if(animate&&!reduced){
+            while(true){
+                delay(10000)
+                reveal.snapTo(0f)
+                reveal.animateTo(1f,tween(900,easing=androidx.compose.animation.core.CubicBezierEasing(.16f,1f,.30f,1f)))
+            }
+        }
     }
-}
-@Composable private fun CinemaWatermarkRibbon(white:Color,shadow:Color){
-    Box(Modifier.size(PrestigePolicy.watermarkHeight.dp)){
-        Image(painterResource(R.drawable.ic_addisreel_mark),null,
-            modifier=Modifier.matchParentSize().offset(x=.7.dp,y=.7.dp),colorFilter=ColorFilter.tint(shadow))
-        Image(painterResource(R.drawable.ic_addisreel_mark),null,
-            modifier=Modifier.matchParentSize(),colorFilter=ColorFilter.tint(white))
+    Row(modifier.clearAndSetSemantics{},verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        OriginRibbon(Modifier.size(if(compact)23.dp else 28.dp),reveal.value)
+        Text(androidx.compose.ui.text.buildAnnotatedString{
+            append("Addis")
+            pushStyle(androidx.compose.ui.text.SpanStyle(color=Color(0xFFFF343B)))
+            append("Reel")
+            pop()
+        },fontSize=if(compact)15.sp else 17.sp,fontWeight=FontWeight.Bold,color=Color.White,
+            maxLines=1,softWrap=false,overflow=TextOverflow.Clip)
     }
 }
 
@@ -337,15 +343,8 @@ private fun timeLabel(ms:Long):String {
         val edge=PrestigePolicy.edgeInset.dp
         val density=LocalDensity.current
         var occupiedBottomPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
-        var footerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
         var headerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
-        val watermarkHeader=if(headerHeightPx>0)with(density){headerHeightPx.toDp().value} else 56f
-        val watermarkFooter=if(footerHeightPx>0)with(density){footerHeightPx.toDp().value} else 118f
-        // Lower-right sits above the full measured reaction rail, not on top of its buttons.
-        val watermarkStack=if(occupiedBottomPx>0)with(density){occupiedBottomPx.toDp().value}
-            else maxHeight.value-PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom)
-        val watermarkPlacement=PrestigePolicy.watermarkPlacement(maxHeight.value,watermarkHeader,
-            PrestigePolicy.watermarkBottomInset(watermarkFooter,watermarkStack,showStory))
+        val brandTop=(if(headerHeightPx>0)with(density){headerHeightPx.toDp()} else 56.dp)+8.dp
         val volumeBottom=if(occupiedBottomPx>0)
             PrestigePolicy.measuredVolumeBottom(maxHeight.value,with(density){occupiedBottomPx.toDp().value}).dp
             else PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
@@ -444,14 +443,14 @@ private fun timeLabel(ms:Long):String {
                     onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},
                     onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
                     onEpisodes=onEpisodes,remainingEpisodes=(episodes-episode).coerceAtLeast(0))
-                Spacer(Modifier.height(4.dp))
-                Column(Modifier.fillMaxWidth().onSizeChanged{footerHeightPx=it.height}.background(Color.Black.copy(alpha=.05f))
-                    .padding(start=edge,end=edge,bottom=4.dp)){
+                Spacer(Modifier.height(1.dp))
+                Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.05f))
+                    .padding(start=edge,end=edge,bottom=1.dp)){
                     val titleInteraction=if(controlVisible&&!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier.clearAndSetSemantics{}
-                    Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=4.dp,bottom=5.dp),
-                        verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text(title,color=Color(0xFFFF343B),style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=AddisCinema.muted,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Column(Modifier.fillMaxWidth().graphicsLayer{alpha=dockAlpha}.then(titleInteraction).padding(top=0.dp,bottom=1.dp),
+                        verticalArrangement=Arrangement.spacedBy(1.dp)){
+                        Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=Color(0xFFF1F3F5),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     PrestigeTimeline(player,controlVisible&&!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},reserveDockSpace=true)
                 }
@@ -459,41 +458,10 @@ private fun timeLabel(ms:Long):String {
         }else if(!ended&&controlVisible){
             PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
         }
-        // Use actual playing time, not wall time while paused or backgrounded.
-        // Keep both marks non-interactive and outside all measured control regions.
-        val lowerFits=watermarkPlacement.showLower
-        val middleFits=lowerFits&&maxHeight.value-watermarkPlacement.top-watermarkPlacement.bottom>=3*PrestigePolicy.watermarkHeight+2*PrestigePolicy.watermarkGap
-        val upperFits=maxHeight.value>=watermarkPlacement.top+PrestigePolicy.watermarkHeight
-        val twoAcross=maxWidth.value>=2*(PrestigePolicy.watermarkWidth+PrestigePolicy.edgeInset)
-        var pair by remember(seriesId,episode){mutableStateOf(0 to 3)}
-        var playedMs by remember(seriesId,episode){mutableLongStateOf(0L)}
-        LaunchedEffect(playing,ended,modalOpen,lowerFits,middleFits,twoAcross){
-            if(!playing||ended||modalOpen)return@LaunchedEffect
-            while(true){
-                delay(1000)
-                playedMs+=1000L
-                if(playedMs>=PrestigePolicy.WATERMARK_INTERVAL_MS){
-                    playedMs=0L
-                    pair=PrestigePolicy.nextWatermarkPair(pair,lowerFits,middleFits,kotlin.random.Random.nextInt())
-                }
-            }
-        }
-        if(!ended&&!modalOpen&&upperFits&&maxWidth>=160.dp){
-            val safePair=if(!lowerFits&&pair.first>=2)1 to 0 else pair
-            val corners=PrestigePolicy.watermarkPairs(lowerFits,middleFits)
-            val current=if(safePair in corners)safePair else corners.first()
-            val positions=if(!lowerFits&&!twoAcross)listOf(current.first) else listOf(current.first,current.second)
-            positions.forEach{slot->
-                val right=slot%2==1
-                val lower=slot in 2..3
-                val middle=slot>=4
-                val midTop=((maxHeight.value-watermarkPlacement.bottom-PrestigePolicy.watermarkHeight+watermarkPlacement.top)/2).dp
-                val alignment=if(lower){if(right)Alignment.BottomEnd else Alignment.BottomStart}else{if(right)Alignment.TopEnd else Alignment.TopStart}
-                CinemaBrandWatermark(
-                    Modifier.align(alignment).padding(start=if(right)0.dp else edge,end=if(right)edge else 0.dp,
-                        top=if(lower)0.dp else if(middle)midTop else watermarkPlacement.top.dp,bottom=if(lower)watermarkPlacement.bottom.dp else 0.dp),
-                    reverse=right)
-            }
+        // One fixed logo, no rotating watermark pair or tint. No pointer interception.
+        if(!ended&&!modalOpen&&maxHeight>=brandTop+36.dp&&maxWidth>=160.dp){
+            CinemaBrandSignature(Modifier.align(Alignment.TopStart).padding(start=edge,top=brandTop),
+                animate=playing&&!loading,compact=compact)
         }
         AnimatedVisibility(levelHud!=null&&!modalOpen,Modifier.align(Alignment.TopCenter).padding(top=70.dp),enter=fadeIn(tween(fade)),exit=fadeOut(tween(fade))){
             val volume=levelHud==PrestigePolicy.Adjustment.VOLUME
