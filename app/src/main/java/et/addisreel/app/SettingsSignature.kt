@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 internal fun SettingsSignature(
     autoplay:Boolean,onAutoplay:(Boolean)->Unit,
     quality:String,onQuality:(String)->Unit,
-    subtitles:Boolean,onSubtitles:(Boolean)->Unit
+    subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit
 ){
     var page by rememberSaveable { mutableStateOf("home") }
     var accountRevision by rememberSaveable { mutableIntStateOf(0) }
@@ -34,7 +34,7 @@ internal fun SettingsSignature(
                 Text(when(page){"account"->"Account";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
-                "account"->ViewerAccountPanel(onAccountChanged={accountRevision++})
+                "account"->{AccountSignature(ownerAuthorized,onOwnerChanged);if(!ownerAuthorized)ViewerAccountPanel(onAccountChanged={accountRevision++})}
                 "payment"->TitaniumCheckoutPanel()
                 "receipts"->key(accountRevision){PurchaseHistoryPanel()}
                 "appearance"->AddisAppearancePicker()
