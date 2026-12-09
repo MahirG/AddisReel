@@ -101,10 +101,13 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
     LaunchedEffect(animate,reduced){
         reveal.snapTo(1f)
         if(animate&&!reduced){
+            // Only the ribbon animates. The wordmark remains static.
+            delay(13000L)
             while(true){
-                delay(10000)
+                val started=android.os.SystemClock.elapsedRealtime()
                 reveal.snapTo(0f)
                 reveal.animateTo(1f,tween(900,easing=androidx.compose.animation.core.CubicBezierEasing(.16f,1f,.30f,1f)))
+                delay((13000L-(android.os.SystemClock.elapsedRealtime()-started)).coerceAtLeast(0L))
             }
         }
     }
