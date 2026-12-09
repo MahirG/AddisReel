@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -16,56 +17,84 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@Composable internal fun AccountSignature(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit){
+@Composable internal fun AccountSignature(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,onViewerChanged:()->Unit,onGuest:()->Unit){
     val scope=rememberCoroutineScope()
+    val context=LocalContext.current
     val focus=LocalFocusManager.current
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
     var mode by remember{mutableStateOf("signin")}
+    var challenge by remember{mutableStateOf<String?>(null)}
+    var code by remember{mutableStateOf("")}
+    var viewerEmail by remember{mutableStateOf<String?>(null)}
+    var legacyRecovery by remember{mutableStateOf(false)}
+    LaunchedEffect(Unit){
+        try{viewerEmail=EmailAccountApi.email(context)}catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+    fun action(block:suspend ()->Unit){
+        if(busy)return
+        busy=true;message="";focus.clearFocus()
+        scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){message="Could not connect. Try again."}finally{busy=false}}
+    }
+    fun clearChallenge(){challenge=null;code=""}
+    val signedIn=ownerAuthorized||viewerEmail!=null
     Surface(color=AddisColors.surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Icon(Icons.Outlined.PersonOutline,null,tint=AddisColors.accent,modifier=Modifier.size(32.dp))
                 Column(Modifier.weight(1f)){
-                    Text(if(ownerAuthorized)"Signed in" else "Your AddisReel account",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
-                    Text(if(ownerAuthorized)"yenedeen@gmail.com" else "Keep your cinema with you",style=AddisType.caption,color=AddisColors.textSecondary)
+                    Text(if(signedIn)"Signed in" else "Your AddisReel account",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
+                    Text(if(ownerAuthorized)"yenedeen@gmail.com" else viewerEmail?:"Keep your cinema with you",style=AddisType.caption,color=AddisColors.textSecondary)
                 }
             }
-            if(ownerAuthorized){
-                OutlinedButton(enabled=!busy,onClick={
-                    busy=true;message=""
-                    scope.launch{
-                        try{if(OwnerSession.signOut()){onOwnerChanged(false);message="Signed out."}else message="Sign-out could not be confirmed. Retry."}
-                        catch(e:CancellationException){throw e}catch(_:Exception){message="Could not connect. Retry."}finally{busy=false}
-                    }
-                },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Outlined.ExitToApp,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Sign out")}
+            if(signedIn){
+                OutlinedButton(enabled=!busy,onClick={action{
+                    val ok=if(ownerAuthorized)OwnerSession.signOut() else ViewerAccountApi.logout(context) in 200..299
+                    if(ok){if(ownerAuthorized)onOwnerChanged(false) else {viewerEmail=null;onViewerChanged()};message="Signed out."}
+                    else message="Sign-out could not be confirmed. Retry."
+                }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Outlined.ExitToApp,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Sign out")}
             }else{
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(selected=mode=="signin",onClick={mode="signin";message="";password=""},label={Text("Sign in")})
-                    FilterChip(selected=mode=="create",onClick={mode="create";message="";password=""},label={Text("Create account")})
+                    FilterChip(selected=mode=="signin",onClick={if(!busy){mode="signin";message="";password="";clearChallenge()}},label={Text("Sign in")},enabled=!busy)
+                    FilterChip(selected=mode=="create",onClick={if(!busy){mode="create";message="";password="";clearChallenge()}},label={Text("Create account")},enabled=!busy)
                 }
-                if(mode=="signin"){
-                    OutlinedTextField(value=email,onValueChange={email=it.take(254);message=""},label={Text("Email")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Email,null)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth())
-                    OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth())
-                    Button(enabled=!busy&&email.isNotBlank()&&password.isNotBlank(),onClick={
-                        focus.clearFocus()
-                        if(!OwnerSession.isOwnerEmail(email)){password="";message="Email sign-in for viewers is not available yet. Guest viewing is available.";return@Button}
-                        busy=true;message=""
-                        scope.launch{
-                            try{val ok=OwnerSession.signIn(email,password)&&OwnerSession.authorized();onOwnerChanged(ok);message=if(ok)"Signed in." else "Sign-in failed. Check your credentials."}
-                            catch(e:CancellationException){throw e}catch(_:Exception){message="Could not connect. Retry."}
-                            finally{password="";busy=false}
-                        }
-                    },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Sign in")}
+                OutlinedTextField(value=email,onValueChange={email=it.take(254);message="";password="";clearChallenge()},label={Text("Email")},singleLine=true,enabled=!busy&&challenge==null,leadingIcon={Icon(Icons.Outlined.Email,null)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth())
+                if(OwnerSession.isOwnerEmail(email)){
+                    if(mode=="create")Text("Use your existing account to sign in.",style=AddisType.caption,color=AddisColors.textSecondary)
+                    else{
+                        OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth())
+                        Button(enabled=!busy&&password.length>=12,onClick={action{
+                            try{val ok=OwnerSession.signIn(email,password)&&OwnerSession.authorized();onOwnerChanged(ok);message=if(ok)"Signed in." else "Sign-in failed. Check your credentials."}finally{password=""}
+                        }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Sign in")}
+                    }
+                }else if(challenge==null){
+                    Text("Verify your email with a one-time code. No password needed.",style=AddisType.caption,color=AddisColors.textSecondary)
+                    Button(enabled=!busy&&email.contains("@"),onClick={action{
+                        val reply=EmailAccountApi.start(email)
+                        val id=reply.body.optString("challengeId")
+                        if(reply.status==202&&id.matches(Regex("[a-f0-9-]{36}"))){challenge=id;message="Check your email for an eight-digit code."}
+                        else message=when(reply.status){429->"Too many requests. Try again later.";400->"Enter a valid email address.";else->"Email verification is not available yet. Guest viewing remains available."}
+                    }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Send verification code")}
                 }else{
-                    Text("Email registration and verification are not available yet. You can continue watching as a guest.",style=AddisType.caption,color=AddisColors.textSecondary)
+                    OutlinedTextField(value=code,onValueChange={code=it.filter{ch->ch in '0'..'9'}.take(8)},label={Text("Verification code")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),modifier=Modifier.fillMaxWidth())
+                    Button(enabled=!busy&&code.length==8,onClick={action{
+                        val reply=EmailAccountApi.verify(context,challenge!!,code)
+                        if(reply.status==200){
+                            viewerEmail=EmailAccountApi.email(context)
+                            clearChallenge();onViewerChanged()
+                            message=if(viewerEmail!=null)"Email verified." else "Could not confirm sign-in. Please try again."
+                        }else{code="";message=reply.body.optString("error").ifBlank{"Verification unavailable. Try again."}}
+                    }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Verify and continue")}
+                    TextButton(enabled=!busy,onClick={clearChallenge();message=""}){Text("Change email or request a new code")}
                 }
-                TextButton(enabled=!busy,onClick={password="";email="";message="You can browse and watch without an account.";focus.clearFocus()},modifier=Modifier.fillMaxWidth()){Text("Continue as guest")}
+                TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth()){Text("Continue as guest")}
+                TextButton(enabled=!busy,onClick={legacyRecovery=!legacyRecovery}){Text(if(legacyRecovery)"Hide recovery options" else "Recover with backup key")}
             }
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message,style=AddisType.caption,color=AddisColors.textSecondary)
         }
     }
+    if(!signedIn&&legacyRecovery)ViewerAccountPanel(onAccountChanged=onViewerChanged)
 }
