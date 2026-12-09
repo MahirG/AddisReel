@@ -340,9 +340,10 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     // Signed playback URLs may expire. Never reuse a prefetched URL indefinitely.
     var prefetchedAtMs by remember { mutableLongStateOf(0L) }
     var prefetchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    // Restore the most recent valid route; new installs still start on Discover.
+    // A cold launch always opens Home. Explicit watch deep links still route through watchTarget.
+    // Preserve viewing history and episode positions independently of the selected tab.
     val lastRouteId=remember{preferences.getString("return_series_id","").orEmpty()}
-    val lastRouteTab=remember{preferences.getInt("return_tab",1).coerceIn(0,3)}
+    val lastRouteTab=1
     val lastRouteEpisode=remember{preferences.getInt("return_episode",1)}
     val lastRouteCinema=remember{preferences.getBoolean("return_cinema",false)}
     val cachedRoute=remember{cachedTitles.find{it.id.isNotBlank()&&it.id==lastRouteId}}
