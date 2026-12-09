@@ -95,7 +95,7 @@ private object StreamCache {
         instance ?: synchronized(this) {
             instance ?: SimpleCache(
                 java.io.File(context.applicationContext.cacheDir, "stream_segments"),
-                LeastRecentlyUsedCacheEvictor(80L * 1024L * 1024L),
+                LeastRecentlyUsedCacheEvictor((if ((context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice) 32L else 80L) * 1024L * 1024L),
                 StandaloneDatabaseProvider(context.applicationContext)
             ).also { instance = it }
         }
@@ -1621,9 +1621,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     // enter Viewing History. Tapping cards, previews and unavailable streams
     // never influence history or recommendation preferences.
     val latestPlaybackStarted by rememberUpdatedState(onPlaybackStarted)
-    LaunchedEffect(player, episodeKey) {
-        var recorded = false
-        while (true) {
+    var recorded by remember(episodeKey) { mutableStateOf(false) }
+    LaunchedEffect(player, episodeKey, inForeground) {
+        while (inForeground && !recorded) {
             delay(1_000L)
             if (!recorded && PlaybackPolicy.shouldRecordWatch(
                     player.isPlaying, player.currentPosition
@@ -1635,8 +1635,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     // Persist a short-drama resume point even when Android terminates the process
     // without delivering an activity stop or a Compose disposal callback.
-    LaunchedEffect(player, positionKey) {
-        while (true) {
+    LaunchedEffect(player, positionKey, inForeground) {
+        while (inForeground) {
             delay(5_000L)
             if (player.isPlaying && player.playbackState != Player.STATE_ENDED) {
                 val position = player.currentPosition
@@ -1820,6 +1820,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                 if (view.player !== player) view.player = player
                 view.resizeMode = if (fillVideo) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                 view.subtitleView?.setBottomPaddingFraction(subtitleBottomInset)
+                view.keepScreenOn = inForeground && !playbackEnded && !playbackError
             },
             modifier = Modifier.fillMaxSize()
         )
