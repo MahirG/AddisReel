@@ -232,8 +232,6 @@ internal class CinemaSocialState {
             .clickable(role=Role.Button){view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onEpisodes()},
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             ThinRailGlyph(Icons.Filled.VideoLibrary,Color.White,Modifier.size(14.dp))
-            Spacer(Modifier.height(1.dp))
-            Text("Episodes",color=Color.White,style=AddisType.caption.copy(fontSize=9.sp,lineHeight=11.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
 }
