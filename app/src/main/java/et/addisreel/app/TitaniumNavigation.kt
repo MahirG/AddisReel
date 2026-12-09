@@ -33,6 +33,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -113,6 +114,8 @@ import androidx.compose.ui.unit.sp
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit
 ){
     var menu by remember{mutableStateOf(false)}
+    val context=LocalContext.current
+    val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull().orEmpty()}
     val p=AddisColors.current
     val brandRed=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
     Row(Modifier.fillMaxWidth().background(p.background)
@@ -155,7 +158,7 @@ import androidx.compose.ui.unit.sp
                 EditorialMenuRow(R.string.studio_title,Icons.Outlined.Movie){menu=false;onStudio()}
                 EditorialMenuRow(R.string.premium_section_settings,Icons.Outlined.Settings){menu=false;onSettings()}
                 EditorialMenuRow(R.string.app_updates,Icons.Outlined.SystemUpdate){menu=false;onUpdates()}
-                Text("AddisReel 6.3.0",style=MaterialTheme.typography.labelSmall,color=p.textMuted,modifier=Modifier.padding(top=12.dp,bottom=4.dp))
+                Text("AddisReel "+version,style=MaterialTheme.typography.labelSmall,color=p.textMuted,modifier=Modifier.padding(top=12.dp,bottom=4.dp))
             }
         }
     }
