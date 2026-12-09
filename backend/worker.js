@@ -260,10 +260,14 @@ export default {
         });
       if (request.method === "GET" && (path === "/admin/auto-publication" || path === "/admin/auto-publication.js")) {
         const js=path.endsWith(".js");
+        const access=await requireAdmin(request,env,url);
+        if(access.error)return access.error;
         return new Response(js?publicationClient:publicationPage,{headers:{"Content-Type":js?"application/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
       }
       if (request.method === "GET" && (path === "/admin/access" || path === "/admin/access.js")) {
         const js=path.endsWith(".js");
+        const access=await requireAdmin(request,env,url);
+        if(access.error)return access.error;
         return new Response(js?accessAdminClient:accessAdminPage,{headers:{"Content-Type":js?"application/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
       }
       if (request.method === "GET" && path === "/admin")
