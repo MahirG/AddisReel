@@ -97,5 +97,5 @@ test("Cinema Elite keeps primary upload and processing controls unique and advan
  for(const id of ["quickVideo","quickStart","processingJobs","refreshProcessing","processingState","uploadHls","queueProcessing","mediaNotice"]){assert.equal((studioHtml.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);}
  assert.match(studioHtml,/<details class="studioTools"><summary>Cover artwork &amp; advanced video tools/);
  assert.match(clientScript,/Waiting for a processing slot/);
- assert.match(clientScript,/Ready to review/);
+ assert.match(clientScript,/Ready · adaptive video verified/);
 });
