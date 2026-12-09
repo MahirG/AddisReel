@@ -1,0 +1,6 @@
+# Payment settlement integration boundary
+- The internal settlement primitive credits only an existing immutable server-created ETB order. The provider transaction ID and order ID are unique; the SQLite trigger creates the ledger credit atomically with the verified receipt.
+- No payment provider has been connected, no merchant account configured, and no public checkout or callback route is implemented. PAYMENT_SETTLEMENT_ENABLED stays off.
+- A future provider adapter must independently verify the transaction using its authenticated API, including successful final payment status, merchant account, order reference, exact amount, currency, payment timestamp and transaction ID. Callback signatures are necessary where supported, but not sufficient by themselves. Never trust client receipts, query-string status or user-supplied prices.
+- Create orders only after account authentication and a server-priced package lookup. Use integer santim amounts. Record failed or expired-order payments for reconciliation rather than crediting silently. Verify live provider idempotency and network retry behavior.
+- Before launch: provider credentials in secrets, sandbox end-to-end checkout and refunds/reversal handling, reconciliation/chargeback policy, rate limits, account recovery and D1 integration checks. No automatic money movement is authorized by these source changes.
