@@ -82,9 +82,7 @@ internal object EmailAccountApi {
     }
     suspend fun logout(c:Context):Boolean=withContext(Dispatchers.IO){
         sessionMutex.withLock{
-            val ok=ViewerAccountApi.logout(c) in 200..299
-            if(ok)ViewerAccountApi.clearEmailSession(c)
-            ok
+            ViewerAccountApi.logout(c) in 200..299
         }
     }
     suspend fun start(email:String,create:Boolean,firstName:String=""):Reply=withContext(Dispatchers.IO){
