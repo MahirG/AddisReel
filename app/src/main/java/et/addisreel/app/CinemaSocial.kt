@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -230,9 +231,9 @@ internal class CinemaSocialState {
             .semantics(mergeDescendants=true){contentDescription="Browse episodes; $remainingEpisodes remaining"}
             .clickable(role=Role.Button){view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onEpisodes()},
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-            ThinRailGlyph(Icons.Filled.VideoLibrary,Color.White,Modifier.size(20.dp))
+            ThinRailGlyph(Icons.Filled.VideoLibrary,Color.White,Modifier.size(14.dp))
             Spacer(Modifier.height(1.dp))
-            Text("Episodes",color=Color.White,style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text("Episodes",color=Color.White,style=AddisType.caption.copy(fontSize=9.sp,lineHeight=11.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
 }
