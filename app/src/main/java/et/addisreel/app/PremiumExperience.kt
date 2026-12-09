@@ -128,9 +128,9 @@ private fun openStaff(context:Context,route:String){
 }
 
 @Composable
-internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0,autoplay:Boolean,onAutoplay:(Boolean)->Unit,quality:String,onQuality:(String)->Unit,subtitles:Boolean,onSubtitles:(Boolean)->Unit){
+internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0,autoplay:Boolean,onAutoplay:(Boolean)->Unit,quality:String,onQuality:(String)->Unit,subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit){
     var section by remember { mutableIntStateOf(initialSection.coerceIn(0,2)) }
-    LaunchedEffect(navigationRequest,initialSection){section=initialSection.coerceIn(0,2)}
+    LaunchedEffect(navigationRequest,initialSection,ownerAuthorized){section=if(initialSection==1&&!ownerAuthorized)2 else initialSection.coerceIn(0,2)}
     Column(
         modifier=Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal=AddisSpacing.standard,vertical=AddisSpacing.standard),
@@ -143,6 +143,7 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
                 R.string.premium_section_studio,
                 R.string.premium_section_settings
             ).forEachIndexed{ index,textId->
+                if(index==1&&!ownerAuthorized)return@forEachIndexed
                 FilterChip(
                     selected=section==index,
                     onClick={section=index},
@@ -155,9 +156,9 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
         }
         when(section){
             0->{PremiumPremieres();PremiumMembership()}
-            1->PremiumStudio()
+            1->if(ownerAuthorized)PremiumStudio() else SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged)
             else->{
-                SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles)
+                SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged)
             }
         }
         if(section!=2)Text(stringResource(R.string.premium_footer_note),style=MaterialTheme.typography.labelSmall,
