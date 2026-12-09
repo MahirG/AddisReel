@@ -28,3 +28,15 @@ test("MultiUpload keeps one set of metadata, reserved navigation rows and resuma
  assert.match(clientScript,/item\.queued=true;await persist\(\)/);
  assert.match(clientScript,/saved\.complete=true;await persist\(\)/);
 });
+
+test("Studio launcher identity and hero-free icon-only navigation",async()=>{
+ const {manifest,serviceWorker}=await import("../pwa.js");
+ const m=JSON.parse(manifest);
+ assert.equal(m.name,"AddisReel Studio");assert.equal(m.short_name,"AddisReel Studio");assert.equal(m.display,"standalone");assert.equal(m.start_url,"/admin");
+ assert.doesNotMatch(serviceWorker,/importer\.js/);
+ assert.doesNotMatch(studioHtml,/<div class="hero">|<span class="eyebrow">/);
+ assert.match(studioHtml,/<header class="topbar"><button type="button" class="studioLogo"/);
+ assert.match(studioHtml,/id="dashboardInstall"/);
+ const icons=await import("../icons.js");
+ for(const size of [192,512]){const b=Buffer.from(icons["icon"+size+"Base64"],"base64");assert.equal(b.readUInt32BE(16),size);assert.equal(b.readUInt32BE(20),size);}
+});
