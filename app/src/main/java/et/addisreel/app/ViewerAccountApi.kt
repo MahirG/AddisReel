@@ -106,9 +106,10 @@ internal object ViewerAccountApi {
     }
     suspend fun logout(c:Context):Int=withContext(Dispatchers.IO){
         check(pending(c)==null)
-        val auth=authorization(c)?:return@withContext 200
-        val code=request("/v1/viewer/logout","POST",auth)
-        if(code in 200..299)check(prefs(c).edit().remove("session").commit())
+        val auth=authorization(c)
+        val code=if(auth==null)200 else request("/v1/viewer/logout","POST",auth)
+        // Clear both credentials in one commit before observers switch the account UI.
+        if(code in 200..299)synchronized(this@ViewerAccountApi){check(prefs(c).edit().remove("session").remove("email_session").commit())}
         code
     }
 }
