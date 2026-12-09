@@ -163,9 +163,19 @@ test("Admin PWA assets are installable and never expose account data", async () 
       const type=String.fromCharCode(...buf.slice(offset+4,offset+8));
       if(type==="IDAT"){
         const raw=inflateSync(buf.slice(offset+8,offset+8+length));
-        assert.equal(buf[25],3); // indexed PNG
-        assert.ok([1,2,4,8].includes(buf[24]));
-        assert.equal(raw.length,px*(1+Math.ceil(px*buf[24]/8)));
+        assert.equal(buf[25],2); // official RGB PNG
+        assert.equal(buf[24],8);
+        assert.equal(raw.length,px*(1+px*3));
+        let crimson=0;
+        for(let y=0;y<px;y++){
+          const row=y*(1+px*3);assert.equal(raw[row],0);
+          for(let x=0;x<px;x++){
+            const i=row+1+3*x;
+            if(raw[i]===255&&raw[i+1]===52&&raw[i+2]===59)crimson++;
+            assert.ok(!(raw[i]>180&&raw[i+1]>130&&raw[i+2]<100),"legacy gold pixel");
+          }
+        }
+        assert.ok(crimson>px*px*.04,"official crimson ribbon visible");
         found=true;break;
       }
       offset+=12+length;
