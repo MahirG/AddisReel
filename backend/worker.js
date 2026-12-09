@@ -3,7 +3,7 @@ import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
-import { acquireEpisodeMutation, acquireJobMutation, approvedPublicationExists } from "./episode-mutation-lock.js";
+import { acquireEpisodeMutation, acquireJobMutation, approvedPublicationExists, conversionOwnsMedia } from "./episode-mutation-lock.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -492,6 +492,7 @@ export default {
         if (multipart) {
           if(!await lockEpisode(multipart[1],Number(multipart[2]))) return fail("Episode is busy; retry shortly",409,false);
           if(await approvedPublicationExists(env,multipart[1],Number(multipart[2]))) return fail("Cancel publication approval before changing media",409,false);
+          if(await conversionOwnsMedia(env,multipart[1],Number(multipart[2])))return fail("Conversion owns this media; use a new draft for replacement",409,false);
           const episode = await env.DB.prepare(
             "SELECT media_prefix,status FROM episodes WHERE series_id=? AND number=?"
           ).bind(multipart[1],Number(multipart[2])).first();
@@ -804,6 +805,7 @@ export default {
         if (request.method === "PUT" && upHls) {
           if(!await lockEpisode(upHls[1],Number(upHls[2]))) return fail("Episode is busy; retry shortly",409,false);
           if(await approvedPublicationExists(env,upHls[1],Number(upHls[2])))return fail("Cancel publication approval before changing media",409,false);
+          if(await conversionOwnsMedia(env,upHls[1],Number(upHls[2])))return fail("Conversion owns this media; use a new draft for replacement",409,false);
           let file;
           try { file=decodeURIComponent(upHls[3]); } catch { return fail("Invalid filename",400,false); }
           if (!fileOK(file)) return fail("Invalid HLS filename",400,false);
