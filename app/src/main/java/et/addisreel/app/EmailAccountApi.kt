@@ -5,10 +5,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.util.Locale
 
 internal object EmailAccountApi {
+    private val sessionMutex=Mutex()
     private const val origin="https://addisreel-catalog.eddieaman475.workers.dev/v1/viewer/supabase/"
     private const val provider="https://plouhhhdmxtpcacgvhhm.supabase.co"
     data class Reply(val status:Int,val body:JSONObject)
@@ -41,10 +44,48 @@ internal object EmailAccountApi {
         return r.body.optString("publishableKey").takeIf{it.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))}
     }
     private fun unavailable()=Reply(503,JSONObject())
+    private fun nowSeconds()=System.currentTimeMillis()/1000L
+    private suspend fun exchange(c:Context,access:String,p:ViewerAccountApi.EmailSession):Reply{
+        val exchanged=request(origin+"exchange",JSONObject(),auth="Bearer "+access,session=p.key)
+        if(exchanged.status==200){
+            val expiry=exchanged.body.optLong("expiresIn",0)
+            val email=exchanged.body.optString("email")
+            if(expiry<=0||email!=p.email||!ViewerAccountApi.installEmailSession(c,p.key))return unavailable()
+            ViewerAccountApi.saveEmailSession(c,p.copy(expiresAt=nowSeconds()+expiry))
+        }
+        return exchanged
+    }
+    suspend fun renew(c:Context):Boolean=withContext(Dispatchers.IO){
+        sessionMutex.withLock{
+            val p=ViewerAccountApi.emailSession(c)?:return@withLock false
+            if(p.expiresAt>nowSeconds()+180&&ViewerAccountApi.authorization(c)=="Bearer ar1."+p.key)return@withLock true
+            val apiKey=config()?:return@withLock false
+            val r=request(provider+"/auth/v1/token?grant_type=refresh_token",JSONObject().put("refresh_token",p.refresh),apiKey=apiKey)
+            if(r.status!=200){
+                if(r.status==400||r.status==401||r.status==403)ViewerAccountApi.clearEmailSession(c)
+                return@withLock false
+            }
+            val refresh=r.body.optString("refresh_token")
+            val access=r.body.optString("access_token")
+            if(refresh.isBlank()||access.isBlank())return@withLock false
+            // Persist rotation before network exchange, so an interrupted exchange is retryable.
+            val next=p.copy(refresh=refresh,expiresAt=0)
+            ViewerAccountApi.saveEmailSession(c,next)
+            exchange(c,access,next).status==200
+        }
+    }
     suspend fun email(c:Context):String?=withContext(Dispatchers.IO){
+        renew(c)
         val token=ViewerAccountApi.authorization(c)?:return@withContext null
         val r=request(origin+"me",auth=token)
-        if(r.status==200&&r.body.optBoolean("authenticated"))"Verified viewer" else null
+        if(r.status==200&&r.body.optBoolean("authenticated"))ViewerAccountApi.emailSession(c)?.email?:"Verified viewer" else null
+    }
+    suspend fun logout(c:Context):Boolean=withContext(Dispatchers.IO){
+        sessionMutex.withLock{
+            val ok=ViewerAccountApi.logout(c) in 200..299
+            if(ok)ViewerAccountApi.clearEmailSession(c)
+            ok
+        }
     }
     suspend fun start(email:String,create:Boolean,firstName:String=""):Reply=withContext(Dispatchers.IO){
         val address=email.trim().lowercase(Locale.ROOT)
@@ -63,10 +104,12 @@ internal object EmailAccountApi {
         val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge).put("token",code).put("type","email"),apiKey=apiKey)
         if(r.status!=200)return@withContext Reply(r.status,JSONObject().put("error",if(r.status==429)"Too many attempts. Try later." else "Code invalid or expired."))
         val access=r.body.optString("access_token")
-        if(access.isBlank())return@withContext unavailable()
-        val key=ViewerAccountApi.emailSessionCandidate()
-        val exchanged=request(origin+"exchange",JSONObject(),auth="Bearer "+access,session=key)
-        if(exchanged.status==200&&!ViewerAccountApi.installEmailSession(c,key))return@withContext unavailable()
-        exchanged
+        val refresh=r.body.optString("refresh_token")
+        if(access.isBlank()||refresh.isBlank())return@withContext unavailable()
+        sessionMutex.withLock{
+            val pending=ViewerAccountApi.EmailSession(refresh,ViewerAccountApi.emailSessionCandidate(),challenge,0)
+            ViewerAccountApi.saveEmailSession(c,pending)
+            exchange(c,access,pending)
+        }
     }
 }
