@@ -286,7 +286,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         incomingWatch=watchTarget(intent)
-        setContent { AddisReelTheme { AddisOriginGate { ScopedViewerLibrary { accountKey->AddisReelApp(incomingWatch,accountKey){incomingWatch=null} } } } }
+        setContent { AddisReelTheme { AddisOriginGate { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(incomingWatch,accountKey){incomingWatch=null} } } } } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
