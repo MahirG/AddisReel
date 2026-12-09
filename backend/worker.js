@@ -698,10 +698,41 @@ export default {
           await env.DB.batch([seriesClaim(env.DB,d.seriesId,row.title),...hashes.map(hash=>videoClaim(env.DB,d.seriesId,d.number,hash))]);
           return reply({verified:true,seriesId:d.seriesId,number:d.number,fingerprints:hashes.length},200,false);
         }
+        // Permanently remove eligible draft records, never paid or published history.
+        // R2 originals are retained for a separately verified cleanup operation.
+        const deleteEpisode = /^\/v1\/admin\/episodes\/([a-z0-9-]+)\/([1-9][0-9]*)$/.exec(path);
+        const deleteSeries = /^\/v1\/admin\/series\/([a-z0-9-]+)$/.exec(path);
+        if(request.method==="DELETE" && (deleteEpisode||deleteSeries)){
+          if(env.STUDIO_DRAFT_DELETION_ENABLED!=="1"||!autoPublicationEnabled(env))return fail("Draft deletion is not enabled yet",503,false);
+          const d=await inputJSON(request), id=(deleteEpisode||deleteSeries)[1];
+          if(!idOK(id))return fail("Invalid movie identifier",400,false);
+          if(deleteEpisode){
+            const n=Number(deleteEpisode[2]);
+            if(d.confirm!=="DELETE_EPISODE"||!Number.isSafeInteger(n)||n>10000)return fail("Explicit episode deletion confirmation required",400,false);
+            if(!await lockEpisode(id,n))return fail("Episode is busy; retry shortly",409,false);
+            try{
+              const removed=await env.DB.prepare("DELETE FROM episodes WHERE series_id=? AND number=? AND status='draft' AND licensed=0 RETURNING number").bind(id,n).first();
+              if(!removed)return fail("Only unpublished, unlicensed drafts can be permanently removed",409,false);
+            }catch(error){
+              if(/constraint|publication history|active processing/i.test(String(error?.message)))return fail("Episode has active processing or protected references; use Unpublish instead",409,false);
+              throw error;
+            }
+          }else{
+            if(d.confirm!=="DELETE_MOVIE")return fail("Explicit movie deletion confirmation required",400,false);
+            try{
+              const removed=await env.DB.prepare("DELETE FROM series WHERE id=? AND status='draft' AND licensed=0 AND NOT EXISTS(SELECT 1 FROM episodes WHERE series_id=?) RETURNING id").bind(id,id).first();
+              if(!removed)return fail("Remove eligible draft episodes first; published movies must be unpublished",409,false);
+            }catch(error){
+              if(/constraint|rights\/publication history/i.test(String(error?.message)))return fail("Movie has protected rights or publication history; use Unpublish instead",409,false);
+              throw error;
+            }
+          }
+          return reply({deleted:true,mediaRetained:true},200,false);
+        }
         if (request.method === "GET" && path === "/v1/admin/series") {
           const s=await env.DB.prepare("SELECT * FROM series ORDER BY sort_order,created_at DESC").all();
           const e=await env.DB.prepare("SELECT * FROM episodes ORDER BY series_id,number").all();
-          return reply({series:s.results,episodes:e.results},200,false);
+          return reply({series:s.results,episodes:e.results,draftDeletionEnabled:env.STUDIO_DRAFT_DELETION_ENABLED==="1"&&autoPublicationEnabled(env)},200,false);
         }
         if (request.method === "POST" && path === "/v1/admin/series") {
           const d=await inputJSON(request);
@@ -727,7 +758,7 @@ export default {
           const d=await inputJSON(request);
           if(!idOK(d.seriesId)||!textField(d.title,150)||typeof d.requestId!=="string"||! /^[a-f0-9-]{36}$/.test(d.requestId))return fail("Invalid draft request",400,false);
           if(!await env.DB.prepare("SELECT id FROM series WHERE id=?").bind(d.seriesId).first())return fail("Series not found",404,false);
-          await env.DB.batch(allocateDraftStatements(env.DB,d.requestId,d.seriesId,d.title));
+          await env.DB.batch(allocateDraftStatements(env.DB,d.requestId,d.seriesId,d.title,env.STUDIO_DRAFT_DELETION_ENABLED==="1"));
           const row=await env.DB.prepare("SELECT series_id,episode_number,title FROM upload_draft_requests WHERE request_id=?").bind(d.requestId).first();
           if(!row||row.series_id!==d.seriesId||row.title!==d.title)return fail("Upload request already belongs to another draft",409,false);
           const episode=await env.DB.prepare("SELECT status FROM episodes WHERE series_id=? AND number=?").bind(row.series_id,row.episode_number).first();
