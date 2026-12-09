@@ -70,6 +70,15 @@ internal object ViewerAccountApi {
             return conn.responseCode
         }finally{conn.disconnect()}
     }
+    internal fun emailSessionCandidate():String=randomKey()
+    suspend fun installEmailSession(c:Context,key:String):Boolean=withContext(Dispatchers.IO){
+        require(format.matches(key))
+        if(request("/v1/viewer/account",auth="Bearer ar1."+key)!=200)return@withContext false
+        synchronized(this@ViewerAccountApi){
+            if(pending(c)!=null)return@synchronized false
+            prefs(c).edit().putString("session",seal(key)).commit()
+        }
+    }
     suspend fun status(c:Context):Int=withContext(Dispatchers.IO){request("/v1/viewer/account",auth=authorization(c))}
     suspend fun confirm(c:Context,p:Pending):Int=withContext(Dispatchers.IO){
         check(pending(c)==p)
