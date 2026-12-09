@@ -1,0 +1,3 @@
+# Payment artwork provenance
+Three SVG files in app/src/main/assets/payments are exact decoded copies of the embedded PAYMENT_LOGOS data URIs in OfficialMahir2/Liyubid index.html (source blob 6c6b5565a77ef9b75fb34e74385619a147611d8e): Chapa, Telebirr and CBE Birr.
+Only these payment assets are shared with Anso. No Anso styles, layouts, fonts, button treatments, animations or payment logic were imported. SantimPay and ArifPay are text-only pending retrieval of their original artwork. Verify third-party trademark/asset usage before public payment launch. All payment methods remain explicitly unavailable; no payment links or provider credentials are included.
