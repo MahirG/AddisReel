@@ -22,7 +22,7 @@ jobs:
               args=["curl","--silent","--show-error","--max-time","20","--retry","2","-w","\\n%{http_code}","-X",method,"-H","Accept: application/json","-H","Content-Type: application/json"]
               for k,v in (headers or {}).items(): args.extend(["-H",k+": "+v])
               if data is not None: args.extend(["--data-binary",json.dumps(data)])
-              raw,code=subprocess.check_output(args+[base+path],text=True).rsplit("\\n",1)
+              raw,code=subprocess.check_output(args+[base+path],text=True).rsplit(chr(10),1)
               try: parsed=json.loads(raw)
               except ValueError: parsed={}
               return int(code),parsed
