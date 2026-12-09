@@ -21,6 +21,14 @@ class PlaybackPolicyTest {
         assertEquals(350_000, PlaybackPolicy.resilientBitrate("Auto", false, false, true))
     }
 
+    @Test fun hyperStreamStartsConservativelyAndLimitsBufferAllocation() {
+        assertEquals(1_600_000, PlaybackPolicy.resilientBitrate("Auto", false, true, false))
+        assertEquals(650_000, PlaybackPolicy.resilientBitrate("Data saver", false, true, false))
+        assertEquals(Int.MAX_VALUE, PlaybackPolicy.resilientBitrate("Auto", false, false, false))
+        assertEquals(24 * 1024 * 1024, PlaybackPolicy.targetBufferBytes(true))
+        assertEquals(48 * 1024 * 1024, PlaybackPolicy.targetBufferBytes(false))
+    }
+
     @Test fun prebufferOnlyTrustedMp4Media() {
         assertTrue(PlaybackPolicy.canPrimeMp4("https://addisreel-catalog.eddieaman475.workers.dev/v1/media/show/1/source.mp4"))
         assertTrue(PlaybackPolicy.canPrimeMp4("https://addisreel-catalog.eddieaman475.workers.dev/v1/media/show/1/source.mp4?token=short"))
