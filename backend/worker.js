@@ -2,6 +2,7 @@ import { handleSocial, sharePage, moderationHtml, moderationClient } from "./soc
 import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
 import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
+import { publicationJobs, publicationPage, publicationClient } from "./auto-publication-admin.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -246,6 +247,10 @@ export default {
             "X-Content-Type-Options": "nosniff"
           }
         });
+      if (request.method === "GET" && (path === "/admin/auto-publication" || path === "/admin/auto-publication.js")) {
+        const js=path.endsWith(".js");
+        return new Response(js?publicationClient:publicationPage,{headers:{"Content-Type":js?"application/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+      }
       if (request.method === "GET" && (path === "/admin/access" || path === "/admin/access.js")) {
         const js=path.endsWith(".js");
         return new Response(js?accessAdminClient:accessAdminPage,{headers:{"Content-Type":js?"application/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
@@ -448,6 +453,7 @@ export default {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
         if (path==="/v1/admin/access") return handleAccessAdmin(request,env,url);
+        if (path==="/v1/admin/auto-publication" && request.method==="GET") return reply(await publicationJobs(env),200,false);
         const autoApprove=/^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/auto-publication$/.exec(path);
         if(autoApprove&&request.method==="POST"){
           const d=await inputJSON(request);
