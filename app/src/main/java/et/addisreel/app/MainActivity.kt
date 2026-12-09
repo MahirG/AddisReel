@@ -245,7 +245,7 @@ private fun fetchPublishedCatalog(knownEtag: String?): CatalogResult {
         connection.disconnect()
     }
 }
-private data class EpisodeAccessResult(val url:String?=null,val locked:Boolean=false,val protectedMedia:Boolean=false)
+private data class EpisodeAccessResult(val url:String?=null,val locked:Boolean=false,val protectedMedia:Boolean=false,val failure:String="Unable to connect. Please retry.")
 private fun fetchEpisodeAccess(context:Context,id:String,episode:Int):EpisodeAccessResult {
     require(id.matches(Regex("[a-z0-9][a-z0-9-]{0,63}")) && episode>0)
     val connection=(URL(CATALOG_API+"/v1/play/"+id+"/"+episode).openConnection() as HttpURLConnection).apply {
@@ -258,7 +258,7 @@ private fun fetchEpisodeAccess(context:Context,id:String,episode:Int):EpisodeAcc
         val source=if(status in 200..299)connection.inputStream else connection.errorStream
         val json=source?.bufferedReader(Charsets.UTF_8)?.use{JSONObject(it.readText())} ?: return EpisodeAccessResult()
         if(status==401||status==403) return EpisodeAccessResult(locked=json.optString("code") in setOf("VIEWER_REQUIRED","UNLOCK_REQUIRED"))
-        if(status !in 200..299)return EpisodeAccessResult()
+        if(status !in 200..299)return EpisodeAccessResult(failure=when(status){404->if(json.optString("error").contains("not ready",true))"This episode is still being prepared." else "This episode is not currently available.";429->"Too many requests. Please retry shortly.";in 500..599->"The streaming service is temporarily unavailable.";else->"Playback could not be authorized."})
         val url=json.optString("playbackUrl").takeIf{PlaybackPolicy.acceptsPlaybackUrl(it)}
         return EpisodeAccessResult(url=url,protectedMedia=json.optBoolean("protectedMedia",false))
     } finally { connection.disconnect() }
@@ -484,6 +484,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     var streamRefresh by remember(selected.id,episode) { mutableIntStateOf(0) }
     var streamLoading by remember { mutableStateOf(false) }
+    var streamFailure by remember(selected.id,episode){mutableStateOf("Connecting to the streaming service…")}
     var lockedEpisode by remember(selected.id,episode) { mutableStateOf(false) }
     var protectedMedia by remember(selected.id,episode) { mutableStateOf(false) }
     // Launch playback requests only while the Watch surface is actually shown.
@@ -519,6 +520,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         }
         // LaunchedEffect cancellation discards responses when changing titles
         // or tabs; a previous video's source must never flash on this surface.
+        streamFailure=resolved.failure
         lockedEpisode=resolved.locked
         protectedMedia=resolved.protectedMedia
         if (resolved.url != null) {
@@ -879,7 +881,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                         Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=AddisCinema.accent)
                                         Spacer(Modifier.height(12.dp))
                                         Text(if (selected.id.isBlank()) "Ethiopian stories. Coming soon." else "Episode stream unavailable", color = Color.LightGray)
-                                        Text(if (selected.id.isBlank()) "Licensed episodes will play here" else "Check your internet connection and try again", fontSize = AddisTypeSize.caption, color = Color.Gray)
+                                        Text(if (selected.id.isBlank()) "Licensed episodes will play here" else streamFailure, fontSize = AddisTypeSize.caption, color = Color.Gray)
                                     }
                                     if (selected.id.isNotBlank() && !streamLoading && !lockedEpisode) {
                                         Spacer(Modifier.height(12.dp))
@@ -894,7 +896,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                         }
                                     }
                                     Spacer(Modifier.height(16.dp))
-                                    Text("Swipe up for next episode · down for previous", fontSize = AddisTypeSize.micro, color=Color.Gray)
+                                    TextButton(onClick={showEpisodes=true}){Text("Browse episodes",color=Color.LightGray)}
                                 }
                             }
                             if (videoUrl == null) AddisIconAction(onClick = { if(cinemaMode){cinemaMode=false;tab=1}else cinemaMode=true }, modifier = Modifier.align(Alignment.TopEnd).padding(AddisSpacing.compact).background(Color(0x990C0C10), RoundedCornerShape(50))) {
