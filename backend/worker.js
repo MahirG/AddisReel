@@ -1,3 +1,4 @@
+import {handleDirector} from "./director.js";
 import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
 import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { handleViewerAccount } from "./viewer-accounts.js";
@@ -479,6 +480,7 @@ export default {
       if (path.startsWith("/v1/admin/")) {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
+        if(/^\/v1\/admin\/studio-(cover|preview|drafts)\//.test(path))return handleDirector(request,env,url,access);
         if (path==="/v1/admin/access" || path==="/v1/admin/access/episodes") return handleAccessAdmin(request,env,url);
         if (path==="/v1/admin/revenue"||path.startsWith("/v1/admin/revenue/")) return handleRevenueAdmin(request,env,url);
         if (path==="/v1/admin/auto-publication" && request.method==="GET") return reply(await publicationJobs(env),200,false);
