@@ -163,6 +163,8 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
                 )
                 InAppUpdatePanel()
                 HorizontalDivider(color=AddisColors.border)
+                ViewerAccountPanel()
+                HorizontalDivider(color=AddisColors.border)
                 AddisAppearancePicker()
             }
         }
