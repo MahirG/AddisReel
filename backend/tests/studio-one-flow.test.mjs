@@ -35,7 +35,7 @@ test("Studio launcher identity and hero-free icon-only navigation",async()=>{
  assert.equal(m.name,"AddisReel Studio");assert.equal(m.short_name,"AddisReel Studio");assert.equal(m.display,"standalone");assert.equal(m.start_url,"/admin");
  assert.doesNotMatch(serviceWorker,/importer\.js/);
  assert.doesNotMatch(studioHtml,/<div class="hero">|<span class="eyebrow">/);
- assert.match(studioHtml,/<header class="topbar"><button type="button" class="studioLogo"/);
+ assert.match(studioHtml,/<header class="topbar">[\s\S]*?<button type="button" class="studioLogo"/);
  assert.match(studioHtml,/id="dashboardInstall"/);
  const icons=await import("../icons.js");
  for(const size of [192,512]){const b=Buffer.from(icons["icon"+size+"Base64"],"base64");assert.equal(b.readUInt32BE(16),size);assert.equal(b.readUInt32BE(20),size);}
@@ -50,4 +50,14 @@ test("Crimson Studio uses exact vector paths, cache-busted icons and separate gr
  assert.match(studioHtml,/\.movieBody\{display:flex;flex-direction:column;align-items:flex-start;gap:8px/);
  assert.ok(JSON.parse(manifest).icons.every(i=>i.src.includes("?v=crimson10")));
  assert.match(serviceWorker,/v10-crimson-studio/);
+});
+
+test("Director workspace is a real navigation destination with inline actions",()=>{
+ for(const id of ["movieWorkspace","movieSearch","movieFilter","continueList","movieBack","uploadBack","movieEditHost","cancelEdit","cancelDirectorUpload","movieBatchActivity"])assert.match(studioHtml,new RegExp('id="'+id+'"'));
+ assert.match(studioHtml,/data-page="movie"/);
+ assert.match(clientScript,/el\("movieEditHost"\).append\(edit\)/);
+ assert.match(clientScript,/openDirectorMovie\(id\);status\("movieNotice","Changes saved."\)/);
+ assert.match(clientScript,/\/v1\/admin\/studio-preview\//);
+ assert.match(clientScript,/DELETE_EMPTY_DRAFT/);
+ assert.match(clientScript,/Unpublish movie/);
 });
