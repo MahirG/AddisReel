@@ -434,6 +434,8 @@ private fun timeLabel(ms:Long):String {
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
+        // Target 8% of player height; preserve a 48dp tap target on short displays.
+        val dockHeight=(maxHeight*.08f-2.dp).coerceAtLeast(48.dp)
         // Flush rectangular cinema footer, with progress directly on its top edge.
         if(showStory){
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{occupiedBottomPx=it.height},
@@ -446,15 +448,17 @@ private fun timeLabel(ms:Long):String {
                     dockDetails={current,duration->
                         Row(Modifier.fillMaxWidth()
                             .background(Brush.verticalGradient(listOf(Color(0xE608090B),Color(0xFF08090B))))
-                            .padding(start=12.dp,end=4.dp).heightIn(min=56.dp),
+                            .height(dockHeight).padding(start=12.dp,end=4.dp),
                             verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f).then(if(!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier)
-                                .padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle),maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=Color(0xFFF1F3F5),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption,maxLines=1)
+                                .padding(end=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle).copy(fontSize=14.sp,lineHeight=17.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                    Text(PrestigePolicy.episodeMetadata(episode,episodes,genre),color=Color(0xFFF1F3F5),style=AddisType.caption.copy(fontSize=11.sp,lineHeight=14.sp),modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    if(maxWidth>=320.dp&&density.fontScale<1.3f)Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption.copy(fontSize=10.sp,lineHeight=13.sp),maxLines=1)
+                                }
                             }
-                            CinemaEpisodesDockAction(onEpisodes,(episodes-episode).coerceAtLeast(0))
+                            CinemaEpisodesDockAction(onEpisodes,(episodes-episode).coerceAtLeast(0),compactDock=true)
                         }
                     })
             }
