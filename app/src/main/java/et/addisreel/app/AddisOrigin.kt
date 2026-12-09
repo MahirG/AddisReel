@@ -76,6 +76,8 @@ private val originAmharic=OriginCopy(
     val reduced=AddisMotion.isReduced()
     val alreadyOnboarded=remember{prefs.getBoolean("onboarding_complete",false)}
     var complete by remember{mutableStateOf(alreadyOnboarded)}
+    var accountMode by remember{mutableStateOf<String?>(null)}
+    var ownerAuthorized by remember{mutableStateOf(false)}
     var introducing by remember{mutableStateOf(!complete&&OriginPolicy.shouldIntroduce(prefs.getBoolean("intro_seen",false),reduced))}
     var chapter by remember{mutableIntStateOf(OriginPolicy.chapter(prefs.getInt("chapter",0)))}
     var language by remember{mutableStateOf(prefs.getString("language",if(Locale.getDefault().language=="am")"am" else "en")?:"en")}
@@ -86,12 +88,12 @@ private val originAmharic=OriginCopy(
 
     // Immersive presentation only during the introduction and onboarding.
     val activity=context as? Activity
-    DisposableEffect(activity){
+    DisposableEffect(activity,accountMode){
         val window=activity?.window
         val controller=window?.let{WindowCompat.getInsetsController(it,it.decorView)}
         val oldBehavior=controller?.systemBarsBehavior
         controller?.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        if(accountMode==null)controller?.hide(WindowInsetsCompat.Type.systemBars()) else controller?.show(WindowInsetsCompat.Type.systemBars())
         onDispose{
             controller?.show(WindowInsetsCompat.Type.systemBars())
             if(oldBehavior!=null)controller?.systemBarsBehavior=oldBehavior
@@ -113,7 +115,25 @@ private val originAmharic=OriginCopy(
     val introAlpha=1f-OriginEase.transform(OriginPolicy.progress(time,3150f,3500f))
     BoxWithConstraints(Modifier.fillMaxSize().background(OriginBase)){
         OriginAtmosphere(progress,if(introducing)time/3500f else .75f)
-        if(introducing){
+        if(accountMode!=null){
+            BackHandler{accountMode=null}
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=12.dp),
+                horizontalAlignment=Alignment.CenterHorizontally){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    OutlinedIconButton(onClick={accountMode=null},modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.ArrowBack,copy.back,tint=Color.White)}
+                    Spacer(Modifier.weight(1f))
+                    OriginRibbon(Modifier.size(38.dp),1f)
+                }
+                Spacer(Modifier.height(18.dp))
+                OriginWordmark(1f,1f)
+                Spacer(Modifier.height(8.dp))
+                Text(if(language=="am")"ሰላም! እንኳን በደህና መጡ" else "Selam! Welcome to your cinema.",color=Color.White,fontSize=18.sp,textAlign=TextAlign.Center)
+                Spacer(Modifier.height(22.dp))
+                key(accountMode){AccountSignature(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},
+                    onViewerChanged={},onGuest={enterGuest()},initialMode=accountMode?:"signin",onAuthenticated={enterGuest()})}
+                Spacer(Modifier.height(16.dp))
+            }
+        }else if(introducing){
             BackHandler{finishIntro()}
             Column(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=24.dp).graphicsLayer{
                 alpha=introAlpha;scaleX=1.10f-.10f*progress;scaleY=scaleX
@@ -177,12 +197,20 @@ private val originAmharic=OriginCopy(
                         Icon(Icons.Outlined.ArrowBack,copy.back,tint=Color.White)
                     }
                     Button(onClick={
-                        if(pager.currentPage==OriginPolicy.CHAPTERS-1)enterGuest()
+                        if(pager.currentPage==OriginPolicy.CHAPTERS-1)accountMode="create"
                         else scope.launch{if(reduced)pager.scrollToPage(OriginPolicy.next(pager.currentPage)) else pager.animateScrollToPage(OriginPolicy.next(pager.currentPage))}
                     },modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(15.dp),
                         colors=ButtonDefaults.buttonColors(containerColor=OriginRed,contentColor=Color.White)){
-                        Text(if(pager.currentPage==OriginPolicy.CHAPTERS-1)copy.guest else copy.next,fontWeight=FontWeight.SemiBold)
+                        Text(if(pager.currentPage==OriginPolicy.CHAPTERS-1)if(language=="am")"አካውንት ይፍጠሩ" else "Create account" else copy.next,fontWeight=FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp));Icon(Icons.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))
+                    }
+                }
+                if(pager.currentPage==OriginPolicy.CHAPTERS-1){
+                    OutlinedButton(onClick={accountMode="signin"},modifier=Modifier.fillMaxWidth().padding(top=8.dp).heightIn(min=48.dp),shape=RoundedCornerShape(15.dp)){
+                        Text(if(language=="am")"ይግቡ" else "Sign in",color=Color.White)
+                    }
+                    TextButton(onClick={enterGuest()},modifier=Modifier.fillMaxWidth()){
+                        Text(copy.guest,color=Color.White.copy(alpha=.85f))
                     }
                 }
             }
