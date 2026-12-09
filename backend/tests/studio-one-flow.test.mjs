@@ -15,3 +15,16 @@ test("One Flow browser script compiles and has no stale importer bindings",()=>{
  for(const id of ["quickVideo","quickTitle","quickGenre","quickDescription","quickCover","quickSeries","quickStart"])assert.ok(ids.has(id));
  assert.ok(clientScript.indexOf('await api("/v1/admin/processing-jobs","POST",{seriesId:id,episode:number});')<clientScript.indexOf('await uploadSessionStore("remove",resumeKey);'));
 });
+
+test("MultiUpload keeps one set of metadata, reserved navigation rows and resumable order",()=>{
+ assert.match(studioHtml,/id="quickVideo" type="file" multiple/);
+ for(const id of ["quickTitle","quickGenre","quickDescription","quickCover","batchList","batchActivity","currentPage","connectionStatus","avatar"])assert.equal((studioHtml.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ assert.match(studioHtml,/#appShell\{height:100vh;height:100dvh;min-height:0;overflow:hidden\}/);
+ assert.match(studioHtml,/\.main\{flex:1 1 auto;min-height:0;overflow:auto/);
+ assert.match(studioHtml,/\.bottomNav\{position:relative;inset:auto;flex:0 0 auto/);
+ assert.match(clientScript,/addisreel-batch-v1:/);
+ assert.match(clientScript,/saved\.order\.join/);
+ assert.match(clientScript,/if\(item\.queued\)/);
+ assert.match(clientScript,/item\.queued=true;await persist\(\)/);
+ assert.match(clientScript,/saved\.complete=true;await persist\(\)/);
+});
