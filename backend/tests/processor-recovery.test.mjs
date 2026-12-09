@@ -18,7 +18,7 @@ function fixture({ initial = null, stalled = false, draft = true, sourcePresent 
           return {
             async first() {
               if (sql.includes("FROM admin_sessions s JOIN")) {
-                return { id: 1, email: "owner@example.test", expires_at: Date.now() / 1000 + 600 };
+                return { id: 1, email: "yenedeen@gmail.com", expires_at: Date.now() / 1000 + 600 };
               }
               if (sql.includes("JOIN episodes e ON") && sql.includes("j.id=?")) {
                 const job = jobs.find(j => j.id === params[0]);
