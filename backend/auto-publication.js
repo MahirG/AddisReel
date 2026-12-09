@@ -9,6 +9,15 @@ export async function approveAutoPublication(env,jobId){
  const existing=await env.DB.prepare("SELECT state FROM auto_publication_intents WHERE job_id=?").bind(jobId).first();
  return {status:existing?.state||"not_eligible"};
 }
+// Separately gated rollout: automatic consent is only for never-published draft
+// episodes in a rights-cleared published series. Canceled intents remain canceled.
+export const defaultAutoPublicationEnabled=env=>autoPublicationEnabled(env)&&env.AUTO_PUBLICATION_DEFAULT==="1";
+export async function authorizeDefaultPublication(env,jobId){
+ if(!defaultAutoPublicationEnabled(env))return {status:"disabled"};
+ const candidate=await env.DB.prepare("SELECT j.id FROM video_processing_jobs j JOIN episodes e ON e.series_id=j.series_id AND e.number=j.episode_number WHERE j.id=? AND j.status IN ('queued','processing','ready') AND e.status='draft' AND NOT EXISTS(SELECT 1 FROM publication_video_keys k WHERE k.series_id=e.series_id AND k.episode_number=e.number)").bind(jobId).first();
+ if(!candidate)return {status:"not_eligible"};
+ return approveAutoPublication(env,jobId);
+}
 export async function cancelAutoPublication(env,jobId){
  if(!autoPublicationEnabled(env))return {status:"disabled"};
  const result=await env.DB.prepare("UPDATE auto_publication_intents SET state='canceled' WHERE job_id=? AND state='approved'").bind(jobId).run();
