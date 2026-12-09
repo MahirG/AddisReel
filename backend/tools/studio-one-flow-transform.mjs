@@ -43,11 +43,11 @@ export function transform(modules){
     const movie=catalog.series.find(s=>s.id===id);
     if(!movie)throw Error("Movie not found. Refresh and try again.");
     const data=await api("/v1/admin/processing-jobs");
-    const candidates=catalog.episodes.filter(e=>e.series_id===id&&(!onlyNumber||Number(e.number)===Number(onlyNumber))&&e.status!=="published"&&(data.jobs||[]).some(job=>job.series_id===id&&Number(job.episode_number)===Number(e.number)&&job.status==="ready"));
+    const candidates=catalog.episodes.filter(e=>e.series_id===id&&(!onlyNumber||Number(e.number)===Number(onlyNumber))&&(data.jobs||[]).some(job=>job.series_id===id&&Number(job.episode_number)===Number(e.number)&&job.status==="ready"));
     if(!candidates.length)throw Error("No verified video is ready yet. Check Activity.");
     // The existing server routes enforce distribution rights and media integrity.
     // Never use the owner testing shortcut to establish new rights.
-    for(const e of candidates)await api("/v1/admin/episodes","POST",{seriesId:id,number:Number(e.number),title:e.title,durationSeconds:Number(e.duration_seconds||0),status:"published",licensed:true});
+    for(const e of candidates)if(e.status!=="published"||!e.licensed)await api("/v1/admin/episodes","POST",{seriesId:id,number:Number(e.number),title:e.title,durationSeconds:Number(e.duration_seconds||0),status:"published",licensed:true});
     await api("/v1/admin/series","POST",{id,title:movie.title,genre:movie.genre,description:movie.description||"",sortOrder:Number(movie.sort_order||0),status:"published",licensed:true});
     await refresh();await refreshProcessingJobs();
     status("mediaNotice","Publication saved. Check the public catalog for availability.");
@@ -65,6 +65,7 @@ export function transform(modules){
       const rights=node("a","btn secondary small","Rights");rights.href="/admin/rights?series="+encodeURIComponent(s.id);actions.append(rights);
     }
 `);
+ j=change(j,"const jobs=(result.jobs||[]).filter(job=>catalog.episodes.find(e=>e.series_id===job.series_id&&Number(e.number)===Number(job.episode_number))?.status!==\"published\").slice(0,30);",'const jobs=(result.jobs||[]).filter(job=>catalog.episodes.find(e=>e.series_id===job.series_id&&Number(e.number)===Number(job.episode_number))?.status!=="published"||catalog.series.find(s=>s.id===job.series_id)?.status!=="published").slice(0,30);');
  j=change(j,'        if(actions.childElementCount)card.append(actions);',`        if(series&&episode&&state==="ready"){
           const publish=button("Publish",async()=>{
             if(!window.confirm("Publish this verified video? Only use content you have permission to distribute."))return;
