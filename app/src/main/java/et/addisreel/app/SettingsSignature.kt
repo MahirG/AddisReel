@@ -31,10 +31,11 @@ internal fun SettingsSignature(
         if(page!="home"){
             Row(verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={page="home"}){Icon(Icons.Outlined.ArrowBack,"Back to settings",tint=AddisColors.textPrimary)}
-                Text(when(page){"account"->"Account";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
                 "account"->AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged={accountRevision++},onGuest={page="home"})
+                "wallet"->WalletSignature(onAccount={page="account"},onReceipts={page="receipts"})
                 "payment"->TitaniumCheckoutPanel()
                 "receipts"->key(accountRevision){PurchaseHistoryPanel()}
                 "appearance"->AddisAppearancePicker()
@@ -69,6 +70,8 @@ internal fun SettingsSignature(
             }
             SettingsLabel("Purchases")
             SettingGroup{
+                SettingLink(Icons.Outlined.AccountBalanceWallet,"My wallet",onClick={page="wallet"})
+                SettingDivider()
                 SettingLink(Icons.Outlined.CreditCard,"Payment methods",onClick={page="payment"},detail="Not active")
                 SettingDivider()
                 SettingLink(Icons.Outlined.ReceiptLong,"Purchase history",onClick={page="receipts"})
