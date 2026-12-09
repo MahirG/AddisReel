@@ -37,8 +37,12 @@ internal object PlaybackPolicy {
         when {
             recovering -> minOf(maxVideoBitrate(quality, metered), 350_000)
             warming && metered -> minOf(maxVideoBitrate(quality, metered), 650_000)
+            warming -> minOf(maxVideoBitrate(quality, metered), 1_600_000)
             else -> maxVideoBitrate(quality, metered)
         }
+
+    // Bound compressed media allocation, not the decoder or whole-process heap.
+    fun targetBufferBytes(metered: Boolean): Int = (if (metered) 24 else 48) * 1024 * 1024
 
     fun completedPercent(watchedCount: Int, episodeCount: Int): Int =
         if (episodeCount <= 0) 0
