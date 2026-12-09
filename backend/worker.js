@@ -452,7 +452,7 @@ export default {
       if (path.startsWith("/v1/admin/")) {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
-        if (path==="/v1/admin/access") return handleAccessAdmin(request,env,url);
+        if (path==="/v1/admin/access" || path==="/v1/admin/access/episodes") return handleAccessAdmin(request,env,url);
         if (path==="/v1/admin/auto-publication" && request.method==="GET") return reply(await publicationJobs(env),200,false);
         const autoApprove=/^\/v1\/admin\/processing-jobs\/([a-f0-9-]{36})\/auto-publication$/.exec(path);
         if(autoApprove&&request.method==="POST"){
