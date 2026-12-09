@@ -245,9 +245,23 @@ private fun fetchPublishedCatalog(knownEtag: String?): CatalogResult {
         connection.disconnect()
     }
 }
-private fun fetchEpisodeStream(id: String, episode: Int): String? {
-    val url = catalogResponse("/v1/play/" + id + "/" + episode).optString("playbackUrl")
-    return url.takeIf { PlaybackPolicy.acceptsPlaybackUrl(it) }
+private data class EpisodeAccessResult(val url:String?=null,val locked:Boolean=false,val protectedMedia:Boolean=false)
+private fun fetchEpisodeAccess(context:Context,id:String,episode:Int):EpisodeAccessResult {
+    require(id.matches(Regex("[a-z0-9][a-z0-9-]{0,63}")) && episode>0)
+    val connection=(URL(CATALOG_API+"/v1/play/"+id+"/"+episode).openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects=false; connectTimeout=6000; readTimeout=6000
+        setRequestProperty("Accept","application/json")
+        runCatching { CinemaSocialApi.playbackAuthorization(context) }.getOrNull()?.let { setRequestProperty("Authorization",it) }
+    }
+    try {
+        val status=connection.responseCode
+        val source=if(status in 200..299)connection.inputStream else connection.errorStream
+        val json=source?.bufferedReader(Charsets.UTF_8)?.use{JSONObject(it.readText())} ?: return EpisodeAccessResult()
+        if(status==401||status==403) return EpisodeAccessResult(locked=json.optString("code") in setOf("VIEWER_REQUIRED","UNLOCK_REQUIRED"))
+        if(status !in 200..299)return EpisodeAccessResult()
+        val url=json.optString("playbackUrl").takeIf{PlaybackPolicy.acceptsPlaybackUrl(it)}
+        return EpisodeAccessResult(url=url,protectedMedia=json.optBoolean("protectedMedia",false))
+    } finally { connection.disconnect() }
 }
 
 class MainActivity : ComponentActivity() {
@@ -470,6 +484,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
     }
     var streamRefresh by remember(selected.id,episode) { mutableIntStateOf(0) }
     var streamLoading by remember { mutableStateOf(false) }
+    var lockedEpisode by remember(selected.id,episode) { mutableStateOf(false) }
+    var protectedMedia by remember(selected.id,episode) { mutableStateOf(false) }
     // Launch playback requests only while the Watch surface is actually shown.
     // Opening the app, searching, viewing details, or entering Library costs
     // zero /v1/play requests. Episode links remain short lived and uncached.
@@ -486,6 +502,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         nextEpisodeUrl = null
         nextEpisodeFetchedAtMs = 0L
         streamLoading = true
+        lockedEpisode=false
+        protectedMedia=false
         val seriesId = selected.id
         val currentEpisode = episode
         val warm = prefetchedEpisode
@@ -493,16 +511,18 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             EpisodeTransitionPolicy.reusableLink(seriesId,currentEpisode,warm?.first,warm?.second,android.os.SystemClock.elapsedRealtime(),prefetchedAtMs,streamRefresh!=0)
         ) {
             prefetchedEpisode = null
-            warm!!.third
+            EpisodeAccessResult(url=warm!!.third)
         } else {
-            runCatching {
-                withContext(Dispatchers.IO) { fetchEpisodeStream(seriesId, currentEpisode) }
-            }.getOrNull()
+            try { withContext(Dispatchers.IO) { fetchEpisodeAccess(context,seriesId,currentEpisode) } }
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){EpisodeAccessResult()}
         }
         // LaunchedEffect cancellation discards responses when changing titles
         // or tabs; a previous video's source must never flash on this surface.
-        if (resolved != null) {
-            episodeUrl = resolved
+        lockedEpisode=resolved.locked
+        protectedMedia=resolved.protectedMedia
+        if (resolved.url != null) {
+            episodeUrl = resolved.url
             resolvedStreamKey = seriesId to currentEpisode
         }
         streamLoading = false
@@ -526,7 +546,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         nextPrefetchAttemptAt=attemptAt
         prefetchJob=appScope.launch{
             try{
-                val refreshed=withContext(Dispatchers.IO){fetchEpisodeStream(seriesId,currentEpisode+1)}
+                val refreshed=withContext(Dispatchers.IO){fetchEpisodeAccess(context,seriesId,currentEpisode+1).let{if(it.protectedMedia)null else it.url}}
                 if(refreshed!=null&&selected.id==seriesId&&episode==currentEpisode&&tab==0){
                     nextEpisodeUrl=refreshed
                     nextEpisodeFetchedAtMs=android.os.SystemClock.elapsedRealtime()
@@ -787,7 +807,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 episodeUrl.takeIf { resolvedStreamKey == (selected.id to episode) }
                             } else selected.url
                             if (videoUrl != null) {
-                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = episode < selected.episodes, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
+                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, protectedMedia=protectedMedia, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = episode < selected.episodes, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
                                     autoNextEnabled = !autoNextEnabled
                                     preferences.edit().putBoolean("cinema_auto_next", autoNextEnabled).apply()
                                 }, onPlaybackUrlExpired = { status ->
@@ -853,13 +873,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
                                 ) {
                                     if (selected.id.isNotBlank() && streamLoading) {
                                         TitaniumMovieLoading()
+                                    } else if(lockedEpisode) {
+                                        EpisodeUnlockPanel(title=selected.title,episode=episode,onRetry={prefetchedEpisode=null;streamRefresh+=1},onBack={if(episode>1)selectEpisode(episode-1)else{cinemaMode=false;tab=1}})
                                     } else {
                                         Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=AddisCinema.accent)
                                         Spacer(Modifier.height(12.dp))
                                         Text(if (selected.id.isBlank()) "Ethiopian stories. Coming soon." else "Episode stream unavailable", color = Color.LightGray)
                                         Text(if (selected.id.isBlank()) "Licensed episodes will play here" else "Check your internet connection and try again", fontSize = AddisTypeSize.caption, color = Color.Gray)
                                     }
-                                    if (selected.id.isNotBlank() && !streamLoading) {
+                                    if (selected.id.isNotBlank() && !streamLoading && !lockedEpisode) {
                                         Spacer(Modifier.height(12.dp))
                                         AddisButton(onClick = {
                                             // Force a fresh playback URL; never reuse a failed prefetched token.
@@ -1438,7 +1460,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val introBlocked=LocalOriginPlaybackBlocked.current
@@ -1471,7 +1493,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
         connectivity.registerDefaultNetworkCallback(callback)
         onDispose { connectivity.unregisterNetworkCallback(callback) }
     }
-    val player = remember(url, episodeKey) {
+    val player = remember(url, episodeKey,protectedMedia) {
         // Prefer adaptive bitrate on weak or metered networks. The HLS master
         // playlist must offer multiple renditions for quality switching to work.
         val metered = connectivity.isActiveNetworkMetered
@@ -1491,18 +1513,19 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,onWatchConsumed:()->
             .build()
         // Cache only media bytes actually requested by the viewer.
         // LRU eviction caps storage at 80 MiB; no whole-episode predownloads.
-        val cacheFactory = CacheDataSource.Factory()
-            .setCache(StreamCache.get(context))
-            .setUpstreamDataSourceFactory(
-                DefaultHttpDataSource.Factory()
-                    .setConnectTimeoutMs(8_000)
-                    .setReadTimeoutMs(15_000)
-                    .setUserAgent("AddisReel-Android/1.0")
-            )
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val upstream=DefaultHttpDataSource.Factory().setConnectTimeoutMs(8_000).setReadTimeoutMs(15_000).setUserAgent("AddisReel-Android/1.0")
+        val mediaFactory:androidx.media3.datasource.DataSource.Factory=if(protectedMedia){
+            // Never persist protected bytes in the shared media cache. Scope the
+            // credential to our own media origin, including HLS child requests.
+            val auth=CinemaSocialApi.playbackAuthorization(context)
+            androidx.media3.datasource.ResolvingDataSource.Factory(upstream) { spec ->
+                require(spec.uri.toString().startsWith(CATALOG_API+"/v1/media/")){"Untrusted protected media URL"}
+                spec.withAdditionalHeaders(mapOf("Authorization" to auth))
+            }
+        }else CacheDataSource.Factory().setCache(StreamCache.get(context)).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         ExoPlayer.Builder(context)
             .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(mediaFactory))
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .build().apply {
