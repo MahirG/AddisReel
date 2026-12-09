@@ -1,5 +1,6 @@
 import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
 import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
+import { handleAccessAdmin, accessAdminPage, accessAdminClient } from "./access-admin.js";
 import { allocateDraftStatements } from "./draft-allocation.js";
 import { titleKey, seriesClaim, videoClaim, videoDigests, duplicateError } from "./publication-identity.js";
 import { studioHtml } from "./studio.js";
@@ -244,6 +245,10 @@ export default {
             "X-Content-Type-Options": "nosniff"
           }
         });
+      if (request.method === "GET" && (path === "/admin/access" || path === "/admin/access.js")) {
+        const js=path.endsWith(".js");
+        return new Response(js?accessAdminClient:accessAdminPage,{headers:{"Content-Type":js?"application/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+      }
       if (request.method === "GET" && path === "/admin")
         return new Response(studioHtml,{headers:{
           "Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
@@ -435,6 +440,7 @@ export default {
       if (path.startsWith("/v1/admin/")) {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
+        if (path==="/v1/admin/access") return handleAccessAdmin(request,env,url);
         if (path==="/v1/admin/premieres" || path.startsWith("/v1/admin/premieres/"))
           return handlePremiereAdmin(request,env,url);
         if (path==="/v1/admin/rights" || path.startsWith("/v1/admin/rights/"))
