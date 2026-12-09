@@ -9,9 +9,9 @@ function browser(initial,records={series:[],episodes:[]}) {
   const elements=new Map(),calls=[];
   const createNode=()=>({
     hidden:false,value:"",textContent:"",checked:false,disabled:false,
-    dataset:{},classList:{toggle(){}},handlers:{},
+    dataset:{},classList:{toggle(){},remove(){}},handlers:{},
     addEventListener(name,fn){this.handlers[name]=fn;},
-    replaceChildren(){this.children=[];},append(...xs){this.children=(this.children||[]).concat(xs);},
+    removeAttribute(){},replaceChildren(...xs){this.children=xs;},append(...xs){this.children=(this.children||[]).concat(xs);},
     setAttribute(){},focus(){}
   });
   const el=id=>{
@@ -30,15 +30,15 @@ function browser(initial,records={series:[],episodes:[]}) {
     else {json={saved:true};code=200}
     return {ok:true,status:code,async json(){return json}};
   }
-  const doc={readyState:"complete",hidden:false,getElementById:el,querySelectorAll(){return[]},addEventListener(){}};
-  const window={parseMovieFields,addisreelPassword:{newSalt(){return "AbCdEfGhIjKlMnOpQrStUv"},async deriveProof(){return "a".repeat(64)}},scrollTo(){},addEventListener(){}};
-  vm.runInNewContext(clientScript,{document:doc,window,navigator:{},fetch,Blob,console});
+  const doc={readyState:"complete",hidden:false,getElementById:el,querySelectorAll(){return[]},createElement:createNode,addEventListener(){}};
+  const window={location:{search:""},parseMovieFields,addisreelPassword:{newSalt(){return "AbCdEfGhIjKlMnOpQrStUv"},async deriveProof(){return "a".repeat(64)}},scrollTo(){},addEventListener(){}};
+  vm.runInNewContext(clientScript,{document:doc,window,navigator:{},fetch,Blob,console,URLSearchParams,Option:function(text,value){this.text=text;this.value=value;},setInterval:()=>0,clearInterval:()=>{}});
   const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
   return {el,calls,settle};
 }
 
 test("PWA has setup/login/account screens and no token storage",()=>{
-  for(const id of ["setupForm","loginForm","logoutButton","accountEmail","importText","saveImported"])
+  for(const id of ["setupForm","loginForm","logoutButton","accountEmail","quickVideo","quickTitle","quickCover"])
     assert.match(studioHtml,new RegExp('id="'+id+'"'));
   assert.match(studioHtml,/manifest.webmanifest/);
   assert.match(studioHtml,/data-page="overview"/);
@@ -81,28 +81,21 @@ test("authenticated device restores Studio without requesting token on refresh",
  assert.ok(app.calls.some(c=>c.path==="/v1/auth/logout"));
 });
 
-test("Smart Paste reuses already-saved titles rather than overwriting on the new UI",async()=>{
- const series={id:"the-last-coffee-ceremony",title:"The Last Coffee Ceremony",genre:"Family",
-   description:"A story",status:"published",licensed:0,sort_order:3};
- const episode={series_id:series.id,number:1,title:"Homecoming",status:"published",licensed:0};
- const app=browser({authenticated:true,email:"admin@example.com"}, {series:[series],episodes:[episode]});
+test("Existing series selection hides repeated metadata and preserves existing records",async()=>{
+ const series={id:"the-last-coffee-ceremony",title:"The Last Coffee Ceremony",genre:"Family",description:"A story",status:"published",licensed:1,sort_order:3};
+ const app=browser({authenticated:true,email:"admin@example.com"},{series:[series],episodes:[]});
  await app.settle();
- const copied=[
-   "Series slug: the-last-coffee-ceremony","Title: The Last Coffee Ceremony",
-   "Genre: Family","Description: Three siblings reunite.",
-   "Episode number: 1","Episode title: Homecoming"].join("\n");
- app.el("importText").value=copied;
- app.el("fillMovie").handlers.click();
- assert.equal(app.el("saveImported").disabled,false);
- await app.el("saveImported").handlers.click();
- assert.match(app.el("importStatus").textContent,/Already saved/i);
+ app.el("quickSeries").value=series.id;
+ app.el("quickSeries").handlers.change();
+ assert.equal(app.el("newMovieFields").hidden,true);
+ assert.equal(app.el("existingMovieHint").hidden,false);
  assert.equal(app.calls.filter(c=>c.method==="POST"&&c.path.startsWith("/v1/admin/")).length,0);
  assert.equal(series.status,"published");
 });
 
 test("Cinema Elite keeps primary upload and processing controls unique and advanced tools collapsed",()=>{
  for(const id of ["quickVideo","quickStart","processingJobs","refreshProcessing","processingState","uploadHls","queueProcessing","mediaNotice"]){assert.equal((studioHtml.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);}
- assert.match(studioHtml,/<details class="studioTools"><summary>Artwork &amp; advanced media tools/);
+ assert.match(studioHtml,/<details class="studioTools"><summary>Cover artwork &amp; advanced video tools/);
  assert.match(clientScript,/Waiting for a processing slot/);
  assert.match(clientScript,/Ready to review/);
 });
