@@ -16,7 +16,11 @@ async function verifiedUser(request,env){
  const user=await upstream.json();
  const email=typeof user.email==="string"?user.email.trim().toLowerCase():"";
  if(!validUuid(user.id)||!user.email_confirmed_at||user.is_anonymous||!email||email===OWNER_EMAIL)return null;
- return {id:user.id,email};
+ // The JWT is parsed only after the provider has authenticated it.
+ let expires;try{const p=auth.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");expires=JSON.parse(atob(p)).exp;}catch{return null;}
+ const now=Math.floor(Date.now()/1000);
+ if(!Number.isSafeInteger(expires)||expires<=now+30)return null;
+ return {id:user.id,email,expires:Math.min(expires,now+3600)};
 }
 export async function handleSupabaseViewer(request,env,url){
  if(!enabled(env))return json({code:"EMAIL_UNAVAILABLE"},503);
@@ -38,9 +42,12 @@ export async function handleSupabaseViewer(request,env,url){
   const recovery=await hash("addisreel-recovery-v1:"+hex(crypto.getRandomValues(new Uint8Array(32))));
   // Short application session. No legacy email matching or guest purchase reassignment.
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO viewer_accounts(viewer_id,recovery_hash,session_hash,session_expires_at) VALUES(?,?,?,unixepoch()+3600) ON CONFLICT(viewer_id) DO UPDATE SET session_hash=excluded.session_hash,session_expires_at=excluded.session_expires_at,updated_at=unixepoch()").bind(uid,recovery,session),
-   env.DB.prepare("INSERT INTO viewer_supabase_identities(supabase_user_id,viewer_id) VALUES(?,?) ON CONFLICT(supabase_user_id) DO NOTHING").bind(user.id,uid)
+   env.DB.prepare("INSERT INTO viewer_accounts(viewer_id,recovery_hash,session_hash,session_expires_at) VALUES(?,?,?,0) ON CONFLICT(viewer_id) DO NOTHING").bind(uid,recovery,await hash("addisreel-disabled:"+hex(crypto.getRandomValues(new Uint8Array(32))))),
+   env.DB.prepare("INSERT INTO viewer_supabase_identities(supabase_user_id,viewer_id) VALUES(?,?) ON CONFLICT(supabase_user_id) DO NOTHING").bind(user.id,uid),
+   env.DB.prepare("INSERT INTO viewer_supabase_sessions(session_hash,viewer_id,expires_at) VALUES(?,?,?) ON CONFLICT(session_hash) DO UPDATE SET expires_at=excluded.expires_at WHERE viewer_supabase_sessions.viewer_id=excluded.viewer_id").bind(session,uid,user.expires)
   ]);
-  return json({ok:true,email:user.email,expiresIn:3600});
+  const confirmed=await env.DB.prepare("SELECT viewer_id FROM viewer_supabase_sessions WHERE session_hash=? AND expires_at>unixepoch()").bind(session).first();
+  if(confirmed?.viewer_id!==uid)return json({error:"Session conflict"},409);
+  return json({ok:true,email:user.email,expiresIn:Math.max(0,user.expires-Math.floor(Date.now()/1000))});
  }catch{return json({code:"EMAIL_UNAVAILABLE"},503);}
 }
