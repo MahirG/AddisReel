@@ -1,6 +1,9 @@
 package et.addisreel.app
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -38,7 +41,13 @@ import kotlinx.coroutines.launch
 /** Sakina's spatial easing; use a single content tree, not overlapping player trees. */
 internal object TitaniumMotionSpec {
     val easing = CubicBezierEasing(.22f,.8f,.25f,1f)
-    const val pageMs=300
+    const val pageMs=260
+    const val pressMs=110
+    const val releaseMs=220
+    const val pressedScale=.98f
+    const val pageStartAlpha=.94f
+    const val pageOffsetDp=4f
+    fun pressScale(pressed:Boolean,reduced:Boolean):Float=if(pressed&&!reduced)pressedScale else 1f
     const val firstArrivalMs=520
     const val repeatArrivalMs=240
     fun arrivalMs(first:Boolean, reduced:Boolean):Int=if(reduced)0 else if(first)firstArrivalMs else repeatArrivalMs
@@ -81,7 +90,7 @@ internal object TitaniumMotionSpec {
     LaunchedEffect(route,enabled,reduced){
         val old=previous;previous=route
         if(!enabled||reduced||old==route){alpha.snapTo(1f);offset.snapTo(0f);return@LaunchedEffect}
-        alpha.snapTo(.86f);offset.snapTo(if(route>old)7f else -7f)
+        alpha.snapTo(TitaniumMotionSpec.pageStartAlpha);offset.snapTo(if(route>old)TitaniumMotionSpec.pageOffsetDp else -TitaniumMotionSpec.pageOffsetDp)
         coroutineScope{
             launch{alpha.animateTo(1f,tween(TitaniumMotionSpec.pageMs,easing=TitaniumMotionSpec.easing))}
             launch{offset.animateTo(0f,tween(TitaniumMotionSpec.pageMs,easing=TitaniumMotionSpec.easing))}
@@ -91,6 +100,15 @@ internal object TitaniumMotionSpec {
         this.alpha=if(enabled&&!reduced)alpha.value else 1f
         translationX=if(enabled&&!reduced)offset.value.dp.toPx() else 0f
     }
+}
+
+/** Draw-layer touch feedback: preserve layout dimensions. */
+@Composable internal fun rememberCinemaPress(source:MutableInteractionSource):Modifier{
+    val pressed by source.collectIsPressedAsState()
+    val reduced=AddisMotion.isReduced()
+    val scale by animateFloatAsState(TitaniumMotionSpec.pressScale(pressed,reduced),
+        animationSpec=tween(AddisMotion.duration(if(pressed)TitaniumMotionSpec.pressMs else TitaniumMotionSpec.releaseMs,reduced),easing=TitaniumMotionSpec.easing),label="Cinema touch")
+    return Modifier.graphicsLayer{scaleX=scale;scaleY=scale}
 }
 
 /** Titanium Pulse: three brand-toned dots, one draw-phase clock, no fake progress. */

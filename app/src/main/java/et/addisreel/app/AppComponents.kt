@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,9 +95,10 @@ internal fun AddisButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
+    val source=remember{MutableInteractionSource()}
     Button(
-        onClick = onClick, enabled = enabled,
-        modifier = modifier.heightIn(min = AddisSpacing.touch),
+        onClick = onClick, enabled = enabled, interactionSource=source,
+        modifier = modifier.heightIn(min = AddisSpacing.touch).then(rememberCinemaPress(source)),
         shape = MaterialTheme.shapes.medium,
         content = content
     )
@@ -108,9 +111,10 @@ internal fun AddisOutlinedButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
+    val source=remember{MutableInteractionSource()}
     OutlinedButton(
-        onClick = onClick, enabled = enabled,
-        modifier = modifier.heightIn(min = AddisSpacing.touch),
+        onClick = onClick, enabled = enabled, interactionSource=source,
+        modifier = modifier.heightIn(min = AddisSpacing.touch).then(rememberCinemaPress(source)),
         shape = MaterialTheme.shapes.medium,
         content = content
     )
@@ -123,8 +127,9 @@ internal fun AddisTextButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
-    TextButton(onClick = onClick, enabled = enabled,
-        modifier = modifier.heightIn(min = AddisSpacing.touch), content = content)
+    val source=remember{MutableInteractionSource()}
+    TextButton(onClick = onClick, enabled = enabled, interactionSource=source,
+        modifier = modifier.heightIn(min = AddisSpacing.touch).then(rememberCinemaPress(source)), content = content)
 }
 
 @Composable
@@ -134,8 +139,9 @@ internal fun AddisIconAction(
     enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    IconButton(onClick = onClick, enabled = enabled,
-        modifier = modifier.sizeIn(minWidth = AddisSpacing.touch, minHeight = AddisSpacing.touch),
+    val source=remember{MutableInteractionSource()}
+    IconButton(onClick = onClick, enabled = enabled, interactionSource=source,
+        modifier = modifier.sizeIn(minWidth = AddisSpacing.touch, minHeight = AddisSpacing.touch).then(rememberCinemaPress(source)),
         content = content)
 }
 
@@ -146,9 +152,10 @@ internal fun AddisFilledIconAction(
     enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val source=remember{MutableInteractionSource()}
     FilledTonalIconButton(
-        onClick = onClick, enabled = enabled,
-        modifier = modifier.sizeIn(minWidth = AddisSpacing.touch, minHeight = AddisSpacing.touch),
+        onClick = onClick, enabled = enabled, interactionSource=source,
+        modifier = modifier.sizeIn(minWidth = AddisSpacing.touch, minHeight = AddisSpacing.touch).then(rememberCinemaPress(source)),
         content = content
     )
 }

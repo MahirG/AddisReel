@@ -995,7 +995,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
             // Keep tablet UI centered and readable rather than stretching cards,
             // captions and player controls edge-to-edge across huge widths.
             val ambientBase = AddisColors.background
-            val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .14f else .09f)
+            val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .07f else .045f)
             val ambient = remember(ambientBase,ambientMiddle) { Brush.verticalGradient(listOf(ambientBase,ambientMiddle,ambientBase)) }
             Box(Modifier.fillMaxSize().padding(padding).background(if(tab==0) Brush.verticalGradient(listOf(AddisCinema.playerBackground,AddisCinema.playerBackground)) else ambient), contentAlignment = Alignment.TopCenter) {
                 val motionRoute = if(tab==1 && homeSearchExpanded) 4 else tab
@@ -1591,7 +1591,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     val source=remember{MutableInteractionSource()}
     val pressed by source.collectIsPressedAsState()
     val reduced=AddisMotion.isReduced()
-    val pressScale by animateFloatAsState(if(pressed&&!reduced).975f else 1f,animationSpec=if(reduced)snap() else tween(160,easing=FastOutSlowInEasing),label="Poster touch feedback")
+    val pressScale by animateFloatAsState(TitaniumMotionSpec.pressScale(pressed,reduced),animationSpec=if(reduced)snap() else tween(if(pressed)TitaniumMotionSpec.pressMs else TitaniumMotionSpec.releaseMs,easing=TitaniumMotionSpec.easing),label="Poster touch feedback")
     Card(onClick=onClick, interactionSource=source, modifier=modifier.graphicsLayer{scaleX=pressScale;scaleY=pressScale}, shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=AddisColors.surface.copy(alpha=.45f))) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f/3f).background(AddisColors.posterPlaceholder), contentAlignment=Alignment.Center) {
             Icon(Icons.Default.Movie, contentDescription=null,tint=Gold,modifier=Modifier.size(36.dp))
