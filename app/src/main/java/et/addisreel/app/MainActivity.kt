@@ -736,66 +736,113 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
         detailDrama?.let { drama ->
             val watched=preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
-            val resume=savedResumeEpisode(drama)
-            val finished=PlaybackPolicy.isFullyWatched(watched,drama.episodes)
-            val watchedCount=watched.count{it.toIntOrNull()?.let{n->n in numbersFor(drama)}==true}
-            ModalBottomSheet(onDismissRequest={detailDrama=null},containerColor=AddisColors.surface,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
-                dragHandle={BottomSheetDefaults.DragHandle(color=Gold)}) {
-                LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),
-                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    item {CinemaSheetHeading("Story details","",onClose={detailDrama=null})}
+            val actual=publishedEpisodeMap[drama.id] ?: if(drama.id.isBlank()) (1..drama.episodes).toList() else emptyList()
+            val watchedCount=actual.count{it.toString() in watched}
+            val finished=actual.isNotEmpty() && watchedCount==actual.size
+            val resume=PlaybackPolicy.publishedResumeEpisode(preferences.getInt("episode_"+drama.title,1),actual,watched)
+            val first=actual.firstOrNull()
+            val crimson=Color(0xFFE32938)
+            ModalBottomSheet(onDismissRequest={detailDrama=null},containerColor=AddisColors.background,
+                shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),
+                sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+                dragHandle={BottomSheetDefaults.DragHandle(color=AddisColors.textMuted.copy(alpha=.6f))}) {
+                LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     item {
-                        Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(AddisRadius.card))
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text("STORY DETAILS",style=AddisType.metadata,color=AddisColors.textMuted,modifier=Modifier.weight(1f))
+                            IconButton(onClick={detailDrama=null},modifier=Modifier.size(48.dp)){
+                                Icon(Icons.Default.Close,"Close story details",tint=AddisColors.textPrimary,modifier=Modifier.size(22.dp))
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().aspectRatio(1.75f).clip(RoundedCornerShape(14.dp))
                             .background(AddisColors.posterPlaceholder),contentAlignment=Alignment.Center){
-                            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,640,960),contentDescription=null,
+                            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,640,960),contentDescription=drama.title,
                                 contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize(),
                                 placeholder=ColorPainter(AddisColors.posterPlaceholder),error=ColorPainter(AddisColors.posterPlaceholder))
-                            else Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.size(48.dp))
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x22000000),Color(0xEE101318)))))
-                            Column(Modifier.align(Alignment.BottomStart).padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                Text(if(drama.id.isBlank()) "CATALOG PREVIEW" else drama.genre.uppercase(),color=AddisCinema.accent,style=MaterialTheme.typography.labelMedium)
-                                Text(drama.title,style=AddisScript.style(drama.title,AddisType.display),color=Color(0xFFFF343B),maxLines=3,overflow=TextOverflow.Ellipsis)
+                            else Icon(Icons.Default.Movie,null,tint=AddisColors.textMuted,modifier=Modifier.size(42.dp))
+                            Box(Modifier.align(Alignment.BottomStart).padding(10.dp)
+                                .background(Color(0xBF101318),RoundedCornerShape(5.dp)).padding(horizontal=8.dp,vertical=4.dp)){
+                                Text(if(drama.id.isBlank()) "PREVIEW" else "ADDISREEL",color=Color.White,style=AddisType.metadata)
                             }
                         }
-                        Text(drama.genre+" · "+drama.episodes+" episodes",color=AddisColors.textSecondary,modifier=Modifier.padding(top=10.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Box(Modifier.width(3.dp).height(15.dp).background(crimson,RoundedCornerShape(2.dp)))
+                            Text(drama.genre.uppercase(),style=AddisType.metadata,color=AddisColors.textSecondary)
+                            Text("•",color=AddisColors.textMuted,style=AddisType.metadata)
+                            Text("${actual.size.takeIf{it>0}?:drama.episodes} episodes",style=AddisType.metadata,color=AddisColors.textMuted)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(drama.title,style=AddisScript.style(drama.title,AddisType.headline.copy(fontSize=24.sp,lineHeight=30.sp,fontWeight=FontWeight.Medium)),color=AddisColors.textPrimary)
                     }
                     item {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                            AddisButton(onClick={selectDrama(drama);selectEpisode(if(finished)1 else resume);detailDrama=null;tab=0},modifier=Modifier.weight(1f)){
-                                Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(4.dp))
-                                Text(if(finished)"Watch again" else if(resume>1)"Resume EP $resume" else "Watch series",maxLines=2)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
+                            Button(onClick={selectDrama(drama);selectEpisode(if(finished)first?:resume else resume);detailDrama=null;tab=0},
+                                enabled=first!=null,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(10.dp),
+                                colors=ButtonDefaults.buttonColors(containerColor=AddisColors.textPrimary,contentColor=AddisColors.background),
+                                contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp)){
+                                Icon(if(finished)Icons.Default.Replay else Icons.Default.PlayArrow,null,modifier=Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if(finished)"Watch again" else if(watchedCount>0||resume!=first)"Resume episode $resume" else "Watch series",style=AddisType.action,maxLines=2)
                             }
-                            AddisFilledIconAction(onClick={toggleSaved(drama.title)}){
-                                Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(drama.title in saved)"Remove from saved" else "Save series")
+                            OutlinedIconButton(onClick={toggleSaved(drama.title)},modifier=Modifier.size(48.dp),shape=RoundedCornerShape(10.dp)){
+                                Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    if(drama.title in saved)"Remove from saved" else "Save series",tint=AddisColors.textPrimary,modifier=Modifier.size(21.dp))
                             }
-                            AddisIconAction(onClick={
+                            OutlinedIconButton(onClick={
                                 val share=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,"Discover ${drama.title} on AddisReel — ${drama.genre}, ${drama.episodes} short episodes.")}
                                 context.startActivity(Intent.createChooser(share,"Share this drama"))
-                            }){Icon(Icons.Default.Share,"Share drama")}
+                            },modifier=Modifier.size(48.dp),shape=RoundedCornerShape(10.dp)){
+                                Icon(Icons.Default.Share,"Share drama",tint=AddisColors.textPrimary,modifier=Modifier.size(21.dp))
+                            }
+                        }
+                    }
+                    if(drama.description.isNotBlank()) item {
+                        var expanded by remember(drama.id){mutableStateOf(false)}
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text("Synopsis",style=AddisType.action,color=AddisColors.textPrimary)
+                            Text(drama.description,style=AddisScript.style(drama.description,AddisType.description),color=AddisColors.textSecondary,
+                                maxLines=if(expanded)Int.MAX_VALUE else 3,overflow=TextOverflow.Ellipsis,modifier=Modifier.clickable{expanded=!expanded})
+                            if(drama.description.length>120) Text(if(expanded)"Show less" else "Read more",style=AddisType.action,
+                                color=AddisColors.textPrimary,modifier=Modifier.clickable{expanded=!expanded}.padding(vertical=5.dp))
                         }
                     }
                     item {
-                        AddisSectionTitle("About this story")
-                        Text(drama.description,style=AddisScript.style(drama.description,AddisType.description),color=AddisColors.textSecondary)
-                        Text(if(drama.id.isBlank())"Preview title · Streaming begins when licensed content is published." else "Licensed Ethiopian short-drama catalog.",
-                            style=MaterialTheme.typography.labelSmall,color=AddisColors.textMuted)
+                        HorizontalDivider(color=AddisColors.border.copy(alpha=.20f))
+                        Spacer(Modifier.height(14.dp))
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text("Episodes",style=AddisType.subtitle,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+                            Text(if(finished)"Completed" else if(actual.isEmpty())"Checking availability" else "$watchedCount / ${actual.size} watched",
+                                color=AddisColors.textMuted,style=AddisType.caption)
+                        }
+                        if(actual.isNotEmpty()&&watchedCount>0){
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(progress={watchedCount.toFloat()/actual.size},modifier=Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(50)),
+                                color=crimson,trackColor=AddisColors.border.copy(alpha=.25f))
+                        }
                     }
-                    item {
-                        AddisSectionTitle("Episodes")
-                        Text("$watchedCount of ${drama.episodes} completed",color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
-                        if(watchedCount>0)LinearProgressIndicator(progress={PremiumPlayerPolicy.fraction(watchedCount.toLong(),drama.episodes.toLong())},modifier=Modifier.fillMaxWidth().padding(top=8.dp).height(3.dp).clip(RoundedCornerShape(50)),color=Color(0xFFFF343B),trackColor=AddisColors.posterPlaceholder)
+                    if(actual.isEmpty()) item {
+                        Text("Episode list unavailable or still loading. Reopen this story to retry.",style=AddisType.caption,color=AddisColors.textMuted)
                     }
-                    items(numbersFor(drama),key={it}) { number ->
-                        Surface(onClick={selectDrama(drama);selectEpisode(number);detailDrama=null;tab=0},
-                            shape=RoundedCornerShape(AddisRadius.medium),color=if(number==resume)AddisColors.selected else AddisColors.elevated,modifier=Modifier.fillMaxWidth()){
-                            Row(Modifier.heightIn(min=56.dp).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Icon(if(number.toString() in watched)Icons.Default.CheckCircle else Icons.Default.PlayCircle,null,tint=Gold)
-                                Column(Modifier.weight(1f)){
-                                    Text("Episode $number",fontWeight=AddisTypeWeight.medium)
-                                    if(number==resume)Text("Continue here",color=Gold,style=MaterialTheme.typography.labelSmall)
+                    items(actual,key={it}) { number ->
+                        val completed=number.toString() in watched
+                        val next=!finished && number==resume && !completed
+                        Column {
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .clickable{selectDrama(drama);selectEpisode(number);detailDrama=null;tab=0}
+                                .heightIn(min=60.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Box(Modifier.size(width=56.dp,height=40.dp).background(AddisColors.elevated,RoundedCornerShape(6.dp)),contentAlignment=Alignment.Center){
+                                    Text(number.toString().padStart(2,'0'),style=AddisType.subtitle,color=AddisColors.textPrimary)
                                 }
-                                Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textMuted)
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                    Text("Episode $number",style=AddisType.action,color=AddisColors.textPrimary)
+                                    Text(if(completed)"Watched" else if(next)"Up next" else "Ready to watch",style=AddisType.caption,
+                                        color=if(next)AddisColors.textPrimary else AddisColors.textMuted)
+                                }
+                                Icon(if(completed)Icons.Default.CheckCircle else Icons.Default.PlayCircle,
+                                    if(completed)"Replay episode $number" else "Play episode $number",tint=if(next)crimson else AddisColors.textSecondary,modifier=Modifier.size(25.dp))
                             }
+                            HorizontalDivider(color=AddisColors.border.copy(alpha=.12f))
                         }
                     }
                 }
