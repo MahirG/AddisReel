@@ -23,10 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.filled.Home as FilledHome
-import androidx.compose.material.icons.filled.Bookmark as FilledBookmark
-import androidx.compose.material.icons.filled.PlayCircleFilled as FilledPlayCircle
-import androidx.compose.material.icons.filled.Diamond as FilledDiamond
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,8 +59,8 @@ import androidx.compose.ui.unit.sp
     val calm=AddisMotion.isReduced()
     val p=AddisColors.current
     val names=listOf(R.string.nav_home,R.string.nav_discover,R.string.nav_watch,R.string.nav_library,R.string.nav_premium)
-    val inactive=listOf(Icons.Outlined.Home,Icons.Outlined.Search,Icons.Outlined.PlayCircleOutline,Icons.Outlined.BookmarkBorder,Icons.Outlined.Diamond)
-    val selected=listOf(Icons.Filled.FilledHome,Icons.Outlined.Search,Icons.Filled.FilledPlayCircle,Icons.Filled.FilledBookmark,Icons.Filled.FilledDiamond)
+    val inactive=listOf(R.drawable.nav_signature_home,R.drawable.nav_signature_search,R.drawable.nav_signature_watch,R.drawable.nav_signature_library,R.drawable.nav_signature_premium)
+    val selected=listOf(R.drawable.nav_signature_home_active,R.drawable.nav_signature_search_active,R.drawable.nav_signature_watch_active,R.drawable.nav_signature_library_active,R.drawable.nav_signature_premium_active)
     val brand=if(p.isDark)Color(0xFFFF343B)else Color(0xFFC91D2B)
     AnimatedVisibility(visible,
         enter=fadeIn(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+expandVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),expandFrom=Alignment.Bottom)+slideInVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5},
@@ -83,7 +79,7 @@ import androidx.compose.ui.unit.sp
                         .selectable(selected=active,interactionSource=source,indication=LocalIndication.current,
                             onClick={onNavigate(index)},role=Role.Tab),
                         contentAlignment=Alignment.Center){
-                        Icon(if(active)selected[index] else inactive[index],null,
+                        Icon(painter=painterResource(if(active)selected[index] else inactive[index]),contentDescription=null,
                             tint=if(active)brand else p.textPrimary,
                             modifier=Modifier.size(26.dp).then(rememberCinemaPress(source)))
                     }
