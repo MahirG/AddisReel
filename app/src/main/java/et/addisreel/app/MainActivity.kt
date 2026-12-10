@@ -1011,8 +1011,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                             val videoUrl = if (selected.id.isNotBlank()) {
                                 episodeUrl.takeIf { resolvedStreamKey == (selected.id to episode) }
                             } else selected.url
+                            var cinemaSignatureConsumed by remember(selected.id,selected.title,episode) { mutableStateOf(false) }
                             if (videoUrl != null) {
-                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, protectedMedia=protectedMedia, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = nextPublishedEpisode()!=null, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
+                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, episodeNumber=episode, signatureConsumed=cinemaSignatureConsumed, onSignatureConsumed={cinemaSignatureConsumed=true}, protectedMedia=protectedMedia, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = nextPublishedEpisode()!=null, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
                                     autoNextEnabled = !autoNextEnabled
                                     preferences.edit().putBoolean("cinema_auto_next", autoNextEnabled).apply()
                                 }, onPlaybackUrlExpired = { status ->
@@ -1687,13 +1688,15 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, episodeNumber:Int, signatureConsumed:Boolean, onSignatureConsumed:()->Unit, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val introBlocked=LocalOriginPlaybackBlocked.current
+    val originBlocked=LocalOriginPlaybackBlocked.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
     // Stable episode identity survives refreshed or signed playback URLs.
     val positionKey = remember(episodeKey) { "position_" + episodeKey }
+    var signaturePending by remember(episodeKey) { mutableStateOf(CinemaSignaturePolicy.shouldPlay(episodeNumber,preferences.getLong(positionKey,0L),signatureConsumed)) }
+    val introBlocked=originBlocked||signaturePending
     val connectivity = remember(context) {
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     }
@@ -1837,6 +1840,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
     var resumeAfterIntro by remember(player){mutableStateOf(introBlocked)}
+    LaunchedEffect(signaturePending,inForeground){
+        if(signaturePending&&!inForeground){onSignatureConsumed();signaturePending=false}
+    }
     // A returning reveal is an opaque, input-blocking overlay; retain the player and resume intent.
     LaunchedEffect(player,introBlocked,inForeground,playbackError){
         if(introBlocked||!inForeground){
@@ -1908,7 +1914,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                     preferences.edit().putLong(positionKey, failurePositionMs).apply()
                 }
                 transientFailure=true
-                resumeAfterFailure=player.playWhenReady
+                resumeAfterFailure=player.playWhenReady||resumeAfterIntro
                 playbackError = true
             }
         }
@@ -2077,7 +2083,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.72f)))
             }
         }
-        if (!playbackError && inForeground) onControls(player,buffering||holdPoster,playbackEnded,nextCountdown,{
+        if (!playbackError && inForeground && !signaturePending) onControls(player,buffering||holdPoster,playbackEnded,nextCountdown,{
             playbackEnded=false;nextRequested=false;nextCountdown=3;player.seekTo(0);player.play()
         },{socialOverlayOpen=it},{subtitleBottomInset=it})
         if (cinemaMode && playbackError) {
@@ -2133,6 +2139,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                     }) { Text("Try again") }
                 }
             }
+        }
+        if(signaturePending&&!originBlocked&&inForeground){
+            CinemaSignatureIntro(onStarted=onSignatureConsumed,onFinished={onSignatureConsumed();signaturePending=false})
         }
     }
 }

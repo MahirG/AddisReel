@@ -349,7 +349,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
         }
     }
 }
-@Composable private fun OriginWordmark(a:Float,b:Float){
+@Composable internal fun OriginWordmark(a:Float,b:Float){
     Row(verticalAlignment=Alignment.CenterVertically){
         Text("Addis",color=Color.White,fontSize=38.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1.5).sp,
             modifier=Modifier.graphicsLayer{alpha=a;translationY=(1f-a)*12.dp.toPx()})
