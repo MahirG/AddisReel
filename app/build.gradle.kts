@@ -1,6 +1,8 @@
+import java.security.MessageDigest
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android { namespace = "et.addisreel.app"; compileSdk = 35
- defaultConfig { applicationId = "et.addisreel.app"; minSdk = 24; targetSdk = 35; versionCode = 99; versionName = "8.2.0" }
+ defaultConfig { applicationId = "et.addisreel.app"; minSdk = 24; targetSdk = 35; versionCode = 100; versionName = "8.2.1" }
  signingConfigs {
   create("production") {
    val keystorePath = System.getenv("ADDISREEL_KEYSTORE_PATH")
@@ -40,4 +42,30 @@ dependencies {
  implementation("androidx.core:core-ktx:1.15.0")
  implementation("androidx.core:core-splashscreen:1.0.1")
  testImplementation("junit:junit:4.13.2")
+}
+
+// Production cannot advertise the custom typography until the exact assets are present.
+val verifyAmharicReleaseFonts by tasks.registering {
+    val fontDir = layout.projectDirectory.dir("src/main/assets/fonts")
+    doLast {
+        val expected = mapOf(
+            "hidase_regular.ttf" to "75afb1aa9483e8b81f1f7a5c85fdacc179c361dd482f9b10258e9adb9d58440e",
+            "mulat_addis_2_bold.ttf" to "596c93cb3e7125f3bbe94e9d86fd03d59498eead4def92b894381e0782822559"
+        )
+        expected.forEach { (name, hash) ->
+            val asset = fontDir.file(name).asFile
+            check(asset.isFile) { "Missing required release font: $name" }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(asset.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(digest == hash) { "Unexpected font bytes: $name" }
+        }
+        listOf("Hidase-distribution-permission.txt", "Mulat-OFL.txt").forEach { name ->
+            check(fontDir.file(name).asFile.let { it.isFile && it.length() > 0L }) {
+                "Required distribution notice missing: $name"
+            }
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyAmharicReleaseFonts)
 }
