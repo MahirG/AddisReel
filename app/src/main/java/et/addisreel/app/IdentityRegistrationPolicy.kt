@@ -1,7 +1,7 @@
 package et.addisreel.app
 
 internal object IdentityRegistrationPolicy {
-    const val MIN_PASSWORD = 15
+    const val MIN_PASSWORD = 8
     fun cleanName(value:String)=value.trim().filterNot{it.isISOControl()}.take(60)
     fun validName(value:String)=cleanName(value).any{it.isLetter()}
     fun validEmail(value:String):Boolean {

@@ -133,7 +133,7 @@ internal object EmailAccountApi {
     }
     suspend fun finishVerifiedPassword(c:Context,verified:VerifiedCode,newPassword:String,profile:JSONObject?=null):Reply=withContext(Dispatchers.IO){
         if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))
-        if(!IdentityRegistrationPolicy.validPassword(newPassword,newPassword))return@withContext Reply(400,JSONObject().put("error","Choose a password of at least 15 characters."))
+        if(!IdentityRegistrationPolicy.validPassword(newPassword,newPassword))return@withContext Reply(400,JSONObject().put("error","Choose a password of at least 8 characters."))
         if(verified.expiresAt<=nowSeconds())return@withContext Reply(401,JSONObject().put("error","Verification expired. Change email or request a new code."))
         val apiKey=config()?:return@withContext unavailable()
         sessionMutex.withLock{

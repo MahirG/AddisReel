@@ -12,7 +12,8 @@ class IdentityRegistrationPolicyTest {
     }
     @Test fun passwordsAndEmails(){
         assertFalse(IdentityRegistrationPolicy.validEmail("missing@domain"))
-        assertFalse(IdentityRegistrationPolicy.validPassword("short","short"))
+        assertFalse(IdentityRegistrationPolicy.validPassword("1234567","1234567"))
+        assertTrue(IdentityRegistrationPolicy.validPassword("eight123","eight123"))
         assertTrue(IdentityRegistrationPolicy.validPassword("long unique phrase","long unique phrase"))
         assertFalse(IdentityRegistrationPolicy.validPassword("long unique phrase","other unique phrase"))
     }
