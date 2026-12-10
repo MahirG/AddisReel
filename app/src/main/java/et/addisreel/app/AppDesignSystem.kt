@@ -250,29 +250,63 @@ internal object AddisScript {
     fun letterSpacingSp(base: Float, text: String): Float =
         if (hasEthiopic(text)) 0f else base
 
-    // Display fonts are optional until the exact assets and distribution rights are verified.
-    // Do not apply them to body text, controls or English-only titles.
+    private data class DisplayFace(
+        val typeface: android.graphics.Typeface,
+        val family: FontFamily
+    )
+
+    // Cache both successful and failed asset loads for each application asset manager.
+    // Assets are immutable for the lifetime of an installed APK.
+    private val fontCache = java.util.WeakHashMap<android.content.res.AssetManager, MutableMap<String, DisplayFace?>>()
+
+    @Synchronized
+    private fun displayFace(assets: android.content.res.AssetManager, path: String): DisplayFace? {
+        val cached = fontCache.getOrPut(assets) { mutableMapOf() }
+        if (!cached.containsKey(path)) {
+            cached[path] = runCatching {
+                val face = android.graphics.Typeface.createFromAsset(assets, path)
+                DisplayFace(face, FontFamily(face))
+            }.getOrNull()
+        }
+        return cached[path]
+    }
+
+    // Paint.hasGlyph is available since API 23; AddisReel supports API 24 and above.
+    private fun supportsTitle(face: DisplayFace, text: String): Boolean {
+        val paint = android.graphics.Paint().apply { typeface = face.typeface }
+        var offset = 0
+        while (offset < text.length) {
+            val code = Character.codePointAt(text, offset)
+            if (!Character.isWhitespace(code) && !Character.isISOControl(code) &&
+                !paint.hasGlyph(String(Character.toChars(code)))) return false
+            offset += Character.charCount(code)
+        }
+        return true
+    }
+
+    internal fun displayAssetOrder(featured: Boolean): List<String> =
+        if (featured) listOf("fonts/mulat_addis_2_bold.ttf", "fonts/hidase_regular.ttf")
+        else listOf("fonts/hidase_regular.ttf")
+
+    // Display fonts only. Preserve system fallback, scalable sp units and Latin-only titles.
     @Composable
     fun titleStyle(text: String, base: TextStyle, featured: Boolean = false): TextStyle {
         val original = style(text, base)
         if (!hasEthiopic(text)) return original
-        val context = LocalContext.current
-        val assets = context.assets
-        val hidase = remember(assets) {
-            runCatching {
-                FontFamily(android.graphics.Typeface.createFromAsset(assets, "fonts/hidase_regular.ttf"))
-            }.getOrNull()
+        val assets = LocalContext.current.applicationContext.assets
+        val selected = remember(assets, text, featured) {
+            displayAssetOrder(featured).firstNotNullOfOrNull { path ->
+                displayFace(assets, path)?.takeIf { supportsTitle(it, text) }?.let { path to it }
+            }
         }
-        val mulat = remember(assets, featured) {
-            if (!featured) null else runCatching {
-                FontFamily(android.graphics.Typeface.createFromAsset(assets, "fonts/mulat_addis_2_bold.ttf"))
-            }.getOrNull()
-        }
-        return when {
-            mulat != null -> original.copy(fontFamily = mulat, fontWeight = FontWeight.Bold)
-            hidase != null -> original.copy(fontFamily = hidase, fontWeight = FontWeight.Normal)
-            else -> original
-        }
+        if (selected == null) return original
+        val minLineHeight = if (base.fontSize == TextUnit.Unspecified) 0f else base.fontSize.value * 1.30f
+        return original.copy(
+            fontFamily = selected.second.family,
+            fontWeight = if (selected.first.contains("mulat")) FontWeight.Bold else FontWeight.Normal,
+            fontSynthesis = androidx.compose.ui.text.font.FontSynthesis.None,
+            lineHeight = maxOf(original.lineHeight.value, minLineHeight).sp
+        )
     }
 
     @Composable

@@ -48,6 +48,12 @@ class AppDesignSystemTest {
         assertEquals(0.3f,AddisScript.letterSpacingSp(0.3f,"Oromoo"),0.001f)
     }
 
+    @Test fun cinematicDisplayAssetPriorityPreservesFallback() {
+        assertEquals(listOf("fonts/hidase_regular.ttf"), AddisScript.displayAssetOrder(false))
+        assertEquals(listOf("fonts/mulat_addis_2_bold.ttf", "fonts/hidase_regular.ttf"),
+            AddisScript.displayAssetOrder(true))
+    }
+
     @Test fun motionPreferenceDoesNotAddUnnecessaryAnimation() {
         assertEquals(0,AddisMotion.duration(AddisMotion.quickMs,true))
         assertEquals(140,AddisMotion.duration(AddisMotion.quickMs,false))
