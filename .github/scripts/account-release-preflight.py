@@ -5,6 +5,7 @@ import secrets
 import sys
 import urllib.request
 import urllib.error
+import time
 
 ROOT = "https://addisreel-catalog.eddieaman475.workers.dev"
 PROVIDER = "https://plouhhhdmxtpcacgvhhm.supabase.co"
@@ -21,21 +22,39 @@ def call(base, path, method="GET", body=None, headers=None):
         raise RuntimeError("Unapproved service")
     req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), method=method,
         headers={"Accept":"application/json","Content-Type":"application/json",**(headers or {})})
-    try:
-        with opener.open(req, timeout=25) as res:
-            raw = res.read(2_000_001)
-            return res.status, json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        return e.code, {}
-    except Exception:
-        raise RuntimeError("Service unavailable: " + path.split("?")[0]) from None
+    # Match the established release checks' explicit JSON negotiation.
+    req.add_header("User-Agent", "AddisReel-Release-Preflight/1.1")
+    # Only retry safe reads; never replay password or mutation POST requests.
+    for attempt in range(3 if method == "GET" else 1):
+        try:
+            with opener.open(req, timeout=25) as res:
+                raw = res.read(2_000_001)
+                print("HTTP", res.status, path.split("?")[0], flush=True)
+                return res.status, json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            print("HTTP", e.code, path.split("?")[0], flush=True)
+            if method == "GET" and e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(2 ** attempt)
+                continue
+            return e.code, {}
+        except (urllib.error.URLError, TimeoutError) as e:
+            print("Transport failure", type(e).__name__, path.split("?")[0], flush=True)
+            if method == "GET" and attempt < 2:
+                time.sleep(2 ** attempt)
+                continue
+            raise RuntimeError("Service unavailable: " + path.split("?")[0]) from None
+        except ValueError:
+            raise RuntimeError("Invalid JSON: " + path.split("?")[0]) from None
 
 def check(condition, label):
     if not condition:
         raise RuntimeError("FAIL " + label)
     print("PASS " + label, flush=True)
 
+status, liveness = call(ROOT, "/health")
+check(status == 200 and liveness.get("status") == "ok", "catalog worker liveness")
 status, health = call(ROOT, "/health/ready")
+print("Readiness state:", health.get("status","unavailable"), flush=True)
 check(status == 200 and health.get("status") == "ok", "catalog readiness")
 status, catalog = call(ROOT, "/v1/catalog")
 check(status == 200 and isinstance(catalog.get("series"), list), "public catalog")
