@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import shutil
@@ -35,17 +36,44 @@ def api(path, method="GET", data=None, lease=None, timeout=180):
         raise RuntimeError("Processor HTTP %s: %s" % (error.code,
             error.read(350).decode("utf8", "replace"))) from error
 
+def valid_duration(*values):
+    for value in values:
+        try:
+            duration = float(value)
+            if math.isfinite(duration) and duration > 0:
+                return duration
+        except (TypeError, ValueError):
+            pass
+    return 0.0
+
+def display_dimensions(track):
+    width = int(track.get("width") or 0)
+    height = int(track.get("height") or 0)
+    rotation = next((s["rotation"] for s in track.get("side_data_list", [])
+                     if "rotation" in s), track.get("tags", {}).get("rotate", 0))
+    try:
+        angle = float(rotation)
+        if math.isfinite(angle) and abs(angle % 180 - 90) < 1:
+            width, height = height, width
+    except (TypeError, ValueError):
+        pass
+    return width, height
+
 def probe(path):
     proc = subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams",
         "-of", "json", str(path)], capture_output=True, text=True, check=True, timeout=120)
     info = json.loads(proc.stdout)
-    tracks = [s for s in info.get("streams", []) if s.get("codec_type") == "video"]
+    tracks = [s for s in info.get("streams", []) if s.get("codec_type") == "video"
+              and not s.get("disposition", {}).get("attached_pic", 0)]
     if not tracks:
-        raise ValueError("No video track found")
+        raise ValueError("No playable video track found")
     track = tracks[0]
-    return {"width": int(track.get("width") or 0), "height": int(track.get("height") or 0),
-        "duration": float(track.get("duration") or info.get("format",{}).get("duration") or 0),
-        "codec": track.get("codec_name")}
+    width, height = display_dimensions(track)
+    return {"width": width, "height": height,
+        "duration": valid_duration(track.get("duration"), info.get("format",{}).get("duration")),
+        "codec": track.get("codec_name"),
+        "pixel_format": track.get("pix_fmt"),
+        "has_audio": any(s.get("codec_type") == "audio" for s in info.get("streams", []))}
 
 def encode(source, destination):
     before = probe(source)
@@ -55,8 +83,8 @@ def encode(source, destination):
     # Adapt to portrait or landscape and do not upscale lower-resolution footage.
     scale = ("scale=w='min(iw,%d)':h='min(ih,%d)':" % (width, height) +
         "force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos")
-    command = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-i", str(source),
-        "-map", "0:v:0", "-map", "0:a:0?", "-vf", scale,
+    command = ["ffmpeg", "-hide_banner", "-nostdin", "-xerror", "-y", "-i", str(source),
+        "-map", "0:V:0", "-map", "0:a:0?", "-vf", scale,
         "-c:v", "libx264", "-preset", "medium", "-crf", "23",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
         "-movflags", "+faststart", "-map_metadata", "-1", str(destination)]
@@ -64,8 +92,14 @@ def encode(source, destination):
     if result.returncode:
         raise RuntimeError("FFmpeg conversion failed: " + result.stderr[-500:])
     after = probe(destination)
-    if after["codec"] != "h264" or after["width"] > width or after["height"] > height:
+    if (after["codec"] != "h264" or after["pixel_format"] != "yuv420p"
+        or not 2 <= after["width"] <= min(width, before["width"])
+        or not 2 <= after["height"] <= min(height, before["height"])):
         raise ValueError("Video resolution or codec validation failed")
+    if before["has_audio"] and not after["has_audio"]:
+        raise ValueError("Output is missing source audio")
+    if after["duration"] <= 0:
+        raise ValueError("Output video duration is invalid")
     if abs(after["duration"]-before["duration"]) > max(2.5, 0.02*before["duration"]):
         raise ValueError("Output video duration mismatch")
     verify = subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i",
@@ -130,6 +164,10 @@ def process(job):
         with tempfile.TemporaryDirectory(prefix="addisreel-") as folder:
             original=Path(folder)/"original.mp4"
             optimized=Path(folder)/"optimized.mp4"
+            # Keep enough headroom for the source, a candidate encode, and muxing.
+            required = 2 * job["originalBytes"] + 128 * 1024 * 1024
+            if shutil.disk_usage(folder).free < required:
+                raise OSError("Insufficient disk space for safe video conversion")
             source_download(job,original)
             encode(original,optimized)
             before=original.stat().st_size
@@ -162,7 +200,9 @@ def main():
     while True:
         try:
             job=api("/v1/processor/claim","POST",{}).get("job")
-            if job: process(job)
+            if job:
+                process(job)
+                if args.once: break
             elif args.once: break
             else: time.sleep(30)
         except KeyboardInterrupt: break
