@@ -146,7 +146,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
             Icon(if(finalEpisode)Icons.Default.Replay else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(if(compact)32.dp else 46.dp))
             Spacer(Modifier.height(8.dp))
             Text(if(finalEpisode)"What a journey." else "The story continues.",style=AddisType.headline,color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-            Text(title,style=AddisScript.style(title,AddisType.subtitle),color=AddisCinema.muted,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(title,style=AddisScript.titleStyle(title,AddisType.subtitle),color=AddisCinema.muted,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             Text(if(finalEpisode)"You've completed the series" else "Episode $episode complete",style=AddisType.caption,color=AddisCinema.muted)
             Spacer(Modifier.height(if(compact)4.dp else 12.dp))
             TextButton(onClick=if(finalEpisode)onReplaySeries else onReplay,modifier=Modifier.heightIn(min=48.dp)){
@@ -166,7 +166,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
                     }
                     Column(Modifier.weight(1f)){
                         val story=if(finalEpisode)nextTitle.orEmpty() else title
-                        Text(story,style=AddisScript.style(story,AddisType.subtitle),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(story,style=AddisScript.titleStyle(story,AddisType.subtitle),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
                         Text(if(finalEpisode)nextGenre.orEmpty() else "Episode "+nextNumber,style=AddisType.caption,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
                         FilledTonalButton(onClick=if(finalEpisode)onWatchNext else onNext,colors=ButtonDefaults.filledTonalButtonColors(containerColor=OriginActionRed,contentColor=Color.White)){
                             Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(if(finalEpisode)"Watch next" else "Next episode")
@@ -208,7 +208,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
                 }
                 Icon(Icons.Default.Replay,null,tint=Color.White,modifier=Modifier.size(if(compact)24.dp else 38.dp))
                 Text("What a journey.",style=AddisType.headline,color=Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                Text(title,style=AddisScript.style(title,AddisType.subtitle),color=red,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text(title,style=AddisScript.titleStyle(title,AddisType.subtitle),color=red,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 Text("You've completed the series",style=AddisType.caption,color=AddisCinema.muted)
                 OutlinedButton(onClick=onReplay,modifier=Modifier.heightIn(min=48.dp),
                     colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White),
@@ -225,7 +225,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x33101318),Color(0xE8101318)))))
                         Column(Modifier.fillMaxWidth().heightIn(min=posterHeight).padding(16.dp),
                             verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.Start){
-                            Text(nextTitle,style=AddisScript.style(nextTitle,AddisType.headline),color=red,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(nextTitle,style=AddisScript.titleStyle(nextTitle,AddisType.headline),color=red,maxLines=2,overflow=TextOverflow.Ellipsis)
                             if(!nextGenre.isNullOrBlank())Text(nextGenre,style=AddisType.caption,color=Color.White.copy(alpha=.85f),maxLines=1,overflow=TextOverflow.Ellipsis)
                             Spacer(Modifier.height(10.dp))
                             Button(onClick=onWatchNext,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
@@ -457,7 +457,7 @@ private fun timeLabel(ms:Long):String {
                             verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f).then(if(!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier)
                                 .padding(end=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.style(title,AddisType.subtitle).copy(fontSize=14.sp,lineHeight=17.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.titleStyle(title,AddisType.subtitle).copy(fontSize=14.sp,lineHeight=17.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                     Text("EP $episode · $genre",color=Color(0xFFF1F3F5),style=AddisType.caption.copy(fontSize=11.sp,lineHeight=14.sp),modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
                                     if(showDockTime)Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption.copy(fontSize=10.sp,lineHeight=13.sp),maxLines=1)

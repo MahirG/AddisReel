@@ -33,7 +33,7 @@ import androidx.core.view.WindowCompat
 
 /** Source of truth for the native Android visual identity.
  * Lunar Titanium is derived from Sakinah 5.3.0 AppearanceStudio.kt and SignatureDesign.kt.
- * Serif editorial titles and platform sans-serif body text; no bundled fonts.
+ * Serif editorial titles, bundled OFL Ethiopic title font, and platform sans-serif body text.
  */
 internal data class AddisPalette(
     val isDark: Boolean,
@@ -249,6 +249,23 @@ internal object AddisScript {
         if (hasEthiopic(text)) base * 1.16f else base
     fun letterSpacingSp(base: Float, text: String): Float =
         if (hasEthiopic(text)) 0f else base
+
+    private val titleFamily = FontFamily(
+        androidx.compose.ui.text.font.Font(R.font.mulat_addis_bold, FontWeight.Bold)
+    )
+
+    @Composable
+    fun titleStyle(text: String, base: TextStyle): TextStyle {
+        val original = style(text, base)
+        if (!hasEthiopic(text)) return original
+        val minLine = if (base.fontSize == TextUnit.Unspecified) 0f else base.fontSize.value * 1.30f
+        return original.copy(
+            fontFamily = titleFamily,
+            fontWeight = FontWeight.Bold,
+            fontSynthesis = androidx.compose.ui.text.font.FontSynthesis.None,
+            lineHeight = maxOf(original.lineHeight.value, minLine).sp
+        )
+    }
 
     @Composable
     fun style(text: String, base: TextStyle = MaterialTheme.typography.bodyLarge): TextStyle {

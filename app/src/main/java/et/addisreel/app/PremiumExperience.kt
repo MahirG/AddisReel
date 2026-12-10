@@ -313,7 +313,7 @@ private fun PremiumPremieres(){
                             Icon(if(isSaved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(isSaved)"Remove saved premiere" else "Save premiere",tint=AddisColors.accent)
                         }
                     }
-                    Text(event.title,style=AddisScript.style(event.title,if(featured)AddisType.display else AddisType.headline),color=AddisColors.textPrimary,maxLines=3,overflow=TextOverflow.Ellipsis)
+                    Text(event.title,style=AddisScript.titleStyle(event.title,if(featured)AddisType.display else AddisType.headline),color=AddisColors.textPrimary,maxLines=3,overflow=TextOverflow.Ellipsis)
                     if(event.genre.isNotBlank())Text(event.genre,style=AddisType.metadata,color=AddisColors.textSecondary)
                     if(event.description.isNotBlank())Text(event.description,style=AddisScript.style(event.description,AddisType.description),color=AddisColors.textSecondary,maxLines=4,overflow=TextOverflow.Ellipsis)
                     HorizontalDivider(color=AddisColors.border.copy(alpha=.45f))
