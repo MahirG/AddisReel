@@ -5,6 +5,9 @@ internal object OriginPolicy {
     const val CHAPTERS=5
     const val INTRO_MS=3500
     const val REDUCED_INTRO_MS=0
+    const val RETURN_INTRO_THRESHOLD_MS=180_000L
+    fun shouldRevealOnReturn(awayMs:Long?, reduced:Boolean):Boolean =
+        !reduced && (awayMs==null || awayMs>=RETURN_INTRO_THRESHOLD_MS)
     fun chapter(saved:Int)=saved.coerceIn(0,CHAPTERS-1)
     fun next(current:Int)=chapter(current+1)
     fun previous(current:Int)=chapter(current-1)

@@ -225,13 +225,32 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val reduced=AddisMotion.isReduced()
     var foreground by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
-    var reveal by remember{mutableStateOf(initialReveal&&!reduced)}
+    val context=LocalContext.current
+    val prefs=remember(context){context.getSharedPreferences("addisreel_origin_v1",0)}
+    // Persist the background time for an Android process recreation. Use monotonic
+    // elapsed time for a normal in-process return so clock edits cannot replay it.
+    val storedBackground=remember{prefs.getLong("return_background_wall_ms",0L)}
+    var stoppedAtElapsed by remember{mutableStateOf<Long?>(null)}
+    var reveal by remember{mutableStateOf(initialReveal&&OriginPolicy.shouldRevealOnReturn(
+        storedBackground.takeIf{it>0L}?.let{System.currentTimeMillis()-it},reduced))}
     val elapsed=remember{Animatable(0f)}
     DisposableEffect(lifecycle,reduced){
         val observer=LifecycleEventObserver{_,event->
             when(event){
-                Lifecycle.Event.ON_STOP->{foreground=false;reveal=!reduced}
-                Lifecycle.Event.ON_START->foreground=true
+                Lifecycle.Event.ON_STOP->{
+                    stoppedAtElapsed=android.os.SystemClock.elapsedRealtime()
+                    prefs.edit().putLong("return_background_wall_ms",System.currentTimeMillis()).apply()
+                    foreground=false
+                    reveal=false
+                }
+                Lifecycle.Event.ON_START->{
+                    stoppedAtElapsed?.let{stopped->
+                        reveal=OriginPolicy.shouldRevealOnReturn(
+                            android.os.SystemClock.elapsedRealtime()-stopped,reduced)
+                    }
+                    stoppedAtElapsed=null
+                    foreground=true
+                }
                 else->Unit
             }
         }

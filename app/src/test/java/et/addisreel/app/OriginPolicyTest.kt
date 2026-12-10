@@ -9,6 +9,16 @@ class OriginPolicyTest {
         assertEquals(3500,OriginPolicy.introDuration(false))
         assertEquals(0,OriginPolicy.introDuration(true))
     }
+    @Test fun returningIntroRespectsThreeMinuteAbsence(){
+        assertFalse(OriginPolicy.shouldRevealOnReturn(0L,false))
+        assertFalse(OriginPolicy.shouldRevealOnReturn(179_999L,false))
+        assertTrue(OriginPolicy.shouldRevealOnReturn(180_000L,false))
+        assertTrue(OriginPolicy.shouldRevealOnReturn(360_000L,false))
+        assertTrue(OriginPolicy.shouldRevealOnReturn(null,false))
+        assertFalse(OriginPolicy.shouldRevealOnReturn(-100L,false))
+        assertFalse(OriginPolicy.shouldRevealOnReturn(180_000L,true))
+        assertFalse(OriginPolicy.shouldRevealOnReturn(null,true))
+    }
     @Test fun onboardingResumesAndClampsChapter(){
         assertTrue(OriginPolicy.needsOnboarding(false))
         assertFalse(OriginPolicy.needsOnboarding(true))
