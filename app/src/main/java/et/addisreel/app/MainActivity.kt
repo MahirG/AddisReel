@@ -476,18 +476,6 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     fun selectEpisode(next: Int) {
         if(next in numbersFor(selected))episode=next
     }
-    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved){
-        if(tab==2||showProfile){
-            val relevant=catalog.filter{it.id.isNotBlank()&&(it.title in saved||it.title in viewingHistory||preferences.getStringSet("watched_"+it.title,emptySet()).orEmpty().isNotEmpty())}.take(16)
-            for(drama in relevant){
-                if(publishedEpisodeMap.containsKey(drama.id))continue
-                try{
-                    val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(drama.id)}
-                    if(numbers.isNotEmpty())publishedEpisodeMap=publishedEpisodeMap+(drama.id to numbers)
-                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
-            }
-        }
-    }
     fun nextPublishedEpisode():Int?=numbersFor(selected).firstOrNull{it>episode}
     fun previousPublishedEpisode():Int?=numbersFor(selected).lastOrNull{it<episode}
     LaunchedEffect(selected.id,detailDrama?.id,tab==0,catalogRefreshRequest){
@@ -654,6 +642,19 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
+    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved){
+        if(tab==2||showProfile){
+            val relevant=catalog.filter{it.id.isNotBlank()&&(it.title in saved||it.title in viewingHistory||preferences.getStringSet("watched_"+it.title,emptySet()).orEmpty().isNotEmpty())}.take(16)
+            for(drama in relevant){
+                if(publishedEpisodeMap.containsKey(drama.id))continue
+                try{
+                    val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(drama.id)}
+                    if(numbers.isNotEmpty())publishedEpisodeMap=publishedEpisodeMap+(drama.id to numbers)
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+            }
+        }
+    }
+
     var pendingSaved by remember { mutableStateOf(setOf<String>()) }
     fun setSavedLocal(title:String,active:Boolean) {
         saved=if(active)saved+title else saved-title
