@@ -44,6 +44,7 @@ internal object PlaybackPolicy {
     // Bound compressed media allocation, not the decoder or whole-process heap.
     fun targetBufferBytes(metered: Boolean): Int = (if (metered) 24 else 48) * 1024 * 1024
 
+    fun episodeCountLabel(count:Int):String = when {count<=0->"Episodes unavailable";count==1->"1 episode";else->"$count episodes"}
     fun completedPercent(watchedCount: Int, episodeCount: Int): Int =
         if (episodeCount <= 0) 0
         else ((watchedCount.coerceIn(0, episodeCount).toLong() * 100L) / episodeCount).toInt()
