@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun PersonalCinemaHeader(name:String,insights:PersonalCinemaPolicy.Insights,onName:(String)->Unit,onSaved:()->Unit,onCompleted:()->Unit,onContinue:()->Unit,onHistory:()->Unit){
+@Composable internal fun PersonalCinemaHeader(name:String,insights:PersonalCinemaPolicy.Insights,onName:(String)->Unit,onSaved:()->Unit,onCompleted:()->Unit,onContinue:()->Unit,onHistory:()->Unit,accountConnected:Boolean=false){
     var editing by remember{mutableStateOf(false)}
     // One quiet identity panel instead of a dashboard of oversized metric tiles.
     Column(Modifier.fillMaxWidth().background(
@@ -29,16 +29,19 @@ import androidx.compose.ui.unit.dp
             }
             Column(Modifier.weight(1f)){
                 Text(name.ifBlank{"Your cinema"},style=AddisScript.style(name,AddisType.subtitle),color=AddisColors.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text("Personal collection · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
+                Text(if(accountConnected)"Connected library · Local display name" else "Personal collection · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
             }
             SignatureIconButton(onClick={editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit local profile name",tint=AddisColors.textSecondary)}
         }
+        insights.favoriteGenre?.let{Text("Favorite genre · "+it,style=AddisType.caption,color=AddisColors.textSecondary)}
+        Text("${insights.completedEpisodes} episodes completed",style=AddisType.caption,color=AddisColors.textSecondary)
         HorizontalDivider(color=AddisColors.border.copy(alpha=.45f))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             SignatureLibraryMetric(insights.saved,"Saved",Modifier.weight(1f),onSaved)
             SignatureLibraryMetric(insights.inProgress,"In progress",Modifier.weight(1f),onContinue)
             SignatureLibraryMetric(insights.completedSeries,"Finished",Modifier.weight(1f),onCompleted)
         }
+        TextButton(onClick=onHistory,modifier=Modifier.align(Alignment.End)){Text("Viewing activity")}
     }
     if(editing){
         var draft by remember(name){mutableStateOf(name)}

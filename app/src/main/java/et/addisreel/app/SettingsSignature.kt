@@ -20,9 +20,11 @@ import androidx.compose.ui.unit.dp
 internal fun SettingsSignature(
     autoplay:Boolean,onAutoplay:(Boolean)->Unit,
     quality:String,onQuality:(String)->Unit,
-    subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit
+    subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,
+    initialPage:String="home",navigationRequest:Int=0,personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={}
 ){
-    var page by rememberSaveable { mutableStateOf("home") }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    LaunchedEffect(navigationRequest,initialPage){page=initialPage}
     var accountRevision by rememberSaveable { mutableIntStateOf(0) }
     val context=LocalContext.current
     val version=remember(context){context.packageManager.getPackageInfo(context.packageName,0).versionName.orEmpty()}
@@ -31,7 +33,7 @@ internal fun SettingsSignature(
         if(page!="home"){
             Row(verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={page="home"}){Icon(Icons.Outlined.ArrowBack,"Back to settings",tint=AddisColors.textPrimary)}
-                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";"privacy"->"Privacy & security";"about"->"About AddisReel";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
                 "account"->AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged={accountRevision++},onGuest={page="home"})
@@ -40,6 +42,22 @@ internal fun SettingsSignature(
                 "receipts"->key(accountRevision){PurchaseHistoryPanel()}
                 "appearance"->AddisAppearancePicker()
                 "update"->InAppUpdatePanel()
+                "privacy"->{
+                    SettingGroup{
+                        SettingToggle(Icons.Outlined.Tune,"Personalized discovery",personalized,onPersonalized)
+                        SettingDivider()
+                        SettingLink(Icons.Outlined.History,"Clear viewing history",onClick=onClearHistory)
+                        SettingDivider()
+                        SettingLink(Icons.Outlined.Lock,"Account access & recovery",onClick={page="account"})
+                    }
+                    Text("Profile display names stay on this device. Connected viewing history and saved stories sync when online.",style=AddisType.caption,color=AddisColors.textSecondary)
+                }
+                "about"->{
+                    Text("Every story. A new world.",style=AddisType.headline,color=AddisColors.textPrimary)
+                    Text("AddisReel · Ethiopian short-drama cinema",style=AddisType.description,color=AddisColors.textSecondary)
+                    Text("Installed version "+version,style=AddisType.caption,color=AddisColors.textMuted)
+                    SettingLink(Icons.Outlined.SystemUpdate,"Check for updates",onClick={page="update"})
+                }
             }
         }else{
             Text("Settings",style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.padding(start=2.dp,bottom=2.dp))
@@ -67,6 +85,10 @@ internal fun SettingsSignature(
             SettingsLabel("Preferences")
             SettingGroup{
                 SettingLink(Icons.Outlined.Palette,"Appearance",onClick={page="appearance"})
+                SettingDivider()
+                SettingLink(Icons.Outlined.Lock,"Privacy & security",onClick={page="privacy"})
+                SettingDivider()
+                SettingLink(Icons.Outlined.Info,"About AddisReel",onClick={page="about"})
             }
             SettingsLabel("Purchases")
             SettingGroup{

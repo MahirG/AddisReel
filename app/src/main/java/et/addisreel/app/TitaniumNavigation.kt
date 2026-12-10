@@ -111,7 +111,8 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
-    onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false
+    onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres
 ){
     var menu by remember{mutableStateOf(false)}
     val context=LocalContext.current
@@ -130,7 +131,7 @@ import androidx.compose.ui.unit.sp
             },fontSize=19.sp,fontWeight=FontWeight.Bold,color=p.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         IconButton(onClick=onSearch,modifier=Modifier.size(44.dp)){Icon(if(searching)Icons.Outlined.Close else Icons.Outlined.Search,stringResource(R.string.search_dramas),tint=p.textPrimary)}
-        IconButton(onClick=onPremieres,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.NotificationsNone,stringResource(R.string.premium_section_premieres),tint=p.textPrimary)}
+        IconButton(onClick=onPremieres,modifier=Modifier.size(48.dp)){BadgedBox(badge={if(unread>0)Badge(containerColor=brandRed){Text(if(unread>9)"9+" else unread.toString())}}){Icon(Icons.Outlined.NotificationsNone,"Notifications",tint=p.textPrimary)}}
         IconButton(onClick={menu=true},modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Menu,stringResource(R.string.studio_menu),tint=p.textPrimary)}
     }
     if(menu){
@@ -140,36 +141,57 @@ import androidx.compose.ui.unit.sp
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=18.dp).padding(bottom=24.dp),
                 verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    TitaniumArrivalMark(Modifier.size(38.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)){
-                        Text("AddisReel",style=MaterialTheme.typography.titleLarge,color=p.textPrimary)
-                        Text("Cinema, your way",style=MaterialTheme.typography.bodySmall,color=p.textMuted)
-                    }
+                    Text("Menu",style=AddisType.headline,color=p.textPrimary,modifier=Modifier.weight(1f))
                     IconButton(onClick={menu=false}){Icon(Icons.Outlined.Close,"Close menu",tint=p.textMuted)}
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("WATCH",style=MaterialTheme.typography.labelSmall,color=brandRed,letterSpacing=1.5.sp)
-                EditorialMenuRow(R.string.nav_home,Icons.Outlined.Home){menu=false;onHome()}
-                EditorialMenuRow(R.string.nav_library,Icons.Outlined.BookmarkBorder){menu=false;onLibrary()}
-                EditorialMenuRow(R.string.premium_section_premieres,Icons.Outlined.NotificationsNone){menu=false;onPremieres()}
-                HorizontalDivider(color=p.border.copy(alpha=.22f))
-                Text("MANAGE",style=MaterialTheme.typography.labelSmall,color=brandRed,letterSpacing=1.5.sp,modifier=Modifier.padding(top=8.dp))
-                if(ownerAuthorized)EditorialMenuRow(R.string.studio_title,Icons.Outlined.Movie){menu=false;onStudio()}
-                EditorialMenuRow(R.string.premium_section_settings,Icons.Outlined.Settings){menu=false;onSettings()}
-                EditorialMenuRow(R.string.app_updates,Icons.Outlined.SystemUpdate){menu=false;onUpdates()}
-                Text("AddisReel "+version,style=MaterialTheme.typography.labelSmall,color=p.textMuted,modifier=Modifier.padding(top=12.dp,bottom=4.dp))
+                Surface(onClick={menu=false;onProfile()},shape=RoundedCornerShape(16.dp),color=p.surface,modifier=Modifier.fillMaxWidth()){
+                    Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        Box(Modifier.size(48.dp).background(brandRed.copy(alpha=.14f),CircleShape),contentAlignment=Alignment.Center){
+                            if(profileName.isBlank())Icon(Icons.Outlined.PersonOutline,null,tint=brandRed)
+                            else Text(profileName.take(1).uppercase(),style=AddisType.headline,color=p.textPrimary)
+                        }
+                        Column(Modifier.weight(1f)){
+                            Text(profileName.ifBlank{if(accountConnected)"My profile" else "Guest viewer"},style=AddisType.subtitle,color=p.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(if(accountConnected)"Connected account" else "Personal cinema · on device",style=AddisType.caption,color=p.textMuted)
+                        }
+                        Icon(Icons.Outlined.ChevronRight,null,tint=p.textMuted)
+                    }
+                }
+                MenuGroupLabel("MY CINEMA",brandRed)
+                EditorialMenuRow("Home",Icons.Outlined.Home){menu=false;onHome()}
+                EditorialMenuRow("Watchlist",Icons.Outlined.BookmarkBorder){menu=false;onCollection("Saved")}
+                EditorialMenuRow("Continue watching",Icons.Outlined.PlayCircleOutline){menu=false;onCollection("Continue")}
+                EditorialMenuRow("Viewing history",Icons.Outlined.History){menu=false;onCollection("History")}
+                HorizontalDivider(color=p.border.copy(alpha=.18f))
+                MenuGroupLabel("EXPERIENCE",brandRed)
+                EditorialMenuRow(if(unread>0)"Notifications ($unread)" else "Notifications",Icons.Outlined.NotificationsNone){menu=false;onPremieres()}
+                EditorialMenuRow("Premieres & Premium",Icons.Outlined.Diamond){menu=false;onPremium()}
+                EditorialMenuRow("Appearance",Icons.Outlined.Palette){menu=false;onAppearance()}
+                if(ownerAuthorized)EditorialMenuRow("Creator Studio",Icons.Outlined.Movie){menu=false;onStudio()}
+                HorizontalDivider(color=p.border.copy(alpha=.18f))
+                MenuGroupLabel("ACCOUNT & INFORMATION",brandRed)
+                EditorialMenuRow(if(accountConnected)"Manage account" else "Sign in / create account",Icons.Outlined.PersonOutline){menu=false;onAccount()}
+                EditorialMenuRow("Settings",Icons.Outlined.Settings){menu=false;onSettings()}
+                EditorialMenuRow("Privacy & security",Icons.Outlined.Lock){menu=false;onPrivacy()}
+                EditorialMenuRow("Check for updates",Icons.Outlined.SystemUpdate){menu=false;onUpdates()}
+                EditorialMenuRow("About AddisReel",Icons.Outlined.Info){menu=false;onAbout()}
+                Column(Modifier.fillMaxWidth().padding(vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                    Text("AddisReel",style=AddisType.subtitle,color=p.textPrimary)
+                    Text("Every story. A new world.",style=AddisType.caption,color=p.textMuted)
+                    Text("Version "+version,style=AddisType.caption,color=p.textMuted)
+                }
             }
         }
     }
 }
-@Composable private fun EditorialMenuRow(res:Int,icon:ImageVector,action:()->Unit){
+@Composable private fun MenuGroupLabel(label:String,color:Color){Text(label,style=AddisType.metadata,color=color,letterSpacing=1.1.sp,modifier=Modifier.padding(top=12.dp,bottom=2.dp))}
+@Composable private fun EditorialMenuRow(label:String,icon:ImageVector,action:()->Unit){
     val p=AddisColors.current
-    Surface(onClick=action,shape=RoundedCornerShape(14.dp),color=p.surface.copy(alpha=.72f),modifier=Modifier.fillMaxWidth()){
-        Row(Modifier.padding(horizontal=14.dp,vertical=12.dp).heightIn(min=28.dp),verticalAlignment=Alignment.CenterVertically){
+    Surface(onClick=action,shape=RoundedCornerShape(8.dp),color=Color.Transparent,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+        Row(Modifier.padding(horizontal=8.dp,vertical=8.dp).heightIn(min=32.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(icon,null,tint=p.textPrimary,modifier=Modifier.size(22.dp))
             Spacer(Modifier.width(14.dp))
-            Text(stringResource(res),modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=p.textPrimary)
+            Text(label,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=p.textPrimary)
             Icon(Icons.Outlined.ChevronRight,null,tint=p.textMuted,modifier=Modifier.size(18.dp))
         }
     }
