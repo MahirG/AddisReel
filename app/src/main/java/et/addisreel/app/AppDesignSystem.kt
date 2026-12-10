@@ -250,6 +250,31 @@ internal object AddisScript {
     fun letterSpacingSp(base: Float, text: String): Float =
         if (hasEthiopic(text)) 0f else base
 
+    // Display fonts are optional until the exact assets and distribution rights are verified.
+    // Do not apply them to body text, controls or English-only titles.
+    @Composable
+    fun titleStyle(text: String, base: TextStyle, featured: Boolean = false): TextStyle {
+        val original = style(text, base)
+        if (!hasEthiopic(text)) return original
+        val context = LocalContext.current
+        val assets = context.assets
+        val hidase = remember(assets) {
+            runCatching {
+                FontFamily(android.graphics.Typeface.createFromAsset(assets, "fonts/hidase_regular.ttf"))
+            }.getOrNull()
+        }
+        val mulat = remember(assets, featured) {
+            if (!featured) null else runCatching {
+                FontFamily(android.graphics.Typeface.createFromAsset(assets, "fonts/mulat_addis_2_bold.ttf"))
+            }.getOrNull()
+        }
+        return when {
+            mulat != null -> original.copy(fontFamily = mulat, fontWeight = FontWeight.Bold)
+            hidase != null -> original.copy(fontFamily = hidase, fontWeight = FontWeight.Normal)
+            else -> original
+        }
+    }
+
     @Composable
     fun style(text: String, base: TextStyle = MaterialTheme.typography.bodyLarge): TextStyle {
         val line = if (base.lineHeight == TextUnit.Unspecified) 24f else base.lineHeight.value
