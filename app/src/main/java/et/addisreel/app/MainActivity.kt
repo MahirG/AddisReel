@@ -280,9 +280,11 @@ private fun AddisReelApp() {
                         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF101016))) {
                             val videoUrl = if (selected.id.isNotBlank()) resolvedEpisode?.takeIf { it.first == streamKey }?.second else selected.url
                             if (videoUrl != null) {
-                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode,
-                                    onReload = { streamRetry++ },
-                                    onNext = if (episode < selected.episodes) { { selectEpisode(episode + 1) } } else null)
+                                key(streamKey, streamRetry) {
+                                    Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode,
+                                        onReload = { resolvedEpisode = null; streamFailureKey = null; streamRetry++ },
+                                        onNext = if (episode < selected.episodes) { { selectEpisode(episode + 1) } } else null)
+                                }
                             } else {
                                 Column(
                                     Modifier.align(Alignment.Center).fillMaxWidth()
