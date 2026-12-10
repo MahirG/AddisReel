@@ -58,9 +58,9 @@ import androidx.compose.ui.unit.sp
 ){
     val calm=AddisMotion.isReduced()
     val p=AddisColors.current
-    val names=listOf(R.string.nav_home,R.string.nav_discover,R.string.nav_watch,R.string.nav_library,R.string.nav_premium)
-    val inactive=listOf(R.drawable.nav_signature_home,R.drawable.nav_signature_search,R.drawable.nav_signature_watch,R.drawable.nav_signature_library,R.drawable.nav_signature_premium)
-    val selected=listOf(R.drawable.nav_signature_home_active,R.drawable.nav_signature_search_active,R.drawable.nav_signature_watch_active,R.drawable.nav_signature_library_active,R.drawable.nav_signature_premium_active)
+    val names=listOf(R.string.nav_home,R.string.nav_discover,R.string.nav_reels,R.string.nav_my_list,R.string.nav_profile)
+    val inactive=listOf(R.drawable.nav_signature_home,R.drawable.nav_signature_compass,R.drawable.nav_signature_reels,R.drawable.nav_signature_library,R.drawable.nav_signature_profile)
+    val selected=listOf(R.drawable.nav_signature_home_active,R.drawable.nav_signature_compass_active,R.drawable.nav_signature_reels_active,R.drawable.nav_signature_library_active,R.drawable.nav_signature_profile_active)
     val brand=if(p.isDark)Color(0xFFFF343B)else Color(0xFFC91D2B)
     AnimatedVisibility(visible,
         enter=fadeIn(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+expandVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),expandFrom=Alignment.Bottom)+slideInVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5},

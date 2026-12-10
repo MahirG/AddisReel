@@ -77,4 +77,7 @@
     <string name="studio_section_premieres">Premiere calendar</string>
     <string name="premium_compact_title">Exclusive premieres</string>
     <string name="nav_discover">Discover</string>
+    <string name="nav_reels">Reels</string>
+    <string name="nav_my_list">My List</string>
+    <string name="nav_profile">Profile</string>
 </resources>

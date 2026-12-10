@@ -373,6 +373,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     var autoNextEnabled by remember { mutableStateOf(preferences.getBoolean("cinema_auto_next", true)) }
     var discoverQuery by remember { mutableStateOf("") }
     var homeSearchExpanded by remember { mutableStateOf(false) }
+    var discoverBrowse by remember { mutableStateOf(false) }
     var categoryOpen by remember { mutableStateOf(false) }
     var dockVisible by remember { mutableStateOf(true) }
     val accountLifecycle=LocalLifecycleOwner.current
@@ -405,8 +406,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     fun navigatePremium(section:Int) { settingsDestination="home";premiumSection=if(section==1&&!ownerAuthorized)2 else section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
     var discoverMood by remember { mutableStateOf("All") }
     var personalizedDiscovery by remember { mutableStateOf(preferences.getBoolean("personalized_discovery",true)) }
-    fun clearDiscovery(){homeSearchExpanded=false;categoryOpen=false;discoverQuery="";discoverMood="All"}
-    LaunchedEffect(tab,homeSearchExpanded){dockVisible=true}
+    fun clearDiscovery(){homeSearchExpanded=false;discoverBrowse=false;categoryOpen=false;discoverQuery="";discoverMood="All"}
+    LaunchedEffect(tab,homeSearchExpanded,discoverBrowse){dockVisible=true}
     val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
     val keepDock=LocalDensity.current.fontScale>=1.5f || AddisMotion.isReduced()
     val dockScroll=rememberTitaniumScrollObserver((tab==1 || tab==2)&&!homeSearchExpanded&&!keepDock){dockVisible=it}
@@ -425,7 +426,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     fun selectDiscoveryTab(label:String){
         if(label=="Upcoming"){navigatePremium(0);return}
         tab=1;cinemaMode=false;dockVisible=true
-        homeSearchExpanded=false;discoverQuery="";discoverGenre="All";discoverMood="All"
+        homeSearchExpanded=false;discoverBrowse=false;discoverQuery="";discoverGenre="All";discoverMood="All"
         discoverOnlySaved=false;discoverOnlyUnwatched=false;categoryOpen=label=="Category"
         discoverSort=when(label){"For You"->"For You";"Rankings"->"Most episodes";else->"Featured"}
     }
@@ -665,7 +666,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
     LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved){
-        if(tab==2||showProfile){
+        if(tab==2||tab==4||showProfile){
             val relevant=catalog.filter{it.id.isNotBlank()&&(it.title in saved||it.title in viewingHistory||preferences.getStringSet("watched_"+it.title,emptySet()).orEmpty().isNotEmpty())}.take(16)
             for(drama in relevant){
                 if(publishedEpisodeMap.containsKey(drama.id))continue
@@ -741,10 +742,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     BackHandler(enabled = cinemaMode && tab == 0 && !showEpisodes && detailDrama == null) { cinemaMode = false; tab = 1 }
     BackHandler(
         enabled = !cinemaMode && !showEpisodes && detailDrama == null && !confirmClearHistory &&
-            (tab != 1 || homeSearchExpanded || selectedTab!="Home")
+            (tab != 1 || homeSearchExpanded || discoverBrowse || selectedTab!="Home")
     ) {
         if (tab == 1) {
             homeSearchExpanded = false
+            discoverBrowse = false
             categoryOpen = false
             discoverQuery = ""
             discoverGenre = "All"
@@ -995,7 +997,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         onHome={tab=1;cinemaMode=false;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false;dockVisible=true},
                         onLibrary={tab=2;cinemaMode=false;dockVisible=true},
                         onStudio={if(ownerAuthorized)navigatePremium(1)},onSettings={openSettings("home")},onUpdates={openSettings("update")},ownerAuthorized=ownerAuthorized,
-                        profileName=personalName,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={showProfile=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
+                        profileName=personalName,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.
                     androidx.compose.animation.AnimatedVisibility(visible=dockVisible||keepDock||homeSearchExpanded||tab!=1){
@@ -1011,16 +1013,16 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
             }
         }, bottomBar={
             if (!(tab==0 && cinemaMode)) TitaniumViewerDock(
-                route=when(tab){0->2;1->if(homeSearchExpanded)1 else 0;2->3;else->4},
-                visible=(dockVisible||keepDock||tab==0||tab==3)&&!keyboardVisible,
+                route=when(tab){0->2;1->if(homeSearchExpanded||discoverBrowse)1 else 0;2->3;else->4},
+                visible=(dockVisible||keepDock||tab==0||tab==3||tab==4)&&!keyboardVisible,
                 onNavigate={route->
                     cinemaMode=false;dockVisible=true
                     when(route){
                         0->{tab=1;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
-                        1->{tab=1;homeSearchExpanded=true}
+                        1->{tab=1;clearDiscovery();discoverBrowse=true;discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
                         2->{tab=0;cinemaMode=true}
-                        3->tab=2
-                        4->navigatePremium(0)
+                        3->navigateLibrary("Saved")
+                        4->{tab=4;showProfile=false}
                     }
                 }
             )
@@ -1031,7 +1033,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
             val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .07f else .045f)
             val ambient = remember(ambientBase,ambientMiddle) { Brush.verticalGradient(listOf(ambientBase,ambientMiddle,ambientBase)) }
             Box(Modifier.fillMaxSize().padding(padding).background(if(tab==0) Brush.verticalGradient(listOf(AddisCinema.playerBackground,AddisCinema.playerBackground)) else ambient), contentAlignment = Alignment.TopCenter) {
-                val motionRoute = if(tab==1 && homeSearchExpanded) 4 else tab
+                val motionRoute = if(tab==1 && (homeSearchExpanded||discoverBrowse)) 5 else tab
                 val pageMotion = rememberTitaniumPageMotion(motionRoute,tab!=0)
                 Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight().then(pageMotion)) {
                     when(tab) {
@@ -1228,7 +1230,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         Column(Modifier.fillMaxSize()) {
                             // Editorial navigation: text tabs, not stacked outlined chips.
                             var filterMenu by remember { mutableStateOf(false) }
-                            if(homeSearchExpanded || discoverQuery.isNotBlank()) {
+                            if(discoverBrowse || homeSearchExpanded || discoverQuery.isNotBlank()) {
                             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Row(Modifier.weight(1f).heightIn(min=48.dp).background(AddisColors.surface,RoundedCornerShape(15.dp)).border(1.dp,if(discoverQuery.isNotBlank())originAccent().copy(alpha=.65f) else AddisColors.border.copy(alpha=.24f),RoundedCornerShape(15.dp)).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     Icon(Icons.Default.Search,null,tint=AddisColors.textSecondary,modifier=Modifier.size(19.dp))
@@ -1283,7 +1285,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                 contentPadding = PaddingValues(horizontal=14.dp,vertical=10.dp),
                                 verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && discoverMood == "All" && featuredTitles.isNotEmpty()) {
+                                if (!discoverBrowse && !homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && discoverMood == "All" && featuredTitles.isNotEmpty()) {
                                     item(key="featured-hero",contentType="featured") {
                                         ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,autoRotate=detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
                                             onWatch={drama->selectDrama(drama);tab=0},
@@ -1304,7 +1306,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                         }
                                     }
                                 }
-                                if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && unfinishedHistory.isNotEmpty()) {
+                                if (!discoverBrowse && !homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && unfinishedHistory.isNotEmpty()) {
                                     item(key="continue-watching") {
                                         Column(rememberLiquidReveal(homeListState,"continue-watching",revealedHomeItems,revealHome),verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1324,7 +1326,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                         }
                                     }
                                 }
-                                if (!homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && featuredTitles.isNotEmpty()) {
+                                if (!discoverBrowse && !homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && featuredTitles.isNotEmpty()) {
                                     item(key="recommended-rail") {
                                         Column(rememberLiquidReveal(homeListState,"recommended-rail",revealedHomeItems,revealHome),verticalArrangement=Arrangement.spacedBy(8.dp)){
                                             Row(verticalAlignment=Alignment.CenterVertically){
@@ -1393,7 +1395,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                         Text("My Library",style=AddisType.headline,color=AddisColors.textPrimary)
                                         Text("Your cinema, your collection.",style=AddisType.caption,color=AddisColors.textSecondary)
                                     }
-                                    SignatureIconButton(onClick={showProfile=true}){Icon(Icons.Default.Person,"My profile",tint=AddisColors.textPrimary)}
+                                    SignatureIconButton(onClick={tab=4;dockVisible=true}){Icon(Icons.Default.Person,"My profile",tint=AddisColors.textPrimary)}
                                 }
                             }
                             item(key="personal-summary"){
@@ -1451,6 +1453,29 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                         Switch(checked=personalizedDiscovery,onCheckedChange={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()},colors=originSwitchColors())
                                     }
                                     TextButton(onClick={openSettings("privacy")}){Text("Privacy & viewing preferences")}
+                                }
+                            }
+                        }
+                    }
+                    4 -> {
+                        val profileStories=catalog.filter{it.id.isNotBlank()}.distinctBy{it.id}.map{drama->
+                            PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory,publishedEpisodeMap[drama.id])
+                        }
+                        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=14.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            item { AddisSectionTitle("My profile") }
+                            item {
+                                PersonalCinemaHeader(personalName,PersonalCinemaPolicy.insights(profileStories),
+                                    onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},
+                                    onSaved={navigateLibrary("Saved")},onCompleted={navigateLibrary("Completed")},
+                                    onContinue={navigateLibrary("Continue")},onHistory={navigateLibrary("History")},accountConnected=accountKey!=null)
+                            }
+                            item { PaymentPrimaryButton(if(accountKey!=null)"Manage account" else "Sign in or create account",{openSettings("account")}) }
+                            items(listOf("Premium & premieres" to "premium","Purchase history" to "receipts","Settings & preferences" to "home","Privacy & security" to "privacy","Appearance" to "appearance","Check for updates" to "update","About AddisReel" to "about")){ (label,destination)->
+                                Surface(onClick={if(destination=="premium")navigatePremium(0) else openSettings(destination)},shape=RoundedCornerShape(12.dp),color=AddisColors.surface,modifier=Modifier.fillMaxWidth()){
+                                    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Text(label,style=AddisType.action,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+                                        Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textMuted)
+                                    }
                                 }
                             }
                         }

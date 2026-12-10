@@ -77,4 +77,7 @@
     <string name="studio_section_premieres">የፕሪሚየር የጊዜ ሰሌዳ</string>
     <string name="premium_compact_title">ልዩ ፕሪሚየሮች</string>
     <string name="nav_discover">ፈልግ</string>
+    <string name="nav_reels">አጭር ፊልሞች</string>
+    <string name="nav_my_list">የእኔ ዝርዝር</string>
+    <string name="nav_profile">መገለጫ</string>
 </resources>

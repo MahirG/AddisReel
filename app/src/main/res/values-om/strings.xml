@@ -77,4 +77,7 @@
     <string name="studio_section_premieres">Kaalaandarii agarsiisaa</string>
     <string name="premium_compact_title">Agarsiisa addaa</string>
     <string name="nav_discover">Barbaadi</string>
+    <string name="nav_reels">Fiilmota gabaabaa</string>
+    <string name="nav_my_list">Tarree koo</string>
+    <string name="nav_profile">Piroofaayilii</string>
 </resources>
