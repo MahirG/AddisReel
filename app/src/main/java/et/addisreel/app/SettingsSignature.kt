@@ -53,6 +53,7 @@ internal fun SettingsSignature(
                         SettingDivider()
                         SettingLink(Icons.Outlined.Lock,"Account access & recovery",onClick=onOpenAccount)
                     }
+                    ViewerLockSettings()
                     Text("Profile display names stay on this device. Connected viewing history and saved stories sync when online.",style=AddisType.caption,color=AddisColors.textSecondary)
                 }
                 "about"->{

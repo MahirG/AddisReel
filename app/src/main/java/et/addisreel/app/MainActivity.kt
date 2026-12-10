@@ -279,12 +279,19 @@ private fun fetchEpisodeAccess(context:Context,id:String,episode:Int):EpisodeAcc
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var appLock: ViewerAppLock
+    override fun onStop(){
+        if(::appLock.isInitialized)appLock.background()
+        super.onStop()
+    }
+    override fun onDestroy(){if(::appLock.isInitialized)appLock.close();super.onDestroy()}
     var infinityPip by mutableStateOf(false)
         private set
     private var infinityEligible=false
     fun setInfinityEligible(eligible:Boolean){
-        if(infinityEligible==eligible)return
-        infinityEligible=eligible
+        val allowed=eligible&&(!::appLock.isInitialized||!appLock.enabled)
+        if(infinityEligible==allowed)return
+        infinityEligible=allowed
         if(android.os.Build.VERSION.SDK_INT>=26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)){
             runCatching { setPictureInPictureParams(infinityParams()) }
         }
@@ -318,7 +325,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         incomingWatch=watchTarget(intent)
-        setContent { AddisReelTheme { AddisOriginGate { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } }
+        appLock=ViewerAppLock(this){setInfinityEligible(false)}
+        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
