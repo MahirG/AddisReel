@@ -579,7 +579,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             catalogStatus = if (localTitles.isNotEmpty()) "offline" else "unavailable"
         } else {
             val published = if (response.unchanged) localTitles else response.titles.orEmpty()
+            val previousInbox=inbox
             inbox=ReleaseInbox.observe(preferences,published.associate{it.id to it.episodes},releaseAlerts)
+            CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in saved}.map{it.id}.toSet())
             if (published.isNotEmpty()) {
                 catalog = published
                 remoteCatalogAvailable = true

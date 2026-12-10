@@ -36,7 +36,7 @@ internal fun SettingsSignature(
         if(page!="home"){
             Row(verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={page="home"}){Icon(Icons.Outlined.ArrowBack,"Back to settings",tint=AddisColors.textPrimary)}
-                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";"privacy"->"Privacy & security";"about"->"About AddisReel";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";"privacy"->"Privacy & security";"notifications"->"Notifications";"about"->"About AddisReel";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
                 "account"->{LaunchedEffect(Unit){page="home";onOpenAccount()}}
@@ -45,6 +45,7 @@ internal fun SettingsSignature(
                 "receipts"->key(accountRevision){PurchaseHistoryPanel(onAccount=onOpenAccount)}
                 "appearance"->AddisAppearancePicker()
                 "update"->InAppUpdatePanel()
+                "notifications"->CinemaNotificationSettings()
                 "privacy"->{
                     SettingGroup{
                         SettingToggle(Icons.Outlined.Tune,"Personalized discovery",personalized,onPersonalized)
@@ -91,6 +92,8 @@ internal fun SettingsSignature(
                 SettingLink(Icons.Outlined.Palette,"Appearance",onClick={page="appearance"})
                 SettingDivider()
                 SettingLink(Icons.Outlined.Lock,"Privacy & security",onClick={page="privacy"})
+                SettingDivider()
+                SettingLink(Icons.Outlined.NotificationsNone,"Notifications",onClick={page="notifications"})
                 SettingDivider()
                 SettingLink(Icons.Outlined.Info,"About AddisReel",onClick={page="about"})
             }

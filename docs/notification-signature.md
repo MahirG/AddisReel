@@ -1,0 +1,2 @@
+# Notification Signature 9.4.0
+Opt-in Android release notifications on catalog refresh, filtered by story/episode and saved titles. Private lock-screen previews; generic details when app lock is enabled. Sound and vibration via Android channel settings. Existing calendar reminders retained. No remote push, background polling, payment or security alerts are claimed. Requires physical-device permission and notification testing. 9.2.0 auth remains unresolved. Production marker withheld.

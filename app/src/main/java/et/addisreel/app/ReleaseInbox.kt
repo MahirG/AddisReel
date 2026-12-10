@@ -54,6 +54,9 @@ internal object ReleaseInbox {
     ModalBottomSheet(onDismissRequest=onDismiss,containerColor=AddisColors.background,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             CinemaSheetHeading("Notifications","Release activity",onClose=onDismiss)
+            var showPreferences by remember{mutableStateOf(false)}
+            TextButton(onClick={showPreferences=!showPreferences}){Icon(Icons.Outlined.Settings,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text(if(showPreferences)"Hide preferences" else "Notification preferences")}
+            if(showPreferences)CinemaNotificationSettings()
             Column(Modifier.fillMaxWidth().background(originPanelBrush(),RoundedCornerShape(16.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text("${inbox.count{!it.read}} unread",style=AddisType.headline,color=AddisColors.textPrimary)
                 Text("New stories and episodes from your cinema.",style=AddisType.caption,color=AddisColors.textSecondary)
