@@ -1,6 +1,10 @@
 package et.addisreel.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
@@ -59,8 +63,8 @@ import androidx.compose.ui.unit.sp
     val names=listOf(R.string.nav_home,R.string.nav_discover,R.string.nav_watch,R.string.nav_library,R.string.nav_premium)
     val icons=listOf(Icons.Outlined.Home,Icons.Outlined.Search,Icons.Outlined.PlayCircleOutline,Icons.Outlined.BookmarkBorder,Icons.Outlined.Diamond)
     AnimatedVisibility(visible,
-        enter=fadeIn(tween(AddisMotion.duration(220,calm),easing=TitaniumMotionSpec.easing))+expandVertically(tween(AddisMotion.duration(280,calm),easing=TitaniumMotionSpec.easing),expandFrom=Alignment.Bottom),
-        exit=fadeOut(tween(AddisMotion.duration(140,calm),easing=TitaniumMotionSpec.easing))+shrinkVertically(tween(AddisMotion.duration(220,calm),easing=TitaniumMotionSpec.easing),shrinkTowards=Alignment.Bottom)){
+        enter=fadeIn(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+expandVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),expandFrom=Alignment.Bottom)+slideInVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5},
+        exit=fadeOut(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+shrinkVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),shrinkTowards=Alignment.Bottom)+slideOutVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5}){
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=10.dp,vertical=5.dp),contentAlignment=Alignment.Center){
             val shape=RoundedCornerShape(22.dp)
             val brand=if(p.isDark)Color(0xFFFF343B)else Color(0xFFC91D2B)
@@ -70,10 +74,11 @@ import androidx.compose.ui.unit.sp
                 names.forEachIndexed { index,res ->
                     val name=stringResource(res)
                     val active=route==index
+                    val source=remember{MutableInteractionSource()}
                     val marker by animateDpAsState(if(active)16.dp else 0.dp,tween(AddisMotion.duration(140,calm),easing=TitaniumMotionSpec.easing),label="dock indicator")
                     Column(Modifier.weight(1f).heightIn(min=52.dp).clip(RoundedCornerShape(14.dp))
                         .semantics{contentDescription=name}
-                        .selectable(selected=active,onClick={onNavigate(index)},role=Role.Tab).padding(vertical=3.dp),
+                        .selectable(selected=active,interactionSource=source,indication=LocalIndication.current,onClick={onNavigate(index)},role=Role.Tab).then(rememberCinemaPress(source)).padding(vertical=3.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                         Icon(icons[index],null,tint=if(active)brand else p.textMuted,modifier=Modifier.size(23.dp))
                         Spacer(Modifier.height(2.dp))
@@ -92,15 +97,15 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun rememberTitaniumScrollObserver(enabled:Boolean,onVisibility:(Boolean)->Unit):NestedScrollConnection{
     val callback by rememberUpdatedState(onVisibility)
     val allowed by rememberUpdatedState(enabled)
-    val threshold=with(LocalDensity.current){40.dp.toPx()}
-    return remember(threshold){
+    val density=LocalDensity.current.density
+    return remember(density,enabled){
         object:NestedScrollConnection{
             private var movement=0f
-            override fun onPreScroll(available:Offset,source:NestedScrollSource):Offset{
+            override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource):Offset{
                 if(!allowed || source!=NestedScrollSource.UserInput){movement=0f;return Offset.Zero}
-                if(kotlin.math.abs(available.y)<=kotlin.math.abs(available.x))return Offset.Zero
-                if(movement*available.y<0)movement=0f
-                movement+=available.y
+                if(kotlin.math.abs(consumed.y)<=kotlin.math.abs(consumed.x)){movement=0f;return Offset.Zero}
+                movement=LiquidCinemaPolicy.accumulate(movement,consumed.y)
+                val threshold=LiquidCinemaPolicy.threshold(movement)*density
                 if(kotlin.math.abs(movement)>=threshold){callback(movement>0);movement=0f}
                 return Offset.Zero
             }
@@ -112,15 +117,18 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
-    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false
 ){
     var menu by remember{mutableStateOf(false)}
     val context=LocalContext.current
     val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull().orEmpty()}
     val p=AddisColors.current
     val brandRed=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
+    val calm=AddisMotion.isReduced()
+    val headerPadding by animateDpAsState(if(compactMotion)0.dp else 2.dp,tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),label="Header padding")
+    val headerHeight by animateDpAsState(if(compactMotion)48.dp else 52.dp,tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),label="Header height")
     Row(Modifier.fillMaxWidth().background(p.background)
-        .padding(horizontal=12.dp,vertical=2.dp).heightIn(min=52.dp),
+        .padding(horizontal=12.dp,vertical=headerPadding).heightIn(min=headerHeight),
         verticalAlignment=Alignment.CenterVertically){
         TitaniumArrivalMark(Modifier.size(30.dp))
         Spacer(Modifier.width(6.dp))
