@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
             }
             if(status==200&&pending==null)OutlinedButton(enabled=!busy,onClick={action{val code=ViewerAccountApi.logout(context);if(code in 200..299)onAccountChanged();message=if(code in 200..299)"Signed out. Keep your backup key safe." else "Sign-out could not be confirmed.";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign out")}
             if(status!=200&&pending==null)TextButton(enabled=!busy,onClick={action{refresh()}},modifier=Modifier.fillMaxWidth()){Text("Check availability")}
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
             if(message.isNotBlank())Text(message,color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
         }
     }
@@ -74,7 +74,7 @@ import kotlinx.coroutines.withContext
                         Text("Write this new key down and keep it somewhere private. Never share it. Without it, recovery may be impossible.")
                         Text(p.recovery.chunked(8).joinToString("\n"),style=MaterialTheme.typography.bodyLarge)
                         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=backedUp,onCheckedChange={backedUp=it});Text("I saved my complete backup key")}
-                        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(busy)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                     }
                 }
             },

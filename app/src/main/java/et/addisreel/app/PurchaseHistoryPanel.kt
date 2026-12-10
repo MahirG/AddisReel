@@ -51,7 +51,7 @@ import java.util.Locale
                 TextButton(enabled=!busy,onClick={fetch()}){Text("Refresh")}
             }
             when(val state=result){
-                null->LinearProgressIndicator(Modifier.fillMaxWidth())
+                null->TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                 PurchaseHistoryResult.AccountRequired->Text("Secure your viewer account to see purchases.",style=AddisType.caption,color=AddisColors.textSecondary)
                 PurchaseHistoryResult.Disabled->Text("Purchase history is not available yet.",style=AddisType.caption,color=AddisColors.textSecondary)
                 PurchaseHistoryResult.Unavailable->Text("Could not load purchases. Try again.",style=AddisType.caption,color=AddisColors.textSecondary)
@@ -69,7 +69,7 @@ import java.util.Locale
                         }
                     }
                     if(state.page.next!=null)TextButton(enabled=!busy,onClick={fetch(true)},modifier=Modifier.fillMaxWidth()){Text("Load more")}
-                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if(busy)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                     if(error)Text("Could not load more receipts. Retry.",style=AddisType.caption,color=AddisColors.textSecondary)
                 }
             }

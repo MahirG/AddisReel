@@ -71,7 +71,7 @@ private suspend fun fetchWallet(auth:String,cursor:String?):Pair<Int,JSONObject?
                 }
                 Text(snapshot?.optLong("balance")?.toString()?:"—",style=MaterialTheme.typography.headlineLarge,color=AddisColors.textPrimary)
                 Text("Top-ups and new purchases are not available yet.",style=AddisType.caption,color=AddisColors.textSecondary)
-                if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(loading)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                 if(!loading&&status==401)TextButton(onClick=onAccount){Text("Sign in to view your wallet")}
                 if(!loading&&status!=200&&status!=401)Text("Wallet unavailable. No balance has been assumed.",style=AddisType.caption,color=AddisColors.textSecondary)
                 OutlinedButton(enabled=!loading,onClick={requested=null;refresh++},modifier=Modifier.fillMaxWidth()){Text("Refresh")}

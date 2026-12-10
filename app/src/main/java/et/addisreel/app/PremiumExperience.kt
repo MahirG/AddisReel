@@ -310,7 +310,7 @@ private fun PremiumPremieres(){
             FilterChip(selected=!savedOnly,onClick={savedOnly=false},label={Text("Upcoming")})
             FilterChip(selected=savedOnly,onClick={savedOnly=true},label={Text("Saved")},leadingIcon={Icon(Icons.Default.BookmarkBorder,null,Modifier.size(16.dp))})
         }
-        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if(loading)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
         if(failed){
             PremiumInfo("Schedule unavailable","The last loaded schedule may be outdated. Refresh before adding a reminder.",Icons.Default.ErrorOutline)
         }

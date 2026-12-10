@@ -567,7 +567,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                         }
                         IconButton(onClick={closeSheet()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Close comments")}
                     }
-                    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp),color=AddisCinema.accent)
+                    if(loading)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                     val byParent=remember(rows){rows.groupBy{it.parent}}
                     val ids=remember(rows){rows.map{it.id}.toSet()}
                     val roots=remember(rows){rows.filter{it.parent.isBlank()||it.parent !in ids}}
@@ -636,7 +636,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                 FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},interactionSource=sendInteraction,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=AddisCinema.accent,contentColor=Color(0xFF101318))){
                                     Crossfade(targetState=sending,animationSpec=if(reducedMotion)snap() else tween(150),label="Comment send state"){busy->
                                         Box(Modifier.size(24.dp).graphicsLayer{scaleX=sendScale;scaleY=sendScale},contentAlignment=Alignment.Center){
-                                            if(busy)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
+                                            if(busy)TitaniumPulse(width=22.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))
                                         }
                                     }
                                 }

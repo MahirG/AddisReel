@@ -170,10 +170,10 @@ private fun mb(n:Long)=String.format(Locale.ROOT,"%.1f MB",n/1048576.0)
                 IconButton(onClick={u.dismiss()},modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.Close,"Dismiss update panel",tint=Color.White.copy(alpha=.8f))}
             }
             when(u.phase){
-                UpdatePhase.CHECKING->LinearProgressIndicator(Modifier.fillMaxWidth(),color=SignatureRed,trackColor=Color.White.copy(alpha=.12f))
+                UpdatePhase.CHECKING->TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                 UpdatePhase.DOWNLOADING,UpdatePhase.VERIFYING->{
                     val p=u.transfer.percent
-                    if(u.phase==UpdatePhase.VERIFYING||p==null)LinearProgressIndicator(Modifier.fillMaxWidth(),color=SignatureRed,trackColor=Color.White.copy(alpha=.12f))
+                    if(u.phase==UpdatePhase.VERIFYING||p==null)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                     else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth(),color=SignatureRed,trackColor=Color.White.copy(alpha=.12f))
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                         Text(mb(u.transfer.bytes)+(u.transfer.total?.let{" / "+mb(it)}?:""),style=MaterialTheme.typography.labelSmall,color=Color.White.copy(alpha=.8f))

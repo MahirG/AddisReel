@@ -94,7 +94,7 @@ import kotlinx.coroutines.launch
                 TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth()){Text("Continue as guest")}
                 TextButton(enabled=!busy,onClick={legacyRecovery=!legacyRecovery}){Text(if(legacyRecovery)"Hide recovery options" else "Recover with backup key")}
             }
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
             if(message.isNotBlank())Text(message,style=AddisType.caption,color=AddisColors.textSecondary)
         }
     }

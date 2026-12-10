@@ -37,7 +37,7 @@ import kotlinx.coroutines.CancellationException
             Text(title,style=MaterialTheme.typography.titleMedium)
             Text(if(unlocked)"Ready to watch" else "Unlock to continue",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
             when(result){
-                null->LinearProgressIndicator(Modifier.fillMaxWidth())
+                null->TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                 QuoteResult.AccountRequired->{
                     Text("Secure your viewer account to check pricing and keep future purchases safe.",style=MaterialTheme.typography.bodyMedium)
                     Button(onClick=onAccount,modifier=Modifier.fillMaxWidth()){Text("Viewer account")}

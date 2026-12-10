@@ -1,6 +1,16 @@
 package et.addisreel.app
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import kotlin.math.cos
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -83,20 +93,41 @@ internal object TitaniumMotionSpec {
     }
 }
 
-/** Indeterminate by design: never imply actual percentages for network waits. */
-@Composable internal fun TitaniumLoading(color:Color,size:Dp=28.dp){
-    if(AddisMotion.isReduced()){
-        Icon(Icons.Outlined.HourglassEmpty,null,tint=color,modifier=Modifier.size(size).clearAndSetSemantics{})
-    }else{
-        CircularProgressIndicator(color=color,trackColor=color.copy(alpha=.13f),strokeWidth=2.dp,
-            modifier=Modifier.size(size))
+/** Titanium Pulse: three brand-toned dots, one draw-phase clock, no fake progress. */
+private val PulseColors=listOf(Color(0xFFFF343B),Color(0xFFAC7CDA),Color(0xFFD6E2F4))
+
+@Composable internal fun TitaniumPulse(modifier:Modifier=Modifier,width:Dp=34.dp){
+    val reduced=AddisMotion.isReduced()
+    val phase=if(!reduced){
+        val clock=rememberInfiniteTransition(label="Titanium Pulse")
+        clock.animateFloat(initialValue=0f,targetValue=1f,
+            animationSpec=infiniteRepeatable(tween(1400,easing=LinearEasing)),label="Pulse cycle")
+    }else null
+    Box(modifier.semantics{progressBarRangeInfo=ProgressBarRangeInfo.Indeterminate},contentAlignment=Alignment.Center){
+        Canvas(Modifier.size(width=width,height=width*.46f)){
+            val base=size.width*.09f
+            for(i in 0..2){
+                val t=((phase?.value?:0f)-i*.115f+1f)%1f
+                val crest=if(reduced)0.5f else ((1f-cos(2f*Math.PI.toFloat()*t))/2f)
+                val radius=base*(.80f+.38f*crest)
+                drawCircle(color=PulseColors[i],radius=radius,
+                    center=Offset(size.width*(.20f+i*.30f),size.height*.5f),
+                    alpha=if(reduced)1f else .58f+.42f*crest)
+            }
+        }
     }
+}
+
+/** Compatibility entry point for existing movie/network loading surfaces. */
+@Suppress("UNUSED_PARAMETER")
+@Composable internal fun TitaniumLoading(color:Color,size:Dp=28.dp){
+    TitaniumPulse(width=size)
 }
 
 /** Quiet, readable loading affordance over moving footage; no technical network copy. */
 @Composable internal fun TitaniumMovieLoading(modifier:Modifier=Modifier){
-    Box(modifier.size(64.dp).background(Color(0xB8101318),RoundedCornerShape(24.dp))
+    Box(modifier.size(width=70.dp,height=42.dp).background(Color(0xB8101318),RoundedCornerShape(14.dp))
         .clearAndSetSemantics { contentDescription="Loading episode" },contentAlignment=Alignment.Center){
-        TitaniumLoading(Color(0xFFD6E2F4),30.dp)
+        TitaniumPulse(width=40.dp)
     }
 }
