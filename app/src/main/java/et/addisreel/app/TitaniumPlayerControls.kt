@@ -168,7 +168,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
                         val story=if(finalEpisode)nextTitle.orEmpty() else title
                         Text(story,style=AddisScript.style(story,AddisType.subtitle),color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
                         Text(if(finalEpisode)nextGenre.orEmpty() else "Episode "+nextNumber,style=AddisType.caption,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        FilledTonalButton(onClick=if(finalEpisode)onWatchNext else onNext,colors=ButtonDefaults.filledTonalButtonColors(containerColor=silver,contentColor=Color(0xFF101318))){
+                        FilledTonalButton(onClick=if(finalEpisode)onWatchNext else onNext,colors=ButtonDefaults.filledTonalButtonColors(containerColor=OriginActionRed,contentColor=Color.White)){
                             Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(if(finalEpisode)"Watch next" else "Next episode")
                         }
                     }
@@ -491,18 +491,18 @@ private fun timeLabel(ms:Long):String {
         }
     }
     if(settings){
-        MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-        ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+        MaterialTheme(colorScheme=darkColorScheme(primary=OriginCinemaAccent,onPrimary=Color(0xFF101318),secondaryContainer=OriginActionRed,onSecondaryContainer=Color.White,surface=Color(0xFF201D29),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
+        ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF201D29),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 CinemaSheetHeading("Playback","Make the cinema yours",onClose={settings=false;interact()})
                 Text(if(resolution>0)"Quality · ${resolution}p" else "Quality",color=AddisCinema.muted)
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)})}}
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)},colors=originChipColors())}}
                 HorizontalDivider(color=Color(0xFF394555));Text("Speed",style=AddisType.metadata,color=AddisCinema.muted)
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")})}}
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")},colors=originChipColors())}}
                 HorizontalDivider(color=Color(0xFF394555))
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Subtitles",Modifier.weight(1f));Switch(checked=subtitles,onCheckedChange={onSubtitles()})}
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()})}
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Subtitles",Modifier.weight(1f));Switch(checked=subtitles,onCheckedChange={onSubtitles()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
                 HorizontalDivider(color=Color(0xFF394555))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(onClick={settings=false;onPrevious()},enabled=previousNumber!=null){Text("Previous episode")}

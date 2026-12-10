@@ -381,8 +381,8 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
             catch(_:Exception){Toast.makeText(context,"No compatible sharing app",Toast.LENGTH_SHORT).show()}
         }
     }
-    MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-        ModalBottomSheet(onDismissRequest={state.shareOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=sheetState,dragHandle=null){
+    MaterialTheme(colorScheme=darkColorScheme(primary=OriginCinemaAccent,onPrimary=Color(0xFF101318),secondaryContainer=OriginActionRed,onSecondaryContainer=Color.White,surface=Color(0xFF201D29),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
+        ModalBottomSheet(onDismissRequest={state.shareOpen=false},containerColor=Color(0xFF201D29),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=sheetState,dragHandle=null){
             BoxWithConstraints(Modifier.fillMaxWidth()){
                 val height=cinemaShareSheetHeight(maxHeight.value).dp
                 val tiny=height<120.dp
@@ -397,8 +397,8 @@ private suspend fun prepareShareArtwork(context:Context,series:String):Uri=withC
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp).padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         if(tiny)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Share",style=AddisType.subtitle,modifier=Modifier.weight(1f));SignatureIconButton(onClick={closeShare()}){Icon(Icons.Filled.Close,"Close sharing")}}
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            FilterChip(selected=!fullSeries,onClick={fullSeries=false},label={Text("Episode $episode",maxLines=1)})
-                            FilterChip(selected=fullSeries,onClick={fullSeries=true},label={Text("Full series",maxLines=1)})
+                            FilterChip(selected=!fullSeries,onClick={fullSeries=false},label={Text("Episode $episode",maxLines=1)},colors=originChipColors())
+                            FilterChip(selected=fullSeries,onClick={fullSeries=true},label={Text("Full series",maxLines=1)},colors=originChipColors())
                         }
                         Text("AddisReel friends",style=AddisType.action)
                         Text("In-app messaging is not available yet.",style=AddisType.caption,color=AddisCinema.muted)
@@ -530,7 +530,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
             finally{sending=false}
         }
     }
-    MaterialTheme(colorScheme=darkColorScheme(primary=AddisCinema.accent,onPrimary=Color(0xFF101318),surface=Color(0xFF1A1F27),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
+    MaterialTheme(colorScheme=darkColorScheme(primary=OriginCinemaAccent,onPrimary=Color(0xFF101318),secondaryContainer=OriginActionRed,onSecondaryContainer=Color.White,surface=Color(0xFF201D29),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
         val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
         val reducedMotion=AddisMotion.isReduced()
         val sendScale by animateFloatAsState(if(sendPressed&&!reducedMotion).90f else 1f,animationSpec=if(reducedMotion)snap() else tween(if(sendPressed)90 else 160,easing=FastOutSlowInEasing),label="Send comment feedback")
@@ -543,7 +543,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
             if(reducedMotion){state.commentsOpen=false;return}
             scope.launch{try{sheetState.hide()}finally{state.commentsOpen=false}}
         }
-        ModalBottomSheet(onDismissRequest={state.commentsOpen=false},containerColor=Color(0xFF1A1F27),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=sheetState,dragHandle=null){
+        ModalBottomSheet(onDismissRequest={state.commentsOpen=false},containerColor=Color(0xFF201D29),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=sheetState,dragHandle=null){
             // Material3 handles the modal's IME insets. Use its remaining layout
             // constraints, not a cached display height or a second IME padding.
             BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -627,13 +627,13 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 if(tiny&&(reply!=null||edit!=null))IconButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Cancel edit or reply",modifier=Modifier.size(18.dp))}
                                 if(!compact)Box(Modifier.size(34.dp).background(Color(0xFF394555),CircleShape),contentAlignment=Alignment.Center){Icon(Icons.Filled.Person,null,tint=AddisCinema.accent,modifier=Modifier.size(20.dp))}
-                                BasicTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f).focusRequester(composerFocus),enabled=!sending,textStyle=AddisScript.style(draft,AddisType.description).copy(color=AddisCinema.text),cursorBrush=SolidColor(AddisCinema.accent),maxLines=if(compact)1 else 2,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}),decorationBox={inner->
+                                BasicTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f).focusRequester(composerFocus),enabled=!sending,textStyle=AddisScript.style(draft,AddisType.description).copy(color=AddisCinema.text),cursorBrush=SolidColor(OriginCinemaAccent),maxLines=if(compact)1 else 2,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}),decorationBox={inner->
                                     Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Color(0xFF232933),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
                                         if(draft.isEmpty())Text(if(edit!=null)"Edit comment…" else if(reply!=null)"Reply to "+reply?.author.orEmpty()+"…" else "Add a comment…",style=AddisType.description,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
                                         inner()
                                     }
                                 })
-                                FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},interactionSource=sendInteraction,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=AddisCinema.accent,contentColor=Color(0xFF101318))){
+                                FilledIconButton(enabled=draft.isNotBlank()&&!sending,onClick={submit()},interactionSource=sendInteraction,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=OriginActionRed,contentColor=Color.White)){
                                     Crossfade(targetState=sending,animationSpec=if(reducedMotion)snap() else tween(150),label="Comment send state"){busy->
                                         Box(Modifier.size(24.dp).graphicsLayer{scaleX=sendScale;scaleY=sendScale},contentAlignment=Alignment.Center){
                                             if(busy)TitaniumPulse(width=22.dp) else Icon(Icons.Filled.KeyboardArrowUp,if(edit!=null)"Save comment" else "Post comment",modifier=Modifier.size(24.dp))

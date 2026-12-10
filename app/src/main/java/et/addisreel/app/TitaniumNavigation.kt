@@ -141,11 +141,13 @@ import androidx.compose.ui.unit.sp
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=18.dp).padding(bottom=24.dp),
                 verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text("Menu",style=AddisType.headline,color=p.textPrimary,modifier=Modifier.weight(1f))
+                    OriginRibbon(Modifier.size(34.dp),1f)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Your AddisReel",style=AddisType.headline,color=p.textPrimary,modifier=Modifier.weight(1f))
                     IconButton(onClick={menu=false}){Icon(Icons.Outlined.Close,"Close menu",tint=p.textMuted)}
                 }
                 Surface(onClick={menu=false;onProfile()},shape=RoundedCornerShape(16.dp),color=p.surface,modifier=Modifier.fillMaxWidth()){
-                    Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    Row(Modifier.background(originPanelBrush()).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                         Box(Modifier.size(48.dp).background(brandRed.copy(alpha=.14f),CircleShape),contentAlignment=Alignment.Center){
                             if(profileName.isBlank())Icon(Icons.Outlined.PersonOutline,null,tint=brandRed)
                             else Text(profileName.take(1).uppercase(),style=AddisType.headline,color=p.textPrimary)
@@ -162,6 +164,7 @@ import androidx.compose.ui.unit.sp
                 EditorialMenuRow("Watchlist",Icons.Outlined.BookmarkBorder){menu=false;onCollection("Saved")}
                 EditorialMenuRow("Continue watching",Icons.Outlined.PlayCircleOutline){menu=false;onCollection("Continue")}
                 EditorialMenuRow("Viewing history",Icons.Outlined.History){menu=false;onCollection("History")}
+                EditorialMenuRow("Finished stories",Icons.Outlined.CheckCircle){menu=false;onCollection("Completed")}
                 HorizontalDivider(color=p.border.copy(alpha=.18f))
                 MenuGroupLabel("EXPERIENCE",brandRed)
                 EditorialMenuRow(if(unread>0)"Notifications ($unread)" else "Notifications",Icons.Outlined.NotificationsNone){menu=false;onPremieres()}
@@ -176,7 +179,7 @@ import androidx.compose.ui.unit.sp
                 EditorialMenuRow("Check for updates",Icons.Outlined.SystemUpdate){menu=false;onUpdates()}
                 EditorialMenuRow("About AddisReel",Icons.Outlined.Info){menu=false;onAbout()}
                 Column(Modifier.fillMaxWidth().padding(vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text("AddisReel",style=AddisType.subtitle,color=p.textPrimary)
+                    Row(verticalAlignment=Alignment.CenterVertically){OriginRibbon(Modifier.size(24.dp),1f);Text(buildAnnotatedString{append("Addis");withStyle(SpanStyle(color=brandRed)){append("Reel")}},style=AddisType.subtitle,color=p.textPrimary)}
                     Text("Every story. A new world.",style=AddisType.caption,color=p.textMuted)
                     Text("Version "+version,style=AddisType.caption,color=p.textMuted)
                 }
@@ -189,7 +192,7 @@ import androidx.compose.ui.unit.sp
     val p=AddisColors.current
     Surface(onClick=action,shape=RoundedCornerShape(8.dp),color=Color.Transparent,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
         Row(Modifier.padding(horizontal=8.dp,vertical=8.dp).heightIn(min=32.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(icon,null,tint=p.textPrimary,modifier=Modifier.size(22.dp))
+            Box(Modifier.size(32.dp).background(originAccent().copy(alpha=.09f),RoundedCornerShape(9.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(19.dp))}
             Spacer(Modifier.width(14.dp))
             Text(label,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=p.textPrimary)
             Icon(Icons.Outlined.ChevronRight,null,tint=p.textMuted,modifier=Modifier.size(18.dp))

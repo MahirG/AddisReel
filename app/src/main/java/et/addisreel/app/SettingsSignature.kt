@@ -2,6 +2,9 @@ package et.addisreel.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -60,7 +63,7 @@ internal fun SettingsSignature(
                 }
             }
         }else{
-            Text("Settings",style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.padding(start=2.dp,bottom=2.dp))
+            OriginSectionHeading("Settings","Make AddisReel yours.")
             SettingGroup{
                 SettingLink(Icons.Outlined.PersonOutline,"My account",onClick=onOpenAccount,detail="Manage access")
                 SettingDivider()
@@ -75,7 +78,7 @@ internal fun SettingsSignature(
                     SettingLink(Icons.Outlined.Tune,"Video quality",onClick={qualityMenu=true},detail=quality)
                     DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}){
                         listOf("Auto","Data saver","High").forEach{option->
-                            DropdownMenuItem(text={Text(option)},onClick={onQuality(option);qualityMenu=false},trailingIcon={if(quality==option)Icon(Icons.Outlined.Check,null)})
+                            DropdownMenuItem(text={Text(option)},onClick={onQuality(option);qualityMenu=false},trailingIcon={if(quality==option)Icon(Icons.Outlined.Check,null,tint=originAccent())})
                         }
                     }
                 }
@@ -104,10 +107,10 @@ internal fun SettingsSignature(
 }
 
 @Composable private fun SettingsLabel(label:String){
-    Text(label,style=MaterialTheme.typography.labelMedium,color=AddisColors.textSecondary,modifier=Modifier.padding(start=12.dp,top=3.dp))
+    Text(label.uppercase(java.util.Locale.ROOT),style=AddisType.metadata,color=originAccent(),modifier=Modifier.padding(start=8.dp,top=6.dp))
 }
 @Composable private fun SettingGroup(content:@Composable ColumnScope.()->Unit){
-    Surface(color=AddisColors.surface,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+    Surface(color=AddisColors.surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,AddisColors.border.copy(alpha=.17f))){
         Column(content=content)
     }
 }
@@ -117,9 +120,9 @@ internal fun SettingsSignature(
 @Composable private fun SettingLink(icon:ImageVector,title:String,onClick:()->Unit,detail:String?=null){
     Surface(onClick=onClick,color=AddisColors.surface,modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){
         Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Icon(icon,null,tint=AddisColors.accent,modifier=Modifier.size(22.dp))
+            Box(Modifier.size(34.dp).background(originAccent().copy(alpha=.10f),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(20.dp))}
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                Text(title,style=MaterialTheme.typography.bodyMedium,color=AddisColors.textPrimary)
+                Text(title,style=AddisType.action,color=AddisColors.textPrimary)
                 if(detail!=null)Text(detail,style=AddisType.caption,color=AddisColors.textSecondary)
             }
             Icon(Icons.Outlined.ChevronRight,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
@@ -128,8 +131,8 @@ internal fun SettingsSignature(
 }
 @Composable private fun SettingToggle(icon:ImageVector,title:String,checked:Boolean,onChecked:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=12.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        Icon(icon,null,tint=AddisColors.accent,modifier=Modifier.size(22.dp))
-        Text(title,style=MaterialTheme.typography.bodyMedium,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
-        Switch(checked=checked,onCheckedChange=onChecked,colors=SwitchDefaults.colors(checkedThumbColor=AddisColors.background,checkedTrackColor=AddisColors.accent,uncheckedTrackColor=AddisColors.elevated))
+        Box(Modifier.size(34.dp).background(originAccent().copy(alpha=.10f),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(20.dp))}
+        Text(title,style=AddisType.action,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+        Switch(checked=checked,onCheckedChange=onChecked,colors=originSwitchColors())
     }
 }

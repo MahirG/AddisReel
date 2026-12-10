@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -205,7 +206,7 @@ private fun mb(n:Long)=String.format(Locale.ROOT,"%.1f MB",n/1048576.0)
                             UpdatePhase.ERROR->u.retry()
                             else->u.dismiss()
                         }},modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(14.dp),
-                            colors=ButtonDefaults.buttonColors(containerColor=SignatureRed,contentColor=Color.White)){Text(primary)}
+                            colors=ButtonDefaults.buttonColors(containerColor=OriginActionRed,contentColor=Color.White)){Text(primary)}
                         if(u.phase in setOf(UpdatePhase.AVAILABLE,UpdatePhase.READY,UpdatePhase.PERMISSION,UpdatePhase.INSTALLER,UpdatePhase.ERROR)){
                             OutlinedButton(onClick={u.dismiss()},modifier=Modifier.weight(.7f).heightIn(min=48.dp),
                                 shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Color.White.copy(alpha=.24f)),
@@ -221,11 +222,10 @@ private fun mb(n:Long)=String.format(Locale.ROOT,"%.1f MB",n/1048576.0)
 @Composable fun InAppUpdatePanel(){
     val u=LocalSignatureUpdater.current
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        AddisSectionTitle("App updates")
-        Text("Installed version: ${u?.installed?:"—"}",color=AddisColors.textSecondary,style=MaterialTheme.typography.bodySmall)
-        Text("New versions are checked automatically. Download securely and install through Android.",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)
-        Button(onClick={u?.show()},enabled=u!=null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
-            Text(if(u?.busy==true)"View update progress" else "Check for updates")
+        PaymentOriginBanner("Update center","Installed version ${u?.installed?:"—"}",androidx.compose.material.icons.Icons.Default.SystemUpdate){
+            Text("Secure, signed in-app releases.",color=Color(0xFFD6E2F4),style=AddisType.caption)
         }
+        Text("New versions are checked automatically. Android confirms installation after the integrity and signature checks.",style=AddisType.description,color=AddisColors.textSecondary)
+        PaymentPrimaryButton(if(u?.busy==true)"View update progress" else "Check for updates",{u?.show()},enabled=u!=null)
     }
 }

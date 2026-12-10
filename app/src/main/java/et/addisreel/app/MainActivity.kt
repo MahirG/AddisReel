@@ -774,7 +774,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},
                         onSaved={showProfile=false;navigateLibrary("Saved")},onCompleted={showProfile=false;navigateLibrary("Completed")},
                         onContinue={showProfile=false;navigateLibrary("Continue")},onHistory={showProfile=false;navigateLibrary("History")},accountConnected=accountKey!=null)
-                    AddisButton(onClick={showProfile=false;openSettings("account")},modifier=Modifier.fillMaxWidth()){Text(if(accountKey!=null)"Manage account" else "Sign in or secure your account")}
+                    PaymentPrimaryButton(if(accountKey!=null)"Manage account" else "Sign in or secure your account",{showProfile=false;openSettings("account")})
                     AddisTextButton(onClick={showProfile=false;openSettings("privacy")}){Text("Privacy and security")}
                 }
             }
@@ -915,7 +915,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 val columns=if(maxWidth>=520.dp)6 else if(LocalDensity.current.fontScale>=1.5f||maxWidth<280.dp)3 else 4
                 Column(Modifier.fillMaxWidth().heightIn(max=maxHeight)) {
                     CinemaSheetHeading("Episodes",selected.title,onClose={showEpisodes=false})
-                    Text("${selected.episodes} short episodes",color=AddisColors.textSecondary,style=AddisType.caption)
+                    Text(PlaybackPolicy.episodeCountLabel(numbersFor(selected).size),color=AddisColors.textSecondary,style=AddisType.caption)
                     val lastReached = savedResumeEpisode(selected)
                     // Only completed episodes count as watched; jumping ahead is not completion.
                     val watchedEpisodes = preferences.getStringSet("watched_" + selected.title, emptySet())?.toSet().orEmpty()
@@ -924,13 +924,13 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Watched $watchedCount · Continue at EP $lastReached", color = AddisColors.textSecondary, fontSize = AddisTypeSize.caption)
                         Spacer(Modifier.weight(1f))
-                        Text("${PlaybackPolicy.completedPercent(watchedCount, selected.episodes)}%", color = Gold, fontSize = AddisTypeSize.caption)
+                        Text("${PlaybackPolicy.completedPercent(watchedCount, numbersFor(selected).size)}%", color = Gold, fontSize = AddisTypeSize.caption)
                     }
                     Spacer(Modifier.height(6.dp))
                     LinearProgressIndicator(
-                        progress = { watchedCount.toFloat() / selected.episodes.coerceAtLeast(1) },
+                        progress = { (watchedCount.toFloat() / numbersFor(selected).size.coerceAtLeast(1)).coerceIn(0f,1f) },
                         modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = Gold,
+                        color = OriginBrightRed,
                         trackColor = AddisColors.border
                     )
                     Spacer(Modifier.height(14.dp))
@@ -944,9 +944,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                 numbers.forEach{number->
                                     val active=number==episode
                                     val watched=number.toString() in watchedEpisodes
-                                    Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)AddisColors.selected else AddisColors.surface){
+                                    Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)originAccent().copy(alpha=.15f) else AddisColors.surface,border=BorderStroke(1.dp,if(active)originAccent() else AddisColors.border.copy(alpha=.18f))){
                                         Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                            Icon(if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active||watched)Gold else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
+                                            Icon(if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active)originAccent() else if(watched)AddisColors.success else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
                                             Text("$number",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
                                         }
                                     }
@@ -1202,9 +1202,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                 else->"Home"
                             }
                             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                Row(Modifier.weight(1f).heightIn(min=44.dp).background(AddisColors.elevated,RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Row(Modifier.weight(1f).heightIn(min=48.dp).background(AddisColors.surface,RoundedCornerShape(15.dp)).border(1.dp,if(discoverQuery.isNotBlank())originAccent().copy(alpha=.65f) else AddisColors.border.copy(alpha=.24f),RoundedCornerShape(15.dp)).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     Icon(Icons.Default.Search,null,tint=AddisColors.textSecondary,modifier=Modifier.size(19.dp))
-                                    androidx.compose.foundation.text.BasicTextField(value=discoverQuery,onValueChange={discoverQuery=it.take(120);if(it.isNotBlank())homeSearchExpanded=true},singleLine=true,modifier=Modifier.weight(1f),textStyle=AddisType.description.copy(color=AddisColors.textPrimary),cursorBrush=androidx.compose.ui.graphics.SolidColor(Gold),decorationBox={inner->
+                                    androidx.compose.foundation.text.BasicTextField(value=discoverQuery,onValueChange={discoverQuery=it.take(120);if(it.isNotBlank())homeSearchExpanded=true},singleLine=true,modifier=Modifier.weight(1f),textStyle=AddisType.description.copy(color=AddisColors.textPrimary),cursorBrush=androidx.compose.ui.graphics.SolidColor(OriginBrightRed),decorationBox={inner->
                                         Box{if(discoverQuery.isEmpty())Text("Find your next story",style=AddisType.description,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}
                                     })
                                     if(discoverQuery.isNotEmpty())IconButton(onClick={discoverQuery=""},modifier=Modifier.size(32.dp)){Icon(Icons.Default.Clear,"Clear search",modifier=Modifier.size(18.dp))}
@@ -1240,7 +1240,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                             }
                             if(discoverQuery.isNotBlank()&&filtered.isNotEmpty()&&homeSearchExpanded){
                                 Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp)){
-                                    Text("Quick matches",style=AddisType.metadata,color=AddisColors.textMuted)
+                                    Text("QUICK MATCHES",style=AddisType.metadata,color=originAccent())
                                     filtered.sortedByDescending{CinemaIntelligence.score(discoverQuery,it.title,it.genre,it.description)}.take(3).forEach{drama->
                                         Row(Modifier.fillMaxWidth().clickable{detailDrama=drama}.heightIn(min=44.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                             Icon(Icons.Default.Search,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
@@ -1422,7 +1422,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                             Text("Personalized discovery",style=AddisType.action)
                                             Text("Uses viewing history on this device.",style=AddisType.caption,color=AddisColors.textSecondary)
                                         }
-                                        Switch(checked=personalizedDiscovery,onCheckedChange={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()})
+                                        Switch(checked=personalizedDiscovery,onCheckedChange={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()},colors=originSwitchColors())
                                     }
                                     TextButton(onClick={openSettings("privacy")}){Text("Privacy & viewing preferences")}
                                 }
@@ -1445,7 +1445,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
 }
 @Composable private fun Header(title: String) { AddisScreenTitle(title) }
 @Composable private fun EditorialDiscoveryTab(label:String,selected:Boolean,onClick:()->Unit){
-    Column(Modifier.heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(if(selected)AddisColors.selected.copy(alpha=.66f) else Color.Transparent).clickable(onClick=onClick).padding(horizontal=13.dp,vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+    Column(Modifier.heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(if(selected)originAccent().copy(alpha=.13f) else Color.Transparent).clickable(onClick=onClick).padding(horizontal=13.dp,vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Text(label,style=AddisType.action,color=if(selected)AddisColors.textPrimary else AddisColors.textSecondary,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
         Spacer(Modifier.height(5.dp))
         Box(Modifier.width(20.dp).height(2.dp).background(if(selected)Color(0xFFFF343B) else Color.Transparent,RoundedCornerShape(2.dp)))

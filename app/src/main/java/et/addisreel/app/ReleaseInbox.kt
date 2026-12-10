@@ -2,6 +2,9 @@ package et.addisreel.app
 
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,27 +54,35 @@ internal object ReleaseInbox {
     ModalBottomSheet(onDismissRequest=onDismiss,containerColor=AddisColors.background,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             CinemaSheetHeading("Notifications","Release activity",onClose=onDismiss)
+            Column(Modifier.fillMaxWidth().background(originPanelBrush(),RoundedCornerShape(16.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text("${inbox.count{!it.read}} unread",style=AddisType.headline,color=AddisColors.textPrimary)
+                Text("New stories and episodes from your cinema.",style=AddisType.caption,color=AddisColors.textSecondary)
+            }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){Text("Release updates",style=AddisType.subtitle);Text("In-app inbox · refreshed when online",style=AddisType.caption,color=AddisColors.textMuted)}
-                Switch(checked=enabled,onCheckedChange=onToggle)
+                Switch(checked=enabled,onCheckedChange=onToggle,colors=originSwitchColors())
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                FilterChip(selected=onlySaved,onClick={onlySaved=!onlySaved},label={Text("Saved stories")})
+                FilterChip(selected=onlySaved,onClick={onlySaved=!onlySaved},label={Text("Saved stories")},colors=originChipColors())
                 TextButton(onClick=onMarkRead,enabled=inbox.any{!it.read}){Text("Mark all read")}
                 IconButton(onClick=onRefresh){Icon(Icons.Outlined.Refresh,"Refresh release activity")}
             }
             if(status!="live"&&status!="empty")Text("Release status may be outdated. Connect and refresh.",style=AddisType.caption,color=AddisColors.textMuted)
             val visible=inbox.filter{titles.containsKey(it.id)&&(!onlySaved||it.id in savedIds)}
-            if(visible.isEmpty())Text("No new release activity. New stories and episode-count increases appear after catalog refresh.",style=AddisType.description,color=AddisColors.textSecondary)
+            if(visible.isEmpty())Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Icon(Icons.Outlined.NotificationsNone,null,tint=originAccent(),modifier=Modifier.size(36.dp))
+                Text("You’re all caught up",style=AddisType.subtitle,color=AddisColors.textPrimary)
+                Text(if(onlySaved)"No updates for saved stories." else "New releases appear after a catalog refresh.",style=AddisType.caption,color=AddisColors.textSecondary)
+            }
             visible.forEach{entry->
-                Surface(onClick={onStory(entry.id)},color=AddisColors.surface,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()){
+                Surface(onClick={onStory(entry.id)},color=AddisColors.surface,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,if(entry.read)AddisColors.border.copy(alpha=.14f) else originAccent().copy(alpha=.32f))){
                     Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                        Icon(Icons.Outlined.Movie,null,tint=AddisColors.accent)
+                        Box(Modifier.size(40.dp).background(originAccent().copy(alpha=.11f),RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){Icon(Icons.Outlined.Movie,null,tint=originAccent())}
                         Column(Modifier.weight(1f)){
                             Text(titles[entry.id].orEmpty(),style=AddisType.action)
                             Text(if(entry.kind=="new")"New story · ${entry.count} episodes" else "More episodes · ${entry.count} available",style=AddisType.caption,color=AddisColors.textSecondary)
                         }
-                        if(!entry.read)Text("NEW",style=AddisType.metadata,color=AddisColors.accent)
+                        if(!entry.read)Box(Modifier.size(8.dp).background(OriginBrightRed,RoundedCornerShape(8.dp)))
                     }
                 }
             }

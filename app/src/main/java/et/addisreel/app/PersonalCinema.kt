@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.dp
     var editing by remember{mutableStateOf(false)}
     val p=AddisColors.current
     val red=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
-    val gradient=if(p.isDark)listOf(Color(0xFF30212E),Color(0xFF201D2E),Color(0xFF17232F)) else listOf(Color(0xFFF9E9EC),p.surface,p.elevated)
+    val gradient=originPanelBrush()
     Column(Modifier.fillMaxWidth().background(
-        Brush.linearGradient(gradient),RoundedCornerShape(18.dp))
+        gradient,RoundedCornerShape(18.dp))
         .border(1.dp,red.copy(alpha=.14f),RoundedCornerShape(18.dp)).padding(if(compact)12.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Box(Modifier.size(if(compact)40.dp else 50.dp).background(red.copy(alpha=.15f),CircleShape),contentAlignment=Alignment.Center){
@@ -41,8 +41,16 @@ import androidx.compose.ui.unit.dp
             SignatureIconButton(onClick={editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit local profile name",tint=AddisColors.textSecondary)}
         }
         if(!compact){
-            insights.favoriteGenre?.let{Text("Favorite genre · "+it,style=AddisType.caption,color=AddisColors.textSecondary)}
-            Text("${insights.completedEpisodes} episodes completed",style=AddisType.caption,color=AddisColors.textSecondary)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Column(Modifier.weight(1f).background(p.surface.copy(alpha=.7f),RoundedCornerShape(12.dp)).padding(10.dp)){
+                    Text("${insights.completedEpisodes}",style=AddisType.headline,color=originAccent())
+                    Text("Episodes completed",style=AddisType.caption,color=p.textSecondary)
+                }
+                Column(Modifier.weight(1f).background(p.surface.copy(alpha=.7f),RoundedCornerShape(12.dp)).padding(10.dp)){
+                    Text(insights.favoriteGenre?:"—",style=AddisType.subtitle,color=p.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text("Favorite genre",style=AddisType.caption,color=p.textSecondary)
+                }
+            }
         }
         HorizontalDivider(color=AddisColors.border.copy(alpha=.25f))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -54,9 +62,9 @@ import androidx.compose.ui.unit.dp
     }
     if(editing){
         var draft by remember(name){mutableStateOf(name)}
-        AlertDialog(onDismissRequest={editing=false},title={Text("Personal cinema")},text={
+        AlertDialog(onDismissRequest={editing=false},title={Text("Edit profile")},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                OutlinedTextField(value=draft,onValueChange={draft=it.take(32)},label={Text("Display name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(value=draft,onValueChange={draft=it.take(32)},label={Text("Display name")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=OriginBrightRed))
                 Text("Stored only on this device. This is not an online viewer account or public comment name.",style=AddisType.caption,color=AddisColors.textSecondary)
             }
         },confirmButton={TextButton(onClick={onName(PersonalCinemaPolicy.validName(draft));editing=false}){Text("Save")}},dismissButton={TextButton(onClick={editing=false}){Text("Cancel")}})

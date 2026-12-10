@@ -90,9 +90,9 @@ class CreatorStudioActivity : ComponentActivity() {
         setTextColor(Color.rgb(214, 226, 244))
         minHeight = px(48)
         background = GradientDrawable().apply {
-            setColor(Color.rgb(25, 29, 36))
+            setColor(Color.rgb(43, 29, 45))
             cornerRadius = px(12).toFloat()
-            setStroke(px(1), Color.rgb(44, 50, 60))
+            setStroke(px(1), Color.rgb(82, 47, 61))
         }
         setOnClickListener { onClick() }
     }
@@ -118,7 +118,7 @@ class CreatorStudioActivity : ComponentActivity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
             setPadding(px(9), px(6), px(9), px(6))
-            setBackgroundColor(Color.rgb(16, 19, 24))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(53,29,44),Color.rgb(37,29,53),Color.rgb(23,42,58)))
         }
         toolbar.addView(control(R.string.studio_back) { back() },
             LinearLayout.LayoutParams(px(62), px(48)))
@@ -157,7 +157,7 @@ class CreatorStudioActivity : ComponentActivity() {
             }
         }.apply{contentDescription="Loading Creator Studio"}
         frame.addView(progress,FrameLayout.LayoutParams(px(40),px(22),android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
-        retry=control(R.string.studio_refresh){visibilityRetry(false);web.reload()}.apply{visibility=View.GONE}
+        retry=control(R.string.studio_refresh){visibilityRetry(false);web.reload()}.apply{visibility=View.GONE;setTextColor(Color.WHITE);background=GradientDrawable().apply{setColor(Color.rgb(201,29,43));cornerRadius=px(14).toFloat()}}
         frame.addView(retry,FrameLayout.LayoutParams(px(140),px(48),android.view.Gravity.CENTER))
         layout.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(layout)
