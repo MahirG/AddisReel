@@ -2010,7 +2010,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 val httpStatus = generateSequence(error as Throwable?) { it.cause }
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode
-                resumeAfterFailure=player.playWhenReady
+                resumeAfterFailure=player.playWhenReady||resumeAfterIntro
                 transientFailure=PlaybackPolicy.retryableHttpStatus(httpStatus) && error.errorCode !in 3000..4999
                 if (httpStatus == 401 || httpStatus == 403) {
                     credentialRejected = true
