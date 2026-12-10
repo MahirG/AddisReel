@@ -141,8 +141,8 @@ private val originAmharic=OriginCopy(
                 OriginRibbon(Modifier.size(120.dp),reveal)
                 Spacer(Modifier.height(12.dp))
                 OriginWordmark(wordA,wordB)
-                Spacer(Modifier.height(12.dp))
-                Text(copy.tagline,color=Color.White.copy(alpha=.78f),fontSize=13.sp,textAlign=TextAlign.Center,
+                Spacer(Modifier.height(2.dp))
+                Text(copy.tagline,color=Color.White.copy(alpha=.78f),fontSize=13.sp,lineHeight=16.sp,textAlign=TextAlign.Center,
                     modifier=Modifier.graphicsLayer{alpha=line;translationY=(1f-line)*12.dp.toPx()})
             }
             Text("O R I G I N",color=Color.White.copy(alpha=.48f),fontSize=10.sp,letterSpacing=2.sp,
@@ -270,8 +270,8 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
                     OriginRibbon(Modifier.size(120.dp),ribbon)
                     Spacer(Modifier.height(12.dp))
                     OriginWordmark(wordA,wordB)
-                    Spacer(Modifier.height(12.dp))
-                    Text(tagline,color=Color.White.copy(alpha=.78f),fontSize=13.sp,textAlign=TextAlign.Center,modifier=Modifier.graphicsLayer{alpha=line})
+                    Spacer(Modifier.height(2.dp))
+                    Text(tagline,color=Color.White.copy(alpha=.78f),fontSize=13.sp,lineHeight=16.sp,textAlign=TextAlign.Center,modifier=Modifier.graphicsLayer{alpha=line})
                 }
             }
         }
