@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,7 +18,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-@Composable internal fun PurchaseHistoryPanel(){
+@Composable internal fun PurchaseHistoryPanel(onAccount:()->Unit={}){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var result by remember{mutableStateOf<PurchaseHistoryResult?>(null)}
@@ -43,16 +45,20 @@ import java.util.Locale
     fun money(minor:Long)=String.format(Locale.US,"ETB %,d.%02d",minor/100,minor%100)
     fun date(seconds:Long)=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(seconds*1000))
     LaunchedEffect(Unit){fetch()}
-    Surface(color=AddisColors.surface,shape=RoundedCornerShape(AddisRadius.card),modifier=Modifier.fillMaxWidth()){
+    PaymentOriginBanner("Your receipts","Verified purchases and settlement records",Icons.Default.Receipt)
+    Surface(color=AddisColors.surface,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(AddisSpacing.standard),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Icon(Icons.Default.Receipt,null,tint=AddisColors.accent,modifier=Modifier.size(20.dp))
+                Icon(Icons.Default.Receipt,null,tint=PaymentBrand(),modifier=Modifier.size(20.dp))
                 Text("Purchase history",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
                 TextButton(enabled=!busy,onClick={fetch()}){Text("Refresh")}
             }
             when(val state=result){
                 null->TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
-                PurchaseHistoryResult.AccountRequired->Text("Secure your viewer account to see purchases.",style=AddisType.caption,color=AddisColors.textSecondary)
+                PurchaseHistoryResult.AccountRequired->{
+                    Text("Sign in to see your verified purchases.",style=AddisType.caption,color=AddisColors.textSecondary)
+                    PaymentPrimaryButton("Sign in",onAccount)
+                }
                 PurchaseHistoryResult.Disabled->Text("Purchase history is not available yet.",style=AddisType.caption,color=AddisColors.textSecondary)
                 PurchaseHistoryResult.Unavailable->Text("Could not load purchases. Try again.",style=AddisType.caption,color=AddisColors.textSecondary)
                 is PurchaseHistoryResult.Ready->{
@@ -64,7 +70,11 @@ import java.util.Locale
                                     Text(if(receipt.kind=="coins")"Coin purchase" else "Series pass",color=AddisColors.textPrimary,style=MaterialTheme.typography.bodyMedium)
                                     Text(date(receipt.paidAt),color=AddisColors.textSecondary,style=AddisType.caption)
                                 }
-                                Text(money(receipt.amountMinor),color=AddisColors.textPrimary,style=AddisType.action)
+                                Column(horizontalAlignment=Alignment.End){
+                                    Text(money(receipt.amountMinor),color=AddisColors.textPrimary,style=AddisType.action)
+                                    Text("Verified",style=AddisType.caption,color=AddisColors.success)
+                                }
+                                Icon(Icons.Default.ChevronRight,"Receipt details",tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
                             }
                         }
                     }

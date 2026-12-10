@@ -38,8 +38,8 @@ internal fun SettingsSignature(
             when(page){
                 "account"->{LaunchedEffect(Unit){page="home";onOpenAccount()}}
                 "wallet"->WalletSignature(onAccount=onOpenAccount,onReceipts={page="receipts"})
-                "payment"->TitaniumCheckoutPanel()
-                "receipts"->key(accountRevision){PurchaseHistoryPanel()}
+                "payment"->TitaniumCheckoutPanel(onWallet={page="wallet"},onReceipts={page="receipts"})
+                "receipts"->key(accountRevision){PurchaseHistoryPanel(onAccount=onOpenAccount)}
                 "appearance"->AddisAppearancePicker()
                 "update"->InAppUpdatePanel()
                 "privacy"->{

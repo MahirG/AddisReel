@@ -1,6 +1,8 @@
 package et.addisreel.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +31,7 @@ import kotlinx.coroutines.CancellationException
     val quote=(result as? QuoteResult.Ready)?.quote
     val unlocked=quote?.locked==false
     Surface(modifier=Modifier.fillMaxWidth().padding(20.dp),shape=RoundedCornerShape(22.dp),color=Color(0xFF191E26),contentColor=Color(0xFFE5E8EF)){
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Column(Modifier.verticalScroll(rememberScrollState()).background(Brush.verticalGradient(listOf(Color(0xFF302132),Color(0xFF191E26),Color(0xFF191E26)))).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 Icon(Icons.Default.Lock,contentDescription=null,tint=Color(0xFFFF6269))
                 Text("EPISODE "+episode,style=MaterialTheme.typography.labelMedium,color=Color(0xFFFF858A))
@@ -40,7 +42,7 @@ import kotlinx.coroutines.CancellationException
                 null->TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
                 QuoteResult.AccountRequired->{
                     Text("Secure your viewer account to check pricing and keep future purchases safe.",style=MaterialTheme.typography.bodyMedium)
-                    Button(onClick=onAccount,modifier=Modifier.fillMaxWidth()){Text("Viewer account")}
+                    PaymentPrimaryButton("Viewer account",onAccount)
                 }
                 QuoteResult.Disabled->Text("Premium purchases are not available yet.",style=MaterialTheme.typography.bodyMedium)
                 QuoteResult.Unavailable->{
@@ -59,7 +61,7 @@ import kotlinx.coroutines.CancellationException
                                 }
                             }
                         }
-                        listOf("Unlock with coins" to (quote?.coins?.let{"$it coins"}?:"Not priced"),"Series pass" to "Unavailable","Watch a rewarded ad" to "Unavailable").forEach{(label,detail)->
+                        listOf("Coin price" to (quote?.coins?.let{"$it coins"}?:"Not priced"),"Series pass" to "Unavailable","Watch a rewarded ad" to "Unavailable").forEach{(label,detail)->
                             Surface(color=Color(0xFF222832),shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()){
                                 Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                                     Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
@@ -70,7 +72,7 @@ import kotlinx.coroutines.CancellationException
                     }
                 }
             }
-            Button(onClick=onRetry,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE5E8EF),contentColor=Color(0xFF101318))){Text("Check access again")}
+            PaymentPrimaryButton("Check access again",onRetry)
             TextButton(onClick=onBack,modifier=Modifier.fillMaxWidth()){Text("Go back",color=Color(0xFFE5E8EF))}
             if(!unlocked)Text("Purchases, top-ups and ad rewards are not active yet.",style=MaterialTheme.typography.labelSmall,color=Color(0xFFB1BAC9))
         }

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,23 +65,17 @@ private suspend fun fetchWallet(auth:String,cursor:String?):Pair<Int,JSONObject?
         finally{loading=false}
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Surface(color=AddisColors.surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){
-            Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Icon(Icons.Outlined.AccountBalanceWallet,null,tint=AddisColors.accent)
-                    Text("Available coins",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
-                }
-                Text(snapshot?.optLong("balance")?.toString()?:"—",style=MaterialTheme.typography.headlineLarge,color=AddisColors.textPrimary)
-                Text("Top-ups and new purchases are not available yet.",style=AddisType.caption,color=AddisColors.textSecondary)
-                if(loading)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
-                if(!loading&&status==401)TextButton(onClick=onAccount){Text("Sign in to view your wallet")}
-                if(!loading&&status!=200&&status!=401)Text("Wallet unavailable. No balance has been assumed.",style=AddisType.caption,color=AddisColors.textSecondary)
-                OutlinedButton(enabled=!loading,onClick={requested=null;refresh++},modifier=Modifier.fillMaxWidth()){Text("Refresh")}
-            }
+        PaymentOriginBanner("Your wallet","Available coins · verified account balance",Icons.Outlined.AccountBalanceWallet){
+            Text(if(!loading&&status==200)snapshot?.optLong("balance")?.toString()?:"—" else "—",style=MaterialTheme.typography.headlineLarge,color=Color.White)
+            Text("Top-ups and new purchases are not available yet.",style=AddisType.caption,color=Color(0xFFD6E2F4))
         }
+        if(loading)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
+        if(!loading&&status==401)PaymentPrimaryButton("Sign in to view wallet",onAccount)
+        if(!loading&&status!=200&&status!=401)Text("Wallet unavailable. No current balance has been assumed.",style=AddisType.caption,color=AddisColors.textSecondary)
+        OutlinedButton(enabled=!loading,onClick={requested=null;refresh++},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(14.dp)){Text("Refresh balance",color=PaymentBrand())}
         Text("Coin activity",style=MaterialTheme.typography.titleMedium)
         if(status==200&&transactions.isEmpty())Text("No coin activity yet.",style=AddisType.caption)
-        transactions.forEach{row->
+        if(status==200)transactions.forEach{row->
             Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
                 val delta=row.optLong("delta")
                 Column(Modifier.weight(1f)){
@@ -91,7 +87,7 @@ private suspend fun fetchWallet(auth:String,cursor:String?):Pair<Int,JSONObject?
             HorizontalDivider(color=AddisColors.border)
         }
         if(next!=null)TextButton(enabled=!loading,onClick={requested=next;refresh++}){Text("More activity")}
-        snapshot?.let{data->
+        if(status==200)snapshot?.let{data->
             Text("Restored access",style=MaterialTheme.typography.titleMedium)
             val grants=data.getJSONArray("entitlements")
             if(grants.length()==0)Text("No active purchased access.",style=AddisType.caption)
@@ -101,6 +97,6 @@ private suspend fun fetchWallet(auth:String,cursor:String?):Pair<Int,JSONObject?
             }
             if(data.optBoolean("entitlementsTruncated"))Text("Showing the latest 200 access records.",style=AddisType.caption)
         }
-        OutlinedButton(onClick=onReceipts,modifier=Modifier.fillMaxWidth()){Text("Purchase history")}
+        OutlinedButton(onClick=onReceipts,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(14.dp)){Text("Purchase history",color=PaymentBrand())}
     }
 }
