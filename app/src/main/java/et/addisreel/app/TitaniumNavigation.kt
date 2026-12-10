@@ -23,6 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.Home as FilledHome
+import androidx.compose.material.icons.filled.Bookmark as FilledBookmark
+import androidx.compose.material.icons.filled.PlayCircleFilled as FilledPlayCircle
+import androidx.compose.material.icons.filled.Diamond as FilledDiamond
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,39 +56,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Sakina's CelestialDock geometry adapted to the five real viewer routes. */
+/** Full-width, icon-only Signature Navigation. System insets remain outside the 52dp strip. */
 @Composable internal fun TitaniumViewerDock(
     route:Int, visible:Boolean, onNavigate:(Int)->Unit
 ){
     val calm=AddisMotion.isReduced()
-    val colors=MaterialTheme.colorScheme
     val p=AddisColors.current
-    val compact=LocalConfiguration.current.screenWidthDp<400 && LocalDensity.current.fontScale>=1.5f
     val names=listOf(R.string.nav_home,R.string.nav_discover,R.string.nav_watch,R.string.nav_library,R.string.nav_premium)
-    val icons=listOf(Icons.Outlined.Home,Icons.Outlined.Search,Icons.Outlined.PlayCircleOutline,Icons.Outlined.BookmarkBorder,Icons.Outlined.Diamond)
+    val inactive=listOf(Icons.Outlined.Home,Icons.Outlined.Search,Icons.Outlined.PlayCircleOutline,Icons.Outlined.BookmarkBorder,Icons.Outlined.Diamond)
+    val selected=listOf(Icons.Filled.FilledHome,Icons.Outlined.Search,Icons.Filled.FilledPlayCircle,Icons.Filled.FilledBookmark,Icons.Filled.FilledDiamond)
+    val brand=if(p.isDark)Color(0xFFFF343B)else Color(0xFFC91D2B)
     AnimatedVisibility(visible,
         enter=fadeIn(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+expandVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),expandFrom=Alignment.Bottom)+slideInVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5},
         exit=fadeOut(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+shrinkVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),shrinkTowards=Alignment.Bottom)+slideOutVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5}){
-        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=10.dp,vertical=5.dp),contentAlignment=Alignment.Center){
-            val shape=RoundedCornerShape(22.dp)
-            val brand=if(p.isDark)Color(0xFFFF343B)else Color(0xFFC91D2B)
-            Row(Modifier.widthIn(max=600.dp).fillMaxWidth().clip(shape)
-                .background(p.navigation).border(1.dp,p.border.copy(alpha=.20f),shape)
-                .padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.fillMaxWidth().background(p.background).navigationBarsPadding(),
+            horizontalAlignment=Alignment.CenterHorizontally){
+            HorizontalDivider(thickness=0.5.dp,color=p.border.copy(alpha=.24f))
+            Row(Modifier.widthIn(max=600.dp).fillMaxWidth().heightIn(min=52.dp).selectableGroup(),
+                verticalAlignment=Alignment.CenterVertically){
                 names.forEachIndexed { index,res ->
                     val name=stringResource(res)
                     val active=route==index
                     val source=remember{MutableInteractionSource()}
-                    val marker by animateDpAsState(if(active)16.dp else 0.dp,tween(AddisMotion.duration(140,calm),easing=TitaniumMotionSpec.easing),label="dock indicator")
-                    Column(Modifier.weight(1f).heightIn(min=52.dp).clip(RoundedCornerShape(14.dp))
+                    Box(Modifier.weight(1f).height(52.dp)
                         .semantics{contentDescription=name}
-                        .selectable(selected=active,interactionSource=source,indication=LocalIndication.current,onClick={onNavigate(index)},role=Role.Tab).then(rememberCinemaPress(source)).padding(vertical=3.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        Icon(icons[index],null,tint=if(active)brand else p.textMuted,modifier=Modifier.size(23.dp))
-                        Spacer(Modifier.height(2.dp))
-                        if(!compact)Text(name,style=AddisScript.style(name,MaterialTheme.typography.labelSmall),
-                            color=if(active)p.textPrimary else p.textMuted,maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)
-                        Box(Modifier.padding(top=3.dp).size(marker,2.dp).clip(CircleShape).background(brand))
+                        .selectable(selected=active,interactionSource=source,indication=LocalIndication.current,
+                            onClick={onNavigate(index)},role=Role.Tab),
+                        contentAlignment=Alignment.Center){
+                        Icon(if(active)selected[index] else inactive[index],null,
+                            tint=if(active)brand else p.textPrimary,
+                            modifier=Modifier.size(26.dp).then(rememberCinemaPress(source)))
                     }
                 }
             }
