@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
                     val ok=if(ownerAuthorized)OwnerSession.signOut() else EmailAccountApi.logout(context)
                     if(ok){if(ownerAuthorized)onOwnerChanged(false) else {viewerEmail=null;onViewerChanged()};message="Signed out."}
                     else message="Sign-out could not be confirmed. Retry."
-                }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Outlined.ExitToApp,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Sign out")}
+                }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape){Icon(Icons.Outlined.ExitToApp,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Sign out")}
             }else{
                 Row(Modifier.fillMaxWidth().clip(controlShape).background(Color(0xFF20222C)).selectableGroup().padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     listOf("signin" to "Sign in","create" to "Create account").forEach{(key,label)->
@@ -113,7 +113,7 @@ import kotlinx.coroutines.launch
                     }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Verify and continue")}
                     TextButton(enabled=!busy,onClick={clearChallenge();message=""}){Text("Change email or request a new code")}
                 }
-                TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Continue as guest")}
+                TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Continue as guest",color=AddisColors.textPrimary)}
                 HorizontalDivider(color=Color.White.copy(alpha=.10f))
                 TextButton(enabled=!busy,onClick={legacyRecovery=!legacyRecovery},modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(legacyRecovery)"Hide recovery options" else "Recover with backup key",color=AddisColors.textSecondary)}
             }
