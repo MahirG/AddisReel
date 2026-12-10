@@ -581,7 +581,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             val published = if (response.unchanged) localTitles else response.titles.orEmpty()
             val previousInbox=inbox
             inbox=ReleaseInbox.observe(preferences,published.associate{it.id to it.episodes},releaseAlerts)
-            CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in saved}.map{it.id}.toSet())
+            CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in preferences.getStringSet("saved_titles",emptySet()).orEmpty()}.map{it.id}.toSet())
             if (published.isNotEmpty()) {
                 catalog = published
                 remoteCatalogAvailable = true
@@ -833,7 +833,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
         if(showAccountSignature){
             androidx.compose.ui.window.Dialog(onDismissRequest={showAccountSignature=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
-                OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},onViewerChanged={},onGuest={showAccountSignature=false},onBack={showAccountSignature=false})
+                OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},onViewerChanged={},onGuest={showAccountSignature=false},onBack={showAccountSignature=false},onAuthenticated={showAccountSignature=false})
             }
         }
         if(showProfile){

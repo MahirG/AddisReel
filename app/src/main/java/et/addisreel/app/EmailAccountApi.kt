@@ -15,7 +15,7 @@ internal object EmailAccountApi {
     private const val origin="https://addisreel-catalog.eddieaman475.workers.dev/v1/viewer/supabase/"
     private const val provider="https://plouhhhdmxtpcacgvhhm.supabase.co"
     data class Reply(val status:Int,val body:JSONObject)
-    private fun request(url:String,data:JSONObject?=null,auth:String?=null,apiKey:String?=null,session:String?=null):Reply{
+    private fun request(url:String,data:JSONObject?=null,auth:String?=null,apiKey:String?=null,session:String?=null,method:String=if(data==null)"GET" else "POST"):Reply{
         require(url.startsWith(origin)||url.startsWith(provider+"/auth/v1/"))
         val conn=URL(url).openConnection() as HttpURLConnection
         try{
@@ -24,8 +24,8 @@ internal object EmailAccountApi {
             auth?.let{conn.setRequestProperty("Authorization",it)}
             apiKey?.let{conn.setRequestProperty("apikey",it)}
             session?.let{conn.setRequestProperty("X-AddisReel-Session",it)}
-            if(data!=null){
-                conn.requestMethod="POST";conn.doOutput=true;conn.setRequestProperty("Content-Type","application/json")
+            conn.requestMethod=method
+            if(data!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type","application/json")
                 conn.outputStream.use{it.write(data.toString().toByteArray(Charsets.UTF_8))}
             }
             val status=conn.responseCode
@@ -85,6 +85,31 @@ internal object EmailAccountApi {
             ViewerAccountApi.logout(c) in 200..299
         }
     }
+    private suspend fun finishSession(c:Context,address:String,r:Reply):Reply{
+        val access=r.body.optString("access_token")
+        val refresh=r.body.optString("refresh_token")
+        if(access.isBlank()||refresh.isBlank())return unavailable()
+        val previous=ViewerAccountApi.emailSession(c)
+        val pending=ViewerAccountApi.EmailSession(refresh,previous?.key?.takeIf{previous.email==address}?:ViewerAccountApi.emailSessionCandidate(),address,0)
+        ViewerAccountApi.saveEmailSession(c,pending)
+        val result=exchange(c,access,pending)
+        return if(result.status==200)result else Reply(503,JSONObject().put("error","Identity verified. Restore your session without requesting another code.").put("code","session_pending"))
+    }
+    suspend fun passwordSignIn(c:Context,email:String,password:String):Reply=withContext(Dispatchers.IO){
+        val address=email.trim().lowercase(Locale.ROOT)
+        if(OwnerSession.isOwnerEmail(address)||password.isBlank()||!address.contains("@"))return@withContext Reply(400,JSONObject())
+        if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish backup-key recovery first."))
+        val key=config()?:return@withContext unavailable()
+        sessionMutex.withLock{
+            val r=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",address).put("password",password),apiKey=key)
+            if(r.status==200)finishSession(c,address,r)
+            else Reply(r.status,JSONObject().put("error",when{
+                r.status==429->"Too many attempts. Try later."
+                r.status>=500->"Account service unavailable. Try again."
+                else->"Unable to sign in. Check your credentials or use password recovery."
+            }))
+        }
+    }
     suspend fun start(email:String,create:Boolean,firstName:String=""):Reply=withContext(Dispatchers.IO){
         val address=email.trim().lowercase(Locale.ROOT)
         if(OwnerSession.isOwnerEmail(address)||address.length>254||!address.contains("@"))return@withContext Reply(400,JSONObject())
@@ -96,18 +121,20 @@ internal object EmailAccountApi {
         if(r.status in 200..299)Reply(202,JSONObject().put("challengeId",address))
         else Reply(if(r.status==429)429 else if(r.status in 400..499)400 else 503,JSONObject())
     }
-    suspend fun verify(c:Context,challenge:String,code:String):Reply=withContext(Dispatchers.IO){
+    suspend fun verify(c:Context,challenge:String,code:String,newPassword:String):Reply=withContext(Dispatchers.IO){
         if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))
+        if(code.length !in 6..10||code.any{it !in '0'..'9'}||newPassword.length<10)return@withContext Reply(400,JSONObject().put("error","Enter the email code and a password of at least 10 characters."))
         val apiKey=config()?:return@withContext unavailable()
         val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge).put("token",code).put("type","email"),apiKey=apiKey)
         if(r.status!=200)return@withContext Reply(r.status,JSONObject().put("error",if(r.status==429)"Too many attempts. Try later." else "Code invalid or expired."))
         val access=r.body.optString("access_token")
-        val refresh=r.body.optString("refresh_token")
-        if(access.isBlank()||refresh.isBlank())return@withContext unavailable()
+        if(access.isBlank())return@withContext unavailable()
         sessionMutex.withLock{
-            val pending=ViewerAccountApi.EmailSession(refresh,ViewerAccountApi.emailSessionCandidate(),challenge,0)
-            ViewerAccountApi.saveEmailSession(c,pending)
-            exchange(c,access,pending)
+            val update=request(provider+"/auth/v1/user",JSONObject().put("password",newPassword),auth="Bearer "+access,apiKey=apiKey,method="PUT")
+            if(update.status !in 200..299)return@withLock Reply(update.status,JSONObject().put("error","Password could not be set. Check password requirements or request a fresh code."))
+            val login=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",challenge).put("password",newPassword),apiKey=apiKey)
+            if(login.status!=200)return@withLock Reply(503,JSONObject().put("error","Password updated. Return to sign in with your new password."))
+            finishSession(c,challenge,login)
         }
     }
 }
