@@ -6,6 +6,7 @@ Requires ffmpeg and ffprobe installed. This is an offline processing tool,
 NOT an automatic Cloudflare background transcoding service.
 """
 import json
+import math
 import pathlib
 import shutil
 import subprocess
@@ -23,8 +24,12 @@ def display_dimensions(stream):
         if "rotation" in side:
             rotation = side["rotation"]
             break
-    if abs(round(float(rotation))) % 180 == 90:
-        width, height = height, width
+    try:
+        angle = float(rotation)
+        if math.isfinite(angle) and abs(round(angle)) % 180 == 90:
+            width, height = height, width
+    except (TypeError, ValueError):
+        pass
     return width, height
 
 def rendition_dimensions(width, height, short_edge):
@@ -49,13 +54,15 @@ def main():
     info = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams", "-of", "json", str(source)
     ]))
-    if not any(s.get("codec_type") == "video" for s in info.get("streams", [])):
-        raise SystemExit("Input has no video stream")
+    videos = [s for s in info.get("streams", []) if s.get("codec_type") == "video"
+              and not s.get("disposition", {}).get("attached_pic", 0)]
+    if not videos:
+        raise SystemExit("Input has no playable video stream")
     has_audio = any(s.get("codec_type") == "audio" for s in info.get("streams", []))
     output.mkdir(parents=True, exist_ok=True)
     # Two renditions share the same source but have independent HLS playlists.
     # Use scaled-down variants only; never upscale low-resolution sources.
-    video_stream = next(s for s in info["streams"] if s.get("codec_type") == "video")
+    video_stream = videos[0]
     width, height = display_dimensions(video_stream)
     # For portrait shorts, target the short edge to preserve portrait framing.
     short_edge = min(width, height)
@@ -68,8 +75,8 @@ def main():
         label = f"v{target}"
         folder = output / label
         folder.mkdir(exist_ok=True)
-        args = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-protocol_whitelist", "file,pipe", "-i", str(source),
-                "-map", "0:v:0"]
+        args = ["ffmpeg", "-hide_banner", "-nostdin", "-xerror", "-y", "-protocol_whitelist", "file,pipe", "-i", str(source),
+                "-map", "0:V:0"]
         if has_audio:
             args += ["-map", "0:a:0"]
         rate, peak, audio = rates.get(target, rates[240])
@@ -86,6 +93,12 @@ def main():
                  "-hls_segment_filename", str(folder / "segment_%05d.ts"),
                  str(folder / "index.m3u8")]
         run(args)
+        playlist = folder / "index.m3u8"
+        if "#EXT-X-ENDLIST" not in playlist.read_text(encoding="utf-8") or not list(folder.glob("*.ts")):
+            raise RuntimeError("Incomplete VOD rendition: " + label)
+        # Decode each completed variant before advertising it to viewers.
+        run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-protocol_whitelist",
+             "file,pipe,crypto", "-i", str(playlist), "-f", "null", "-"])
         variants.append((label, out_width, out_height, peak, audio if has_audio else 0))
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
     for label, out_width, out_height, peak, audio in variants:

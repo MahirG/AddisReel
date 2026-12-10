@@ -62,6 +62,8 @@ def download_source(job_id, destination):
             size += len(data)
             if size > MAX_SOURCE:
                 raise RuntimeError("Source exceeds the configured 2 GiB safety limit")
+            if shutil.disk_usage(destination.parent).free < len(data) + 128 * 1024 * 1024:
+                raise RuntimeError("Insufficient free disk space to safely download source")
             output.write(data)
     if size < 1024:
         raise RuntimeError("Source video is empty or invalid")
@@ -76,7 +78,9 @@ def process(job):
         root = Path(tmp)
         source = root / ("source.bin" if job.get("source_key","").endswith(".bin") else "source.mp4")
         destination = root / "hls"
-        download_source(job_id, source)
+        source_bytes = download_source(job_id, source)
+        if shutil.disk_usage(root).free < 2 * source_bytes + 128 * 1024 * 1024:
+            raise RuntimeError("Insufficient free disk space for safe HLS processing")
         report(job_id, "processing", 5)
         script = Path(__file__).with_name("prepare_hls.py")
         subprocess.run([sys.executable, str(script), str(source), str(destination)],

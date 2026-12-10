@@ -422,12 +422,13 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         viewingHistory = (listOf(title) + viewingHistory.filterNot { it == title }).take(12)
         preferences.edit().putString("viewing_history", viewingHistory.joinToString("|")).apply()
     }
-    fun savedResumeEpisode(drama: Drama): Int = PlaybackPolicy.resumeEpisode(
-        preferences.getInt("episode_" + drama.title, 1), drama.episodes,
+    fun savedResumeEpisode(drama: Drama): Int = PlaybackPolicy.publishedResumeEpisode(
+        preferences.getInt("episode_" + drama.title, 1),
+        publishedEpisodeMap[drama.id] ?: if (drama.id.isBlank()) (1..drama.episodes).toList() else emptyList(),
         preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
     )
     var selected by remember { mutableStateOf(cachedRoute ?: catalog.find { it.title == recentlyWatched } ?: catalog.first()) }
-    var episode by remember { mutableIntStateOf(if(tab==0&&cachedRoute!=null)lastRouteEpisode.coerceIn(1,selected.episodes) else savedResumeEpisode(selected)) }
+    var episode by remember { mutableIntStateOf(if(tab==0&&cachedRoute!=null)lastRouteEpisode.coerceIn(1,10000) else savedResumeEpisode(selected)) }
     LaunchedEffect(tab,selected.id,episode,cinemaMode,awaitingRoute){
         if(!awaitingRoute){
             preferences.edit().putInt("return_tab",tab).putBoolean("return_cinema",cinemaMode)
@@ -511,8 +512,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 if(requested!=null){tab=0;cinemaMode=lastRouteCinema}
                 else if(tab==0&&!same){tab=1;cinemaMode=false}
                 selected = restored
-                episode = if(requested!=null)lastRouteEpisode.coerceIn(1,restored.episodes)
-                    else if(same)episode.coerceIn(1,restored.episodes) else savedResumeEpisode(restored)
+                episode = if(requested!=null)lastRouteEpisode.coerceIn(1,10000)
+                    else if(same)episode.coerceIn(1,10000) else savedResumeEpisode(restored)
                 awaitingRoute=false
                 withContext(Dispatchers.IO) {
                     rememberPublicTitles(preferences, published, response.etag)

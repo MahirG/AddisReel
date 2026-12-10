@@ -88,6 +88,14 @@ internal object PlaybackPolicy {
      * its final few frames. Rewinding the last 5 seconds lets completion events
      * fire normally after an interrupted nearly-finished episode.
      */
+    fun publishedResumeEpisode(savedEpisode: Int, published: List<Int>, watched: Set<String>): Int {
+        val actual = published.filter { it > 0 }.distinct().sorted()
+        if (actual.isEmpty()) return savedEpisode.coerceAtLeast(1)
+        if (savedEpisode in actual && savedEpisode.toString() !in watched) return savedEpisode
+        return actual.firstOrNull { it >= savedEpisode && it.toString() !in watched }
+            ?: actual.firstOrNull { it.toString() !in watched } ?: actual.first()
+    }
+
     fun safeResumePositionMs(savedMs: Long, durationMs: Long): Long {
         if (savedMs <= 0L) return 0L
         if (durationMs <= 0L) return savedMs

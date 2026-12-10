@@ -121,6 +121,13 @@ class PlaybackPolicyTest {
         assertEquals(1, PlaybackPolicy.resumeEpisode(-5, 4, emptySet()))
     }
 
+    @Test fun publishedResumePreservesNonConsecutiveEpisodeNumbers() {
+        assertEquals(9, PlaybackPolicy.publishedResumeEpisode(9, listOf(2,5,9), setOf("2","5")))
+        assertEquals(9, PlaybackPolicy.publishedResumeEpisode(5, listOf(2,5,9), setOf("5")))
+        assertEquals(2, PlaybackPolicy.publishedResumeEpisode(9, listOf(2,5,9), setOf("2","5","9")))
+        assertEquals(9, PlaybackPolicy.publishedResumeEpisode(9, emptyList(), emptySet()))
+    }
+
     @Test fun progressIncludesPartialEpisodeWithoutCountingItTwice() {
         assertEquals(0.25f, PlaybackPolicy.seriesProgress(setOf("1"),4,2,0L,120_000L),0.001f)
         assertEquals(0.375f, PlaybackPolicy.seriesProgress(setOf("1"),4,2,60_000L,120_000L),0.001f)
