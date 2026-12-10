@@ -32,7 +32,7 @@ internal object EmailAccountApi {
             val stream=if(status in 200..299)conn.inputStream else conn.errorStream
             val raw=stream?.bufferedReader()?.use{reader->
                 val output=StringBuilder();val buffer=CharArray(1024)
-                while(true){val n=reader.read(buffer);if(n<0)break;if(output.length+n>32768)error("Invalid response");output.append(buffer,0,n)}
+                while(true){val n=reader.read(buffer);if(n<0)break;if(output.length+n>32768)throw java.io.IOException("Invalid response");output.append(buffer,0,n)}
                 output.toString()
             }.orEmpty()
             return Reply(status,runCatching{JSONObject(raw)}.getOrDefault(JSONObject()))
@@ -117,7 +117,7 @@ internal object EmailAccountApi {
         val previous=ViewerAccountApi.emailSession(c)
         val pending=ViewerAccountApi.EmailSession(refresh,previous?.key?.takeIf{previous.email==address}?:ViewerAccountApi.emailSessionCandidate(),address,0)
         ViewerAccountApi.saveEmailSession(c,pending)
-        val result=exchange(c,access,pending)
+        val result=try{exchange(c,access,pending)}catch(_:java.io.IOException){unavailable()}
         return if(result.status==200)result else Reply(503,JSONObject().put("error","Identity verified. Restore your session without requesting another code.").put("code","session_pending"))
     }
     suspend fun passwordSignIn(c:Context,email:String,password:String):Reply=withContext(Dispatchers.IO){
