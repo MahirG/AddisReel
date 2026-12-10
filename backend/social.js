@@ -1,3 +1,4 @@
+import {resolveAccountViewer} from "./viewer-accounts.js";
 // Separate viewer namespace; bearer credentials never grant owner permissions.
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,"0")).join("");
@@ -14,14 +15,7 @@ async function body(request){
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Invalid request");
  return value;
 }
-async function viewer(request,env){
- const auth=request.headers.get("Authorization")||"";
- if(!auth.startsWith("Bearer "))return null;
- const token=auth.slice(7);
- if(!keyOK(token))return null;
- const id=await digest("addisreel-viewer-v1:"+token);
- return id;
-}
+async function viewer(request,env){return resolveAccountViewer(request,env);}
 async function rate(env,key,limit){
  const window=Math.floor(Date.now()/60000);
  const row=await env.DB.prepare("INSERT INTO social_rate_limits(bucket,window,hits) VALUES(?,?,1) ON CONFLICT(bucket,window) DO UPDATE SET hits=hits+1 RETURNING hits").bind(key,window).first();
@@ -51,7 +45,7 @@ async function socialRoute(request,env,url,playableEpisode,requireAdmin){
  if(n<1||!await playableEpisode(env,series,n))return json({error:"Episode unavailable"},404);
  const uid=await viewer(request,env);
  if(method!=="GET"){
-  if(!uid)return json({error:"Viewer credential required"},401);
+  if(!uid)return json({code:"SIGN_IN_REQUIRED",error:"Sign in to participate"},401);
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
   // Hash network identifier; retain only coarse minute buckets.
   const pepper=env.ADMIN_TOKEN;if(typeof pepper!=="string"||pepper.length<32)return json({error:"Social service unavailable"},503);

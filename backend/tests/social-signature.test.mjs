@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -8,7 +9,11 @@ function fixture(){
  const db=new DatabaseSync(":memory:");
  db.exec("PRAGMA foreign_keys=ON; CREATE TABLE series(id TEXT PRIMARY KEY,title TEXT,description TEXT); CREATE TABLE episodes(series_id TEXT,number INTEGER,PRIMARY KEY(series_id,number)); INSERT INTO series VALUES('show','<script>alert(1)</script>','A & B'); INSERT INTO episodes VALUES('show',1);");
  db.exec(readFileSync(new URL("../migrations/007_social_signature.sql",import.meta.url),"utf8"));
- const env={ADMIN_TOKEN:"test-secret-".repeat(4),DB:{prepare(sql){
+ db.exec(readFileSync(new URL("../viewer-account-schema.sql",import.meta.url),"utf8"));
+ const hash=token=>createHash("sha256").update("addisreel-session-v1:"+token).digest("hex");
+ const insert=db.prepare("INSERT INTO viewer_accounts(viewer_id,recovery_hash,session_hash,session_expires_at) VALUES(?,?,?,unixepoch()+3600)");
+ insert.run("c".repeat(64),"e".repeat(64),hash("a".repeat(64)));insert.run("d".repeat(64),"f".repeat(64),hash("b".repeat(64)));
+ const env={VIEWER_ACCOUNTS_ENABLED:"1",ADMIN_TOKEN:"test-secret-".repeat(4),DB:{prepare(sql){
   let params=[];const stmt=db.prepare(sql);return {bind(...p){params=p;return this},async first(){return stmt.get(...params)||null},async run(){return stmt.run(...params)},async all(){return {results:stmt.all(...params)}}};
  }}};
  const playable=async(_env,id,n)=>id==="show"&&n===1?{title:"episode"}:null;
@@ -16,7 +21,7 @@ function fixture(){
  const key="a".repeat(64),other="b".repeat(64),comment="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
  async function call(path,method="GET",payload,token=key,admin=false){
   const url=new URL(path,"https://example.test");const headers={"CF-Connecting-IP":"192.0.2.1"};
-  if(token)headers.Authorization="Bearer "+token;
+  if(token)headers.Authorization="Bearer "+(token==="guest"?"a".repeat(64):"ar1."+token);
   if(admin)headers["X-Test-Owner"]="yes";
   const req=new Request(url,{method,headers,...(payload===undefined?{}:{body:JSON.stringify(payload)})});
   const response=await handleSocial(req,env,url,playable,requireAdmin);
@@ -69,3 +74,5 @@ test("validation, bounded input, and escaped public share landing",async()=>{
  assert.equal((await sharePage(env,"show",2,playable)).status,404);
  assert.doesNotThrow(()=>new Function(moderationClient));
 });
+
+test("guest installation credentials may read but not mutate social data",async()=>{const {call}=fixture();const root="/v1/social/show/1";assert.equal((await call(root,"GET",undefined,"guest")).status,200);assert.equal((await call(root+"/like","PUT",{active:true},"guest")).status,401);assert.equal((await call(root+"/save","PUT",{active:true},"guest")).status,401);assert.equal((await call(root+"/comments","GET",undefined,"guest")).status,200);assert.equal((await call(root+"/comments","POST",{body:"Guest"},"guest")).status,401);});

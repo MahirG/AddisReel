@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
     var viewerEmail by remember{mutableStateOf<String?>(null)}
     var legacyRecovery by remember{mutableStateOf(false)}
     LaunchedEffect(Unit){
-        try{viewerEmail=EmailAccountApi.email(context);if(viewerEmail!=null)onAuthenticated()}catch(e:CancellationException){throw e}catch(_:Exception){}
+        try{viewerEmail=EmailAccountApi.email(context)}catch(e:CancellationException){throw e}catch(_:Exception){}
     }
     fun action(block:suspend ()->Unit){
         if(busy)return
@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
                 }
             }
             if(signedIn){
+                Button(onClick=onAuthenticated,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Continue")}
                 OutlinedButton(enabled=!busy,onClick={action{
                     val ok=if(ownerAuthorized)OwnerSession.signOut() else EmailAccountApi.logout(context)
                     if(ok){if(ownerAuthorized)onOwnerChanged(false) else {viewerEmail=null;onViewerChanged()};message="Signed out."}

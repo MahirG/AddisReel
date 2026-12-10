@@ -250,7 +250,7 @@ private fun timeLabel(ms:Long):String {
 /** Independent overlay planes. Only the timeline observes the playback clock. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TitaniumPlayerControls(
-    player:ExoPlayer, sleepDeadline:Long=0L,onSleepTimer:(Int)->Unit={}, episode:Int, episodes:Int, cinema:Boolean,
+    player:ExoPlayer,registered:Boolean,onRequireAccount:()->Unit, sleepDeadline:Long=0L,onSleepTimer:(Int)->Unit={}, episode:Int, episodes:Int, cinema:Boolean,
     title:String, genre:String, description:String, seriesId:String, posterUrl:String?, saved:Boolean, onSave:(Boolean)->Unit,onDetails:()->Unit,
     loading:Boolean, ended:Boolean, nextCountdown:Int, onReplay:()->Unit, savePending:Boolean,
     finaleTitle:String?,finaleGenre:String?,finalePoster:String?,onFinaleNext:()->Unit,onFinaleDiscover:()->Unit,onReplaySeries:()->Unit,
@@ -301,7 +301,7 @@ private fun timeLabel(ms:Long):String {
     }
     val reduced=AddisMotion.isReduced()
     val social=rememberCinemaSocial(seriesId,episode,loading)
-    val action=rememberSocialAction(social,seriesId,episode,onSave)
+    val action=rememberSocialAction(social,seriesId,episode,onSave,registered,onRequireAccount)
     val modalOpen=social.commentsOpen||social.shareOpen||settings
     val overlayOpen=modalOpen||social.busy||savePending
     val silver=AddisCinema.accent
@@ -473,7 +473,7 @@ private fun timeLabel(ms:Long):String {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{occupiedBottomPx=it.height},
                 horizontalAlignment=Alignment.End){
                 CinemaActionRail(social,seriesId,episode,title,saved,
-                    onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},
+                    onLike={if(!registered)onRequireAccount() else if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},
                     onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
                     onEpisodes=onEpisodes,remainingEpisodes=remaining,includeEpisodes=false)
                 PrestigeTimeline(player,!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},previewPoster=posterUrl,
@@ -566,7 +566,7 @@ private fun timeLabel(ms:Long):String {
         }
         }
     }
-    CinemaCommentsSheet(social,seriesId,episode)
+    CinemaCommentsSheet(social,seriesId,episode,registered,onRequireAccount)
     CinemaShareSheet(social,seriesId,episode,title,posterUrl,description)
 }
 

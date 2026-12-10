@@ -444,8 +444,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var settingsDestination by remember { mutableStateOf("home") }
     var showProfile by remember { mutableStateOf(false) }
     var showAccountSignature by remember { mutableStateOf(false) }
+    var identityPrompt by remember { mutableStateOf(false) }
+    var accountMode by remember { mutableStateOf("signin") }
+    fun requireAccount(){identityPrompt=true}
     var showNotifications by remember { mutableStateOf(false) }
-    fun openSettings(destination:String){if(destination=="account"){showAccountSignature=true;return};settingsDestination=destination;premiumSection=2;premiumRequest++;cinemaMode=false;tab=3;dockVisible=true}
+    fun openSettings(destination:String){if(destination=="account"){accountMode="signin";showAccountSignature=true;return};settingsDestination=destination;premiumSection=2;premiumRequest++;cinemaMode=false;tab=3;dockVisible=true}
     fun navigatePremium(section:Int) { settingsDestination="home";premiumSection=if(section==1&&!ownerAuthorized)2 else section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
     var discoverMood by remember { mutableStateOf("All") }
     var personalizedDiscovery by remember { mutableStateOf(preferences.getBoolean("personalized_discovery",true)) }
@@ -734,12 +737,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         preferences.edit().putStringSet("saved_titles",saved).apply()
     }
     fun requestSaved(drama:Drama,active:Boolean,chapter:Int=1){
+        if(accountKey==null){requireAccount();return}
         if(drama.title in pendingSaved)return
         if(drama.id.isBlank()){setSavedLocal(drama.title,active);return}
         pendingSaved=pendingSaved+drama.title
         appScope.launch{
             try{
-                val confirmed=if(accountKey!=null)libraryMutex.withLock{ViewerLibraryApi.save(accountKey,drama.id,active)} else SocialSummary.from(CinemaSocialApi.request(context,CinemaSocialApi.path(drama.id,chapter)+"/save","PUT",JSONObject().put("active",active))).saved
+                val confirmed=libraryMutex.withLock{ViewerLibraryApi.save(accountKey,drama.id,active)}
                 setSavedLocal(drama.title,confirmed)
                 preferences.edit().putBoolean("social_saved_migrated_"+drama.id,true).apply()
                 android.widget.Toast.makeText(context,if(confirmed)"Saved to your library" else "Removed from library",android.widget.Toast.LENGTH_SHORT).show()
@@ -749,25 +753,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
     fun toggleSaved(title:String){
+        if(accountKey==null){requireAccount();return}
         val drama=catalog.find{it.title==title}
         if(drama==null)setSavedLocal(title,title !in saved)
         else requestSaved(drama,title !in saved,if(drama.id==selected.id)episode else 1)
     }
-    // Keep pre-3.1 local bookmarks; import them only once when their licensed episode is available.
-    LaunchedEffect(selected.id,episode,tab){
-        if(accountKey!=null)return@LaunchedEffect
-        val target=selected
-        if(tab==0&&target.id.isNotBlank()&&target.title !in pendingSaved&&!preferences.getBoolean("social_saved_migrated_"+target.id,false)){
-            pendingSaved=pendingSaved+target.title
-            try{
-                val base=CinemaSocialApi.path(target.id,episode)
-                val remote=SocialSummary.from(CinemaSocialApi.request(context,base))
-                val confirmed=if(target.title in saved&&!remote.saved)SocialSummary.from(CinemaSocialApi.request(context,base+"/save","PUT",JSONObject().put("active",true)))else remote
-                setSavedLocal(target.title,confirmed.saved)
-                preferences.edit().putBoolean("social_saved_migrated_"+target.id,true).apply()
-            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}finally{pendingSaved=pendingSaved-target.title}
-        }
-    }
+    // Keep old guest bookmarks local; account ownership is never inferred from a device.
     LaunchedEffect(accountKey,catalog,remoteCatalogAvailable,accountForeground,tab){
         if(accountKey!=null&&accountForeground&&remoteCatalogAvailable){
             try{
@@ -831,9 +822,21 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         )
     }
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
+        if(identityPrompt){
+            ModalBottomSheet(onDismissRequest={identityPrompt=false},containerColor=AddisColors.background,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+                Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    OriginRibbon(Modifier.size(60.dp),1f)
+                    Text("Your cinema. Your world.",style=AddisType.headline)
+                    Text("Create a free account to save stories and join the conversation.",style=AddisType.description,color=AddisColors.textSecondary,textAlign=TextAlign.Center)
+                    PaymentPrimaryButton("Create free account",{identityPrompt=false;accountMode="create";showAccountSignature=true})
+                    OutlinedButton(onClick={identityPrompt=false;accountMode="signin";showAccountSignature=true},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
+                    TextButton(onClick={identityPrompt=false}){Text("Maybe later")}
+                }
+            }
+        }
         if(showAccountSignature){
             androidx.compose.ui.window.Dialog(onDismissRequest={showAccountSignature=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
-                OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},onViewerChanged={},onGuest={showAccountSignature=false},onBack={showAccountSignature=false},onAuthenticated={showAccountSignature=false})
+                OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},onViewerChanged={},onGuest={showAccountSignature=false},onBack={showAccountSignature=false},initialMode=accountMode,onAuthenticated={showAccountSignature=false})
             }
         }
         if(showProfile){
@@ -1483,7 +1486,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     nextPublishedEpisode()?.let{selectEpisode(it)}
-                                }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, sleepDeadline=sleepDeadline,onSleepExpired={sleepDeadline=0L}, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile||identityPrompt, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, sleepDeadline=sleepDeadline,onSleepExpired={sleepDeadline=0L}, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
                                     val nextStory=remember(catalog,selected.id,selected.genre,episode,ended,libraryCompletionRevision,personalizedDiscovery,remoteCatalogAvailable){
                                         if(!ended||nextPublishedEpisode()!=null||!remoteCatalogAvailable)null else {
                                             val candidates=catalog.filter{it.id.isNotBlank()&&it.id!=selected.id&&it.episodes>0}
@@ -1494,7 +1497,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         }
                                     }
                                     TitaniumPlayerControls(
-                                        player=activePlayer, sleepDeadline=sleepDeadline,onSleepTimer={setSleepTimer(it)}, episode=episode, episodes=numbersFor(selected).size, cinema=cinemaMode, publishedNumbers=numbersFor(selected),
+                                        player=activePlayer,registered=accountKey!=null,onRequireAccount={requireAccount()}, sleepDeadline=sleepDeadline,onSleepTimer={setSleepTimer(it)}, episode=episode, episodes=numbersFor(selected).size, cinema=cinemaMode, publishedNumbers=numbersFor(selected),
                                         title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,posterUrl=selected.posterUrl,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
                                         onSave={active->requestSaved(selected,active,episode)}, onDetails={detailDrama=selected},
                                         finaleTitle=nextStory?.title,finaleGenre=nextStory?.genre,finalePoster=nextStory?.posterUrl,
