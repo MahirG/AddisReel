@@ -163,6 +163,7 @@ internal fun AddisChoiceChip(
         selected = selected, onClick = onClick,
         modifier = Modifier.heightIn(min = AddisSpacing.touch),
         shape = MaterialTheme.shapes.small,
+        colors = originChipColors(),
         label = label
     )
 }

@@ -229,7 +229,7 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
                             if(!nextGenre.isNullOrBlank())Text(nextGenre,style=AddisType.caption,color=Color.White.copy(alpha=.85f),maxLines=1,overflow=TextOverflow.Ellipsis)
                             Spacer(Modifier.height(10.dp))
                             Button(onClick=onWatchNext,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
-                                shape=RoundedCornerShape(24.dp),colors=ButtonDefaults.buttonColors(containerColor=red,contentColor=Color(0xFF101318))){
+                                shape=RoundedCornerShape(24.dp),colors=ButtonDefaults.buttonColors(containerColor=OriginActionRed,contentColor=Color.White)){
                                 Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("Watch next",fontWeight=FontWeight.SemiBold)
                             }
                         }
