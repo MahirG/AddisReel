@@ -1816,6 +1816,19 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     var playbackError by remember(url, episodeKey) { mutableStateOf(false) }
     var retryCount by remember(url, episodeKey) { mutableIntStateOf(0) }
     var retryPending by remember(url, episodeKey) { mutableStateOf(false) }
+    var transientFailure by remember(url, episodeKey) { mutableStateOf(true) }
+    var resumeAfterFailure by remember(url, episodeKey) { mutableStateOf(true) }
+    // READY alone is not evidence of recovery: a broken stream can repeatedly become READY.
+    LaunchedEffect(player, retryCount, buffering, playbackError) {
+        if(retryCount>0 && !buffering && !playbackError){
+            var stable=0L
+            while(stable<PlaybackPolicy.STABLE_RECOVERY_MS){
+                delay(1_000L)
+                stable=if(player.isPlaying)stable+1_000L else 0L
+            }
+            retryCount=0
+        }
+    }
     var credentialRejected by remember(url, episodeKey) { mutableStateOf(false) }
     var failurePositionMs by remember(url, episodeKey) {
         mutableLongStateOf(preferences.getLong(positionKey, 0L))
@@ -1894,6 +1907,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 if (failurePositionMs > 0L) {
                     preferences.edit().putLong(positionKey, failurePositionMs).apply()
                 }
+                transientFailure=true
+                resumeAfterFailure=player.playWhenReady
                 playbackError = true
             }
         }
@@ -1910,9 +1925,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
             }
         }
     }
-    LaunchedEffect(player,nextEpisodeUrl,nextEpisodeFetchedAtMs,isOnline,isMetered,inForeground,hasNextEpisode){
+    LaunchedEffect(player,nextEpisodeUrl,nextEpisodeFetchedAtMs,isOnline,isMetered,inForeground,hasNextEpisode,quality){
         val upcoming=nextEpisodeUrl
-        if(upcoming!=null&&hasNextEpisode&&isOnline&&inForeground){
+        if(upcoming!=null&&hasNextEpisode&&isOnline&&inForeground&&PlaybackPolicy.allowBytePrefetch(quality)){
             val manifest=PlaybackPolicy.canWarmHlsManifest(upcoming)
             while(true){
                 delay(1_000L)
@@ -1946,11 +1961,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
             }
         }
     }
-    LaunchedEffect(playbackError, retryCount, isOnline, inForeground, player,introBlocked) {
-        if (playbackError && isOnline && inForeground && !introBlocked && !credentialRejected && retryCount < 3) {
+    LaunchedEffect(playbackError, retryCount, isOnline, inForeground, player,introBlocked,transientFailure,resumeAfterFailure) {
+        if (playbackError && isOnline && inForeground && !introBlocked && !credentialRejected && transientFailure && resumeAfterFailure && PlaybackPolicy.canAutoRetry(retryCount)) {
             retryPending = true
             // Back off repeated failures; never spin endlessly on a bad stream.
-            delay(when (retryCount) { 0 -> 800L; 1 -> 2000L; else -> 4000L })
+            delay(PlaybackPolicy.retryDelayMs(retryCount))
             if (isOnline && inForeground && !introBlocked) {
                 retryCount += 1
                 player.seekTo(failurePositionMs)
@@ -1972,7 +1987,6 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 buffering = state == Player.STATE_BUFFERING
                 playbackEnded = state == Player.STATE_ENDED
                 if (state == Player.STATE_READY) {
-                    retryCount = 0
                     playbackError = false
                     credentialRejected = false
                     // A replayed episode must save its position again if interrupted.
@@ -1990,6 +2004,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 val httpStatus = generateSequence(error as Throwable?) { it.cause }
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode
+                resumeAfterFailure=player.playWhenReady
+                transientFailure=PlaybackPolicy.retryableHttpStatus(httpStatus) && error.errorCode !in 3000..4999
                 if (httpStatus == 401 || httpStatus == 403) {
                     credentialRejected = true
                     currentOnPlaybackUrlExpired(httpStatus)
@@ -2093,7 +2109,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         credentialRejected -> "Your viewing session expired. Refreshing the episode link…"
                         !inForeground -> "Playback paused in the background"
                         retryPending -> "Connection interrupted — reconnecting…"
-                        retryCount >= 3 -> "Can't play right now. Check your connection and try again."
+                        !transientFailure -> "This episode could not be played. Try again or choose another story."
+                        !resumeAfterFailure -> "Playback interrupted. Tap Try again when ready."
+                        !PlaybackPolicy.canAutoRetry(retryCount) -> "Can't play right now. Check your connection and try again."
                         else -> "Video interrupted. Preparing to reconnect…"
                     },
                     color = Color.White
@@ -2104,6 +2122,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 } else if (isOnline && inForeground && !credentialRejected) {
                     AddisButton(onClick = {
                         retryCount = 0
+                        transientFailure=true
+                        resumeAfterFailure=true
                         failurePositionMs = player.currentPosition.coerceAtLeast(failurePositionMs)
                         player.seekTo(failurePositionMs)
                         player.prepare()

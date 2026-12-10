@@ -5,6 +5,11 @@ package et.addisreel.app
  * Keeping these decisions Android-independent makes regression testing fast.
  */
 internal object PlaybackPolicy {
+    const val STABLE_RECOVERY_MS = 15_000L
+    fun canAutoRetry(attempts:Int):Boolean = attempts in 0..2
+    fun retryDelayMs(attempts:Int):Long = when(attempts){0->1_000L;1->3_000L;else->8_000L}
+    fun retryableHttpStatus(status:Int?):Boolean = status==null || status==408 || status==425 || status==429 || (status!=null && status in 500..599)
+    fun allowBytePrefetch(quality:String):Boolean = quality!="Data saver"
     private const val MEDIA_ORIGIN = "https://addisreel-catalog.eddieaman475.workers.dev/v1/media/"
 
     fun acceptsPlaybackUrl(url: String): Boolean {
