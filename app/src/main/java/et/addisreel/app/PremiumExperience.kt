@@ -11,6 +11,11 @@ import androidx.compose.foundation.border
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -136,26 +141,10 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
             .padding(horizontal=AddisSpacing.standard,vertical=AddisSpacing.standard),
         verticalArrangement=Arrangement.spacedBy(if(section==2)10.dp else 16.dp)
     ){
-        if(section==0) PremiumHero(onExplore=onExplore,onUpdates={section=2})
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-            listOf(
-                R.string.premium_section_premieres,
-                R.string.premium_section_studio,
-                R.string.premium_section_settings
-            ).forEachIndexed{ index,textId->
-                if(index==1&&!ownerAuthorized)return@forEachIndexed
-                FilterChip(
-                    selected=section==index,
-                    onClick={section=index},
-                    label={Text(stringResource(textId),maxLines=2,
-                        style=MaterialTheme.typography.labelMedium)},
-                    modifier=Modifier.heightIn(min=48.dp),
-                    leadingIcon=if(section==index){{Icon(Icons.Default.CheckCircle,null,Modifier.size(16.dp))}}else null
-                )
-            }
-        }
+        PremiumSignatureNavigation(section,ownerAuthorized){section=it}
+        if(section==0) PremiumHero(onExplore=onExplore)
         when(section){
-            0->{PremiumPremieres();PremiumMembership()}
+            0->{PremiumMembership();PremiumPremieres()}
             1->if(ownerAuthorized)PremiumStudio() else SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged,settingsDestination,navigationRequest,personalized,onPersonalized,onClearHistory,onOpenAccount)
             else->{
                 SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged,settingsDestination,navigationRequest,personalized,onPersonalized,onClearHistory,onOpenAccount)
@@ -167,72 +156,56 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
 }
 
 @Composable
-private fun PremiumHero(onExplore:()->Unit,onUpdates:()->Unit){
-    // Preserve accessibility font scaling; simplify information architecture rather than
-    // shrinking text or truncating the primary actions on compact 200%-font devices.
-    val compact=LocalConfiguration.current.screenWidthDp<400 && LocalDensity.current.fontScale>=1.65f
-    var expanded by remember { mutableStateOf(false) }
-    Card(shape=RoundedCornerShape(20.dp),
-        colors=CardDefaults.cardColors(containerColor=Color(0xFF232933)),
-        modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.background(Brush.linearGradient(listOf(
-            Color(0xFF101318),Color(0xFF232933),Color(0xFF302229))))
-            .padding(if(compact)14.dp else 22.dp),
-            verticalArrangement=Arrangement.spacedBy(if(compact)8.dp else 13.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                Icon(Icons.Default.Diamond,null,Modifier.size(18.dp),tint=Color(0xFFD6E2F4))
-                Text(
-                    if(compact)"ADDISREEL" else stringResource(R.string.premium_eyebrow),
-                    color=Color(0xFFD6E2F4),
-                    style=MaterialTheme.typography.labelMedium,
-                    fontWeight=FontWeight.Bold,
-                    letterSpacing=if(compact)0.sp else 1.sp
-                )
+private fun PremiumBrand():Color=if(AddisColors.current.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
+
+@Composable
+private fun PremiumSignatureNavigation(section:Int,ownerAuthorized:Boolean,onSelect:(Int)->Unit){
+    val p=AddisColors.current
+    val red=PremiumBrand()
+    val tabs=buildList {
+        add(0 to "Premium")
+        if(ownerAuthorized)add(1 to stringResource(R.string.premium_section_studio))
+        add(2 to stringResource(R.string.premium_section_settings))
+    }
+    Row(Modifier.fillMaxWidth().selectableGroup().background(p.surface,RoundedCornerShape(15.dp)).padding(4.dp),
+        horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        tabs.forEach{(id,label)->
+            val active=section==id
+            Column(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(11.dp))
+                .background(if(active)red.copy(alpha=.13f) else Color.Transparent)
+                .selectable(selected=active,role=Role.Tab,onClick={onSelect(id)}).padding(horizontal=3.dp,vertical=7.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                Text(label,style=AddisType.caption,color=if(active)p.textPrimary else p.textSecondary,textAlign=TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.size(20.dp,2.dp).background(if(active)red else Color.Transparent,RoundedCornerShape(2.dp)))
             }
-            Text(
-                stringResource(if(compact)R.string.premium_compact_title else R.string.premium_hero_title),
-                color=Color.White,
-                style=if(compact)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                fontWeight=FontWeight.Bold
-            )
-            if(!compact || expanded) {
-                Text(stringResource(R.string.premium_hero_subtitle),
-                    color=Color(0xFFE2E8F0),
-                    style=if(compact)MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
-            }
-            if(compact){
-                TextButton(onClick={expanded=!expanded},modifier=Modifier.heightIn(min=48.dp)){
-                    Text(stringResource(if(expanded)R.string.premium_hide_details else R.string.premium_details),
-                        color=Color.White)
+        }
+    }
+}
+
+@Composable
+private fun PremiumHero(onExplore:()->Unit){
+    val compact=LocalConfiguration.current.screenWidthDp<340 || LocalDensity.current.fontScale>=1.4f
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Text("Premium",style=AddisType.headline,color=AddisColors.textPrimary)
+            Text("Premieres, membership and more.",style=AddisType.caption,color=AddisColors.textSecondary)
+        }
+        val shape=RoundedCornerShape(20.dp)
+        Card(shape=shape,colors=CardDefaults.cardColors(containerColor=Color(0xFF211B29)),modifier=Modifier.fillMaxWidth()){
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF351D2C),Color(0xFF251D35),Color(0xFF172A3A))))
+                .border(1.dp,Color(0xFFFF343B).copy(alpha=.17f),shape).padding(if(compact)14.dp else 18.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    OriginRibbon(Modifier.size(32.dp),1f)
+                    Text("ADDISREEL",style=AddisType.metadata,color=Color(0xFFF6F2EA),letterSpacing=1.5.sp,modifier=Modifier.weight(1f))
+                    Icon(Icons.Default.Diamond,null,Modifier.size(23.dp),tint=Color(0xFFFF9398))
                 }
-                Button(onClick=onExplore,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
-                    colors=ButtonDefaults.buttonColors(
-                        containerColor=Color(0xFFD6E2F4),contentColor=Color(0xFF101318))){
-                    Icon(Icons.Default.MovieFilter,null,Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.premium_browse))
-                }
-                OutlinedButton(onClick=onUpdates,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
-                    Icon(Icons.Default.CloudDownload,null,Modifier.size(18.dp),tint=Color.White)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.premium_updates_shortcut),color=Color.White)
-                }
-            }else{
-                Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                    Button(onClick=onExplore,modifier=Modifier.weight(1f).heightIn(min=48.dp),
-                        colors=ButtonDefaults.buttonColors(
-                            containerColor=Color(0xFFD6E2F4),contentColor=Color(0xFF101318))){
-                        Icon(Icons.Default.MovieFilter,null,Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.premium_browse),maxLines=1,
-                            overflow=TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick=onUpdates,modifier=Modifier.weight(1f).heightIn(min=48.dp)){
-                        Icon(Icons.Default.CloudDownload,null,Modifier.size(17.dp),tint=Color.White)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.premium_updates_shortcut),maxLines=1,
-                            overflow=TextOverflow.Ellipsis,color=Color.White)
-                    }
+                Text("Your next cinema night.",style=if(compact)AddisType.subtitle else AddisType.headline,color=Color.White)
+                Text("Discover stories and plan your next premiere.",style=AddisType.caption,color=Color(0xFFD6E2F4))
+                Button(onClick=onExplore,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(14.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFC91D2B),contentColor=Color.White)){
+                    Icon(Icons.Default.PlayArrow,null,Modifier.size(19.dp));Spacer(Modifier.width(6.dp));Text(stringResource(R.string.premium_browse),style=AddisType.action)
                 }
             }
         }
@@ -298,17 +271,24 @@ private fun PremiumPremieres(){
             delay(1000L)
         }
     }
-    Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
+    val red=PremiumBrand()
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text("Premiere calendar",style=AddisType.headline,color=AddisColors.textPrimary)
+                Text("Premiere calendar",style=AddisType.subtitle,color=AddisColors.textPrimary)
                 Text("Official first releases · your next cinema night",style=AddisType.caption,color=AddisColors.textSecondary)
             }
-            SignatureIconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Default.Refresh,"Refresh premieres",tint=AddisColors.accent)}
+            SignatureIconButton(onClick={refresh++},enabled=!loading){Icon(Icons.Default.Refresh,"Refresh premieres",tint=red)}
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            FilterChip(selected=!savedOnly,onClick={savedOnly=false},label={Text("Upcoming")})
-            FilterChip(selected=savedOnly,onClick={savedOnly=true},label={Text("Saved")},leadingIcon={Icon(Icons.Default.BookmarkBorder,null,Modifier.size(16.dp))})
+        Row(Modifier.fillMaxWidth().selectableGroup().background(AddisColors.surface,RoundedCornerShape(13.dp)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            listOf(false to "Upcoming",true to "Saved").forEach{(savedTab,label)->
+                val active=savedOnly==savedTab
+                Box(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if(active)red.copy(alpha=.14f) else Color.Transparent)
+                    .selectable(selected=active,role=Role.Tab,onClick={savedOnly=savedTab}).padding(8.dp),contentAlignment=Alignment.Center){
+                    Text(label,style=AddisType.action,color=if(active)AddisColors.textPrimary else AddisColors.textSecondary)
+                }
+            }
         }
         if(loading)TitaniumPulse(Modifier.fillMaxWidth().height(20.dp))
         if(failed){
@@ -323,8 +303,8 @@ private fun PremiumPremieres(){
             val upcoming by remember(event.utc,clock){derivedStateOf{PremiereSignaturePolicy.upcoming(event.utc,clock.longValue)}}
             val featured=event.id==nextEventId&&!savedOnly
             val shape=RoundedCornerShape(18.dp)
-            Card(shape=shape,modifier=Modifier.fillMaxWidth().then(if(featured)Modifier.border(1.dp,AddisColors.accent.copy(alpha=.35f),shape) else Modifier),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
-                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if(featured)listOf(AddisColors.accent.copy(alpha=.13f),AddisColors.elevated,AddisColors.surface) else listOf(AddisColors.elevated,AddisColors.surface))).padding(if(featured)20.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Card(shape=shape,modifier=Modifier.fillMaxWidth().then(if(featured)Modifier.border(1.dp,red.copy(alpha=.30f),shape) else Modifier),colors=CardDefaults.cardColors(containerColor=AddisColors.surface)){
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if(featured)listOf(red.copy(alpha=.10f),AddisColors.elevated,AddisColors.surface) else listOf(AddisColors.elevated,AddisColors.surface))).padding(if(featured)16.dp else 14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Icon(Icons.Default.MovieFilter,null,tint=AddisColors.accent,modifier=Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
@@ -349,12 +329,12 @@ private fun PremiumPremieres(){
                             Text("Addis Ababa · "+remember(event.utc){displayTime(event.utc,true)},style=AddisType.caption,color=AddisColors.textSecondary)
                         }
                     }
-                    Text("${event.readyEpisodes} episode(s) prepared for premiere",style=AddisType.caption,color=AddisColors.textSecondary)
-                    FilledTonalButton(onClick={
+                    Text(PlaybackPolicy.episodeCountLabel(event.readyEpisodes)+" prepared for premiere",style=AddisType.caption,color=AddisColors.textSecondary)
+                    Button(onClick={
                         val anchor=snapshot
                         if(anchor!=null&&PremiereSignaturePolicy.validReminder(event.utc,PremiereSignaturePolicy.estimatedNow(anchor.serverUtc,anchor.receivedElapsed,SystemClock.elapsedRealtime()),confirmed))addPremiereCalendarEvent(context,event)
                         else{refresh++;Toast.makeText(context,"Refreshing the premiere schedule.",Toast.LENGTH_SHORT).show()}
-                    },enabled=confirmed&&upcoming,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                    },enabled=confirmed&&upcoming,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFC91D2B),contentColor=Color.White)){
                         Icon(Icons.Default.NotificationsNone,null,Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp));Text("Add calendar reminder")
                     }
@@ -401,31 +381,30 @@ private fun PremiumInfo(title:String,description:String,icon:androidx.compose.ui
 
 @Composable
 private fun PremiumMembership(){
-    var expanded by remember { mutableStateOf(false) }
-    Card(modifier=Modifier.fillMaxWidth().clickable{expanded=!expanded},
-        shape=RoundedCornerShape(20.dp),
-        colors=CardDefaults.cardColors(containerColor=AddisColors.elevated)){
-        Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Icon(Icons.Default.Diamond,null,tint=AddisColors.accent)
-                Spacer(Modifier.width(9.dp))
-                Text(stringResource(R.string.premium_membership_title),
-                    style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary,
-                    modifier=Modifier.weight(1f))
-                Text(stringResource(R.string.premium_soon),color=AddisColors.accent,
-                    style=MaterialTheme.typography.labelSmall)
+    var expanded by remember{mutableStateOf(false)}
+    val red=PremiumBrand()
+    Card(shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=AddisColors.surface),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Box(Modifier.size(42.dp).background(red.copy(alpha=.12f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
+                    Icon(Icons.Default.Diamond,null,tint=red,modifier=Modifier.size(23.dp))
+                }
+                Column(Modifier.weight(1f)){
+                    Text(stringResource(R.string.premium_membership_title),style=AddisType.subtitle,color=AddisColors.textPrimary)
+                    Text("Coming soon",style=AddisType.caption,color=AddisColors.textSecondary)
+                }
             }
-            Text(stringResource(R.string.premium_membership_desc),color=AddisColors.textSecondary)
-            Text("Membership is not on sale yet. No payment or subscription will be charged.",style=AddisType.description,color=AddisColors.textPrimary)
-            Text("Pricing and supported payment methods will appear once verified and enabled.",style=AddisType.caption,color=AddisColors.textMuted)
-            Text(stringResource(if(expanded)R.string.premium_hide_details else R.string.premium_details),
-                color=AddisColors.accent,style=MaterialTheme.typography.labelMedium)
+            Text("Membership is not on sale yet.",style=AddisType.description,color=AddisColors.textPrimary)
+            Text("No charge. Pricing and payment methods will be announced when available.",style=AddisType.caption,color=AddisColors.textSecondary)
+            TextButton(onClick={expanded=!expanded},modifier=Modifier.heightIn(min=48.dp),colors=ButtonDefaults.textButtonColors(contentColor=red)){
+                Text(if(expanded)"Hide membership details" else "Membership details",style=AddisType.action)
+                Spacer(Modifier.width(6.dp))
+                Icon(if(expanded)Icons.Default.ExpandLess else Icons.Default.ExpandMore,null,Modifier.size(18.dp))
+            }
             if(expanded){
-                HorizontalDivider(color=AddisColors.border)
-                Text(stringResource(R.string.premium_payment_notice),
-                    color=AddisColors.textSecondary,style=MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.premium_payment_methods),
-                    color=AddisColors.textMuted,style=MaterialTheme.typography.bodySmall)
+                HorizontalDivider(color=AddisColors.border.copy(alpha=.25f))
+                Text(stringResource(R.string.premium_payment_notice),style=AddisType.description,color=AddisColors.textSecondary)
+                Text(stringResource(R.string.premium_payment_methods),style=AddisType.caption,color=AddisColors.textMuted)
             }
         }
     }
@@ -456,7 +435,7 @@ private fun PremiumStudio(){
                     }
                 }
             }
-            AddisButton(onClick={openStaff(context,"/admin")},modifier=Modifier.fillMaxWidth()){
+            Button(onClick={openStaff(context,"/admin")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFC91D2B),contentColor=Color.White)){
                 Icon(Icons.Default.MovieFilter,null,modifier=Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Open Content Studio")
