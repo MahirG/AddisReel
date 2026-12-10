@@ -138,7 +138,7 @@ private fun AddisReelApp() {
     var detailDrama by remember { mutableStateOf<Drama?>(null) }
     var recentlyWatched by remember { mutableStateOf(preferences.getString("recently_watched", "") ?: "") }
     var selected by remember { mutableStateOf(catalog.find { it.title == recentlyWatched } ?: catalog.first()) }
-    var episode by remember { mutableIntStateOf(preferences.getInt("episode_" + selected.title, 1).coerceIn(1, selected.episodes)) }
+    var episode by remember { mutableIntStateOf(preferences.getInt("episode_" + selected.title, 1).coerceAtLeast(1)) }
     var publishedNumbers by remember { mutableStateOf<Pair<String, List<Int>>?>(null) }
     val episodeNumbers = if (selected.id.isBlank()) (1..selected.episodes).toList()
         else publishedNumbers?.takeIf { it.first == selected.id }?.second.orEmpty()
@@ -346,7 +346,7 @@ private fun AddisReelApp() {
                             } else {
                                 Column(
                                     Modifier.align(Alignment.Center).fillMaxWidth()
-                                        .pointerInput(selected.title, episode) {
+                                        .pointerInput(selected.title, episode, episodeNumbers) {
                                             var dragDistance = 0f
                                             detectVerticalDragGestures(
                                                 onDragStart = { dragDistance = 0f },
@@ -398,13 +398,13 @@ private fun AddisReelApp() {
                                 }
                             }
                             if (!cinemaMode) Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                                Text("ADDISREEL  •  EPISODE $episode OF ${selected.episodes}", color=Gold, fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                Text("ADDISREEL  •  EPISODE $episode  •  ${selected.episodes} AVAILABLE", color=Gold, fontWeight=FontWeight.Bold,fontSize=12.sp)
                                 Text(selected.title,fontSize=28.sp,fontWeight=FontWeight.Bold)
                                 Spacer(Modifier.height(8.dp))
                                 LinearProgressIndicator(progress = { (episodeNumbers.indexOf(episode) + 1).toFloat() / episodeNumbers.size.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth().height(4.dp), color = Gold, trackColor = Color(0xFF34343B))
                                 Text(selected.description, modifier = Modifier.clickable { showFullDescription = !showFullDescription }, maxLines = if (showFullDescription) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, color=Color.LightGray)
                                 Text(if (showFullDescription) "Show less" else "More about this story", modifier = Modifier.clickable { showFullDescription = !showFullDescription }, fontSize = 11.sp, color = Gold)
-                                TextButton(onClick={showEpisodes=true}) { Icon(Icons.Default.List,contentDescription=null); Spacer(Modifier.width(6.dp)); Text("Episodes  •  $episode / ${selected.episodes}") }
+                                TextButton(onClick={showEpisodes=true}) { Icon(Icons.Default.List,contentDescription=null); Spacer(Modifier.width(6.dp)); Text("Episodes  •  ${selected.episodes} available") }
                                 Spacer(Modifier.height(12.dp))
                                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     OutlinedButton(onClick={previousEpisode?.let { selectEpisode(it) }},enabled=previousEpisode!=null) { Icon(Icons.Default.SkipPrevious,contentDescription="Previous episode") }
@@ -579,7 +579,7 @@ private fun AddisReelApp() {
                                         ) {
                                             val lastEpisode = preferences.getInt("episode_" + drama.title, 1)
                                                 .coerceAtLeast(1)
-                                            Text("Continue · Episode $lastEpisode of ${drama.episodes}", color = Gold, fontSize = 12.sp)
+                                            Text("Continue · Episode $lastEpisode", color = Gold, fontSize = 12.sp)
                                             TextButton(onClick = { toggleSaved(drama.title) }) {
                                                 Icon(Icons.Default.BookmarkRemove, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Text("Remove")
