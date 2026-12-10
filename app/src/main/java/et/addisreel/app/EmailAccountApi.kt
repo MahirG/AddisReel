@@ -123,13 +123,15 @@ internal object EmailAccountApi {
     }
     // Held only in composition memory; never persisted or logged.
     internal class VerifiedCode(val email:String, val access:String, val expiresAt:Long)
-    suspend fun verifyCode(c:Context,challenge:String,code:String):VerifiedCode?=withContext(Dispatchers.IO){
-        if(ViewerAccountApi.pending(c)!=null||code.length !in 6..10||code.any{it !in '0'..'9'})return@withContext null
-        val apiKey=config()?:return@withContext null
-        val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge).put("token",code).put("type","email"),apiKey=apiKey)
+    internal class VerificationResult(val verified:VerifiedCode?=null,val message:String="",val recoveryRequired:Boolean=false)
+    suspend fun verifyCode(c:Context,challenge:String,code:String):VerificationResult=withContext(Dispatchers.IO){
+        if(ViewerAccountApi.pending(c)!=null)return@withContext VerificationResult(message=IdentityRegistrationPolicy.verificationMessage(409,""),recoveryRequired=true)
+        if(!IdentityRegistrationPolicy.validOtp(code))return@withContext VerificationResult(message="Enter the complete code from your latest email.")
+        val apiKey=config()?:return@withContext VerificationResult(message="Account service unavailable. Try again.")
+        val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge.trim().lowercase(Locale.ROOT)).put("token",code).put("type","email"),apiKey=apiKey)
         val access=r.body.optString("access_token")
-        if(r.status!=200||access.isBlank())return@withContext null
-        VerifiedCode(challenge,access,nowSeconds()+r.body.optLong("expires_in",300).coerceIn(30,3600))
+        if(r.status!=200||access.isBlank())return@withContext VerificationResult(message=IdentityRegistrationPolicy.verificationMessage(if(r.status==200)503 else r.status,r.body.optString("error_code")))
+        VerificationResult(verified=VerifiedCode(challenge,access,nowSeconds()+r.body.optLong("expires_in",300).coerceIn(30,3600)))
     }
     suspend fun finishVerifiedPassword(c:Context,verified:VerifiedCode,newPassword:String,profile:JSONObject?=null):Reply=withContext(Dispatchers.IO){
         if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))

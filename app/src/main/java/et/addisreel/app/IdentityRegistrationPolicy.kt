@@ -21,5 +21,23 @@ internal object IdentityRegistrationPolicy {
     }
     fun validDetails(first:String,father:String,grandfather:String,email:String,phone:String)=
         validName(first)&&(father.isBlank()||validName(father))&&(grandfather.isBlank()||validName(grandfather))&&validEmail(email)&&normalizedPhone(phone)!=null
+    // Preserve leading zeroes; accept a single unambiguous code, not arbitrary digits from an email.
+    fun normalizeOtp(input:String):String {
+        val cleaned=input.trim().map{ ch -> if(ch.isDigit()) ('0'.code+ch.digitToInt()).toChar() else ch }.joinToString("")
+        if(cleaned.all{it.isDigit()||it.isWhitespace()||it=='-'||it=='\u200B'||it=='\u200E'||it=='\u200F'||it=='\uFEFF'}){
+            return cleaned.filter{it in '0'..'9'}.takeIf{it.length<=10}.orEmpty()
+        }
+        val matches=Regex("(?<![0-9])[0-9]{6,10}(?![0-9])").findAll(cleaned).map{it.value}.distinct().toList()
+        return matches.singleOrNull().orEmpty()
+    }
+    fun validOtp(code:String)=code.length in 6..10&&code.all{it in '0'..'9'}
+    fun verificationMessage(status:Int,code:String):String=when {
+        status==429 || code=="over_request_rate_limit" || code=="over_email_send_rate_limit" -> "Too many requests. Wait before requesting a new code."
+        code=="otp_expired" -> "This code is expired or already used. Request a new code and use the latest email."
+        code=="otp_disabled" -> "Email-code verification is unavailable. Contact support."
+        status==409 -> "Finish backup-key recovery first. Your existing account is protected."
+        status>=500 -> "Verification service unavailable. Try again."
+        else -> "Code not accepted. Check the latest email or request a new code."
+    }
     fun validPassword(password:String,confirmation:String)=password.length>=MIN_PASSWORD&&password.length<=128&&password==confirmation&&password.isNotBlank()
 }
