@@ -441,6 +441,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     fun navigatePremium(section:Int) { settingsDestination="home";premiumSection=if(section==1&&!ownerAuthorized)2 else section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
     var discoverMood by remember { mutableStateOf("All") }
     var personalizedDiscovery by remember { mutableStateOf(preferences.getBoolean("personalized_discovery",true)) }
+    var preferredGenres by remember { mutableStateOf(preferences.getStringSet("cinema_preferred_genres",emptySet())?.toSet().orEmpty()) }
+    var sleepDeadline by remember { mutableLongStateOf(0L) }
+    fun setSleepTimer(minutes:Int){sleepDeadline=CinemaCompletionPolicy.deadline(android.os.SystemClock.elapsedRealtime(),minutes)}
+    LaunchedEffect(playbackActive){if(!playbackActive)sleepDeadline=0L}
     fun clearDiscovery(){homeSearchExpanded=false;discoverBrowse=false;categoryOpen=false;discoverQuery="";discoverMood="All"}
     LaunchedEffect(tab,homeSearchExpanded,discoverBrowse){dockVisible=true}
     val keyboardVisible=WindowInsets.ime.getBottom(LocalDensity.current)>0
@@ -1004,10 +1008,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 numbers.forEach{number->
                                     val active=number==episode
                                     val watched=number.toString() in watchedEpisodes
+                                    val episodeKey=selected.id.ifBlank{selected.title}+"_episode_"+number
+                                    val playbackPrefs=context.getSharedPreferences("addisreel_playback",Context.MODE_PRIVATE)
+                                    val resumeFraction=CinemaCompletionPolicy.episodeProgress(watched,playbackPrefs.getLong("position_"+episodeKey,0L),playbackPrefs.getLong("duration_"+episodeKey,0L))
                                     Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)originAccent().copy(alpha=.15f) else AddisColors.surface,border=BorderStroke(1.dp,if(active)originAccent() else AddisColors.border.copy(alpha=.18f))){
                                         Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                                             Icon(if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active)originAccent() else if(watched)AddisColors.success else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
                                             Text("$number",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
+                                            Text(if(active)"Now playing" else if(watched)"Watched" else if(resumeFraction>0f)"Resume" else "Episode",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1)
+                                            LinearProgressIndicator(progress={resumeFraction},modifier=Modifier.fillMaxWidth().height(2.dp),color=OriginBrightRed,trackColor=AddisColors.border)
                                         }
                                     }
                                 }
@@ -1113,7 +1122,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             .groupingBy { it }.eachCount()}
                         // Recommendations use only local history, completion and bookmarks.
                         // No personal viewing data is transmitted to the catalog API.
-                        val recommendationOrder = remember(catalog, viewingHistory, saved, libraryCompletionRevision,personalizedDiscovery) {
+                        val recommendationOrder = remember(catalog, viewingHistory, saved, libraryCompletionRevision,personalizedDiscovery,preferredGenres) {
                             if(!personalizedDiscovery)catalog.map{it.id.ifBlank{it.title}}.withIndex().associate{it.value to it.index} else DiscoveryRanker.recommend(
                                 catalog.map { drama ->
                                     DiscoveryRanker.Signal(
@@ -1126,7 +1135,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         ),
                                         historyIndex = historyIndices[drama.title] ?: -1
                                     )
-                                }, favoriteGenres
+                                }, CinemaCompletionPolicy.affinities(favoriteGenres,preferredGenres)
                             ).withIndex().associate { it.value to it.index }
                         }
                         val personalized = remember(catalog,recommendationOrder){catalog.sortedBy { drama ->
@@ -1184,6 +1193,18 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     }
                                 }
                             }
+                            }
+                            if(selectedTab=="For You"&&personalizedDiscovery){
+                                Text("Tune your recommendations",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=14.dp))
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                    genres.filter{it!="All"&&it.isNotBlank()}.forEach{genre->
+                                        FilterChip(selected=genre in preferredGenres,onClick={
+                                            preferredGenres=if(genre in preferredGenres)preferredGenres-genre else preferredGenres+genre
+                                            preferences.edit().putStringSet("cinema_preferred_genres",preferredGenres).apply()
+                                        },label={Text(genre,maxLines=1)})
+                                    }
+                                    if(preferredGenres.isNotEmpty())TextButton(onClick={preferredGenres=emptySet();preferences.edit().remove("cinema_preferred_genres").apply()}){Text("Reset")}
+                                }
                             }
                             if(categoryOpen||discoverGenre!="All")Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)){
                                 genres.forEach{genre->EditorialDiscoveryTab(genre,discoverGenre==genre){discoverGenre=genre;discoverMood="All";homeSearchExpanded=false}}
@@ -1267,7 +1288,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                                 items(personalized.filter{it.id.isNotBlank()}.take(10),key={it.id.ifBlank{it.title}}){drama->
                                                     Column(Modifier.width(144.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                                         SignaturePosterTile(drama,null,Modifier.fillMaxWidth()){detailDrama=drama}
-                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.episodes),favoriteGenres,personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.episodes),CinemaCompletionPolicy.affinities(favoriteGenres,preferredGenres),personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
                                                     }
                                                 }
                                             }
@@ -1452,7 +1473,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     nextPublishedEpisode()?.let{selectEpisode(it)}
-                                }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, sleepDeadline=sleepDeadline,onSleepExpired={sleepDeadline=0L}, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
                                     val nextStory=remember(catalog,selected.id,selected.genre,episode,ended,libraryCompletionRevision,personalizedDiscovery,remoteCatalogAvailable){
                                         if(!ended||nextPublishedEpisode()!=null||!remoteCatalogAvailable)null else {
                                             val candidates=catalog.filter{it.id.isNotBlank()&&it.id!=selected.id&&it.episodes>0}
@@ -1463,7 +1484,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         }
                                     }
                                     TitaniumPlayerControls(
-                                        player=activePlayer, episode=episode, episodes=numbersFor(selected).size, cinema=cinemaMode, publishedNumbers=numbersFor(selected),
+                                        player=activePlayer, sleepDeadline=sleepDeadline,onSleepTimer={setSleepTimer(it)}, episode=episode, episodes=numbersFor(selected).size, cinema=cinemaMode, publishedNumbers=numbersFor(selected),
                                         title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,posterUrl=selected.posterUrl,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
                                         onSave={active->requestSaved(selected,active,episode)}, onDetails={detailDrama=selected},
                                         finaleTitle=nextStory?.title,finaleGenre=nextStory?.genre,finalePoster=nextStory?.posterUrl,
@@ -1795,7 +1816,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, episodeNumber:Int, signatureConsumed:Boolean, onSignatureConsumed:()->Unit, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, activity:MainActivity, miniMode:Boolean, pipMode:Boolean, miniTitle:String, onMiniReady:(Boolean)->Unit, onExpandMini:()->Unit, onCloseMini:()->Unit, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
+@Composable private fun Video(url:String, episodeKey:String, episodeNumber:Int, signatureConsumed:Boolean, onSignatureConsumed:()->Unit, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, activity:MainActivity, miniMode:Boolean, pipMode:Boolean, miniTitle:String, sleepDeadline:Long,onSleepExpired:()->Unit, onMiniReady:(Boolean)->Unit, onExpandMini:()->Unit, onCloseMini:()->Unit, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestPip by rememberUpdatedState(pipMode)
@@ -1967,6 +1988,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
     var resumeAfterIntro by remember(player){mutableStateOf(introBlocked)}
+    val latestSleepExpired by rememberUpdatedState(onSleepExpired)
+    LaunchedEffect(player,sleepDeadline){
+        if(sleepDeadline>0L){
+            delay((sleepDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            player.pause()
+            resumeAfterIntro=false
+            latestSleepExpired()
+        }
+    }
     LaunchedEffect(pipMode){inForeground=pipMode||lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}
     // Session exists only for opt-in, non-protected playback and is torn down before release.
     val audioAllowed=backgroundAudio&&!protectedMedia&&!introBlocked&&!externalOverlayOpen

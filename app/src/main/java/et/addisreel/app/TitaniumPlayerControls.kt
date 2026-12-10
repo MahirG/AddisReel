@@ -250,7 +250,7 @@ private fun timeLabel(ms:Long):String {
 /** Independent overlay planes. Only the timeline observes the playback clock. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TitaniumPlayerControls(
-    player:ExoPlayer, episode:Int, episodes:Int, cinema:Boolean,
+    player:ExoPlayer, sleepDeadline:Long=0L,onSleepTimer:(Int)->Unit={}, episode:Int, episodes:Int, cinema:Boolean,
     title:String, genre:String, description:String, seriesId:String, posterUrl:String?, saved:Boolean, onSave:(Boolean)->Unit,onDetails:()->Unit,
     loading:Boolean, ended:Boolean, nextCountdown:Int, onReplay:()->Unit, savePending:Boolean,
     finaleTitle:String?,finaleGenre:String?,finalePoster:String?,onFinaleNext:()->Unit,onFinaleDiscover:()->Unit,onReplaySeries:()->Unit,
@@ -273,6 +273,10 @@ private fun timeLabel(ms:Long):String {
     var dragging by remember(player){mutableStateOf(false)}
     var settings by remember(player){mutableStateOf(false)}
     var clean by remember(player){mutableStateOf(false)}
+    var touchLocked by remember(player){mutableStateOf(false)}
+    var dimLocked by remember(player){mutableStateOf(false)}
+    var timerRemaining by remember(sleepDeadline){mutableLongStateOf(0L)}
+    LaunchedEffect(sleepDeadline){while(sleepDeadline>0L){timerRemaining=(sleepDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L);if(timerRemaining==0L)break;delay(1000L)}}
     var burst by remember(player,seriesId,episode){mutableIntStateOf(0)}
     val context=LocalContext.current
     val activity=remember(context){cinemaActivity(context)}
@@ -353,8 +357,16 @@ private fun timeLabel(ms:Long):String {
     val latestOverlay by rememberUpdatedState(onOverlayChanged)
     LaunchedEffect(overlayOpen){latestOverlay(overlayOpen)}
     DisposableEffect(player){onDispose{latestOverlay(false)}}
-    BackHandler(enabled=clean&&!social.commentsOpen&&!social.shareOpen&&!settings){clean=false;interact()}
-    BoxWithConstraints(modifier.fillMaxSize()){
+    BackHandler(enabled=touchLocked){touchLocked=false;interact()}
+    BackHandler(enabled=!touchLocked&&clean&&!social.commentsOpen&&!social.shareOpen&&!settings){clean=false;interact()}
+    if(touchLocked){
+        Box(modifier.fillMaxSize().background(if(dimLocked)Color.Black.copy(alpha=.35f) else Color.Transparent).clickable(indication=null,interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}){},
+            contentAlignment=Alignment.TopEnd){
+            TextButton(onClick={touchLocked=false;interact()},modifier=Modifier.padding(12.dp).background(Color(0xB8101318),RoundedCornerShape(16.dp))){
+                Icon(Icons.Default.Lock,null,tint=Color.White);Spacer(Modifier.width(6.dp));Text("Unlock",color=Color.White)
+            }
+        }
+    }else BoxWithConstraints(modifier.fillMaxSize()){
         val showStory=!clean&&!ended
         val geometry=PrestigePolicy.geometry(maxWidth.value,maxHeight.value,LocalDensity.current.fontScale,showStory)
         val wideShort=geometry.wideShort
@@ -449,6 +461,7 @@ private fun timeLabel(ms:Long):String {
                 SignatureIconButton(onClick=onCinema,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White,modifier=Modifier.size(24.dp))}
                 Spacer(Modifier.weight(1f))
                 if(!ended)SignatureIconButton(haptic=true,onClick={clean=!clean;interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
+                if(!ended)SignatureIconButton(haptic=true,onClick={touchLocked=true;interact()}){Icon(Icons.Default.Lock,"Lock playback controls",tint=Color.White)}
                 SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
             }
         }
@@ -463,7 +476,7 @@ private fun timeLabel(ms:Long):String {
                     onLike={if(!social.likeBusy){if(social.summary?.liked!=true)burst++;action("like",social.summary?.liked!=true)}},
                     onSave={onSave(!saved)},modifier=Modifier.padding(end=if(compact)0.dp else 4.dp),compact=compact,savePending=savePending,
                     onEpisodes=onEpisodes,remainingEpisodes=remaining,includeEpisodes=false)
-                PrestigeTimeline(player,!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},
+                PrestigeTimeline(player,!modalOpen,Modifier.fillMaxWidth(),onDragging={dragging=it;interact()},previewPoster=posterUrl,
                     dockDetails={current,duration->
                         Row(Modifier.fillMaxWidth()
                             .background(Brush.verticalGradient(listOf(Color(0xE608090B),Color(0xFF08090B))))
@@ -482,7 +495,7 @@ private fun timeLabel(ms:Long):String {
                     })
             }
         }else if(!ended&&controlVisible){
-            PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()})
+            PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()},previewPoster=posterUrl)
         }
         // One fixed logo, no rotating watermark pair or tint. No pointer interception.
         if(!ended&&!modalOpen&&maxHeight>=brandTop+36.dp&&maxWidth>=160.dp){
@@ -533,6 +546,15 @@ private fun timeLabel(ms:Long):String {
                 }
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Background audio",Modifier.weight(1f));Switch(checked=backgroundAudio,onCheckedChange={backgroundAudio=it;cinemaPrefs.edit().putBoolean("cinema_background_audio",it).apply()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
                 Text("For eligible movies only. Playback stops when you close the player.",style=AddisType.caption,color=AddisCinema.muted)
+                HorizontalDivider(color=Color(0xFF394555))
+                Text(if(sleepDeadline>0L)"Sleep timer · "+timeLabel(timerRemaining)+" left" else "Sleep timer",style=AddisType.caption,color=AddisCinema.muted)
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf(0,15,30,60,90).forEach{minutes->
+                        FilterChip(selected=minutes==0&&sleepDeadline==0L,onClick={onSleepTimer(minutes)},label={Text(if(minutes==0)"Off" else "$minutes min")},colors=originChipColors())
+                    }
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Dim locked screen",Modifier.weight(1f));Switch(checked=dimLocked,onCheckedChange={dimLocked=it})}
+                TextButton(onClick={settings=false;touchLocked=true}){Text("Lock playback controls")}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
                 HorizontalDivider(color=Color(0xFF394555))
@@ -565,7 +587,7 @@ private fun timeLabel(ms:Long):String {
     })
 }
 
-@Composable private fun PrestigeTimeline(player:ExoPlayer,expanded:Boolean,modifier:Modifier,onDragging:(Boolean)->Unit,reserveDockSpace:Boolean=false,dockDetails:(@Composable (Long,Long)->Unit)?=null){
+@Composable private fun PrestigeTimeline(player:ExoPlayer,expanded:Boolean,modifier:Modifier,onDragging:(Boolean)->Unit,reserveDockSpace:Boolean=false,previewPoster:String?=null,dockDetails:(@Composable (Long,Long)->Unit)?=null){
     var position by remember(player){mutableLongStateOf(player.currentPosition.coerceAtLeast(0))}
     var duration by remember(player){mutableLongStateOf(player.duration.coerceAtLeast(0))}
     var buffered by remember(player){mutableLongStateOf(player.bufferedPosition.coerceAtLeast(0))}
@@ -591,6 +613,12 @@ private fun timeLabel(ms:Long):String {
     val shown by animateFloatAsState(if(dragging)draft else fraction,animationSpec=if(reduced||dragging)snap() else tween(180,easing=LinearEasing),label="Cinema progress")
     val silver=AddisCinema.accent
     Column(modifier){
+        if(dragging&&expanded){
+            Row(Modifier.align(Alignment.CenterHorizontally).background(Color(0xE8101318),RoundedCornerShape(10.dp)).padding(6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(previewPoster!=null)AsyncImage(model=posterModel(previewPoster,160,240),contentDescription="Series artwork",modifier=Modifier.size(width=34.dp,height=50.dp).clip(RoundedCornerShape(5.dp)),contentScale=ContentScale.Crop)
+                Column{Text(timeLabel(current),color=Color.White,style=AddisType.subtitle);Text("Seek position",color=AddisCinema.muted,style=AddisType.caption)}
+            }
+        }
         if(dockDetails==null&&(expanded||reserveDockSpace)){
             val timeAlpha by animateFloatAsState(if(expanded)1f else 0f,animationSpec=if(reduced)snap() else tween(180),label="Timeline timestamps")
             Row(Modifier.fillMaxWidth().graphicsLayer{alpha=timeAlpha}.then(if(expanded)Modifier else Modifier.clearAndSetSemantics{}),
