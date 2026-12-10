@@ -1803,6 +1803,22 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     val originBlocked=LocalOriginPlaybackBlocked.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
     // Stable episode identity survives refreshed or signed playback URLs.
+    var captionLanguage by remember{mutableStateOf(preferences.getString("cinema_caption_language","").orEmpty())}
+    var captionSize by remember{mutableStateOf(preferences.getString("cinema_caption_size","Standard").orEmpty())}
+    var captionBackground by remember{mutableStateOf(preferences.getString("cinema_caption_background","Soft").orEmpty())}
+    var backgroundAudio by remember{mutableStateOf(preferences.getBoolean("cinema_background_audio",false))}
+    DisposableEffect(preferences){
+        val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,k->
+            when(k){
+                "cinema_caption_language"->captionLanguage=preferences.getString(k,"").orEmpty()
+                "cinema_caption_size"->captionSize=preferences.getString(k,"Standard").orEmpty()
+                "cinema_caption_background"->captionBackground=preferences.getString(k,"Soft").orEmpty()
+                "cinema_background_audio"->backgroundAudio=preferences.getBoolean(k,false)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose{preferences.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
     val positionKey = remember(episodeKey) { "position_" + episodeKey }
     var signaturePending by remember(episodeKey) { mutableStateOf(CinemaSignaturePolicy.shouldPlay(episodeNumber,preferences.getLong(positionKey,0L),signatureConsumed)) }
     val introBlocked=originBlocked||signaturePending
@@ -1846,7 +1862,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             .setBufferDurationsMs(
                 if (metered) 18_000 else 25_000,
                 if (metered) 45_000 else 60_000,
-                1_000, // start quickly at a conservative rendition
+                CinemaBatchPolicy.startupBufferMs(metered), // adaptive startup runway
                 4_000  // recover with more playable runway
             )
             .setTargetBufferBytes(PlaybackPolicy.targetBufferBytes(metered))
@@ -1864,7 +1880,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 spec.withAdditionalHeaders(mapOf("Authorization" to auth))
             }
         }else CacheDataSource.Factory().setCache(StreamCache.get(context)).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context.applicationContext)
             .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
             .setMediaSourceFactory(DefaultMediaSourceFactory(mediaFactory))
             .setTrackSelector(trackSelector)
@@ -1886,10 +1902,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     LaunchedEffect(player, playbackSpeed) {
         player.setPlaybackSpeed(playbackSpeed)
     }
-    LaunchedEffect(player, subtitlesEnabled) {
+    LaunchedEffect(player, subtitlesEnabled,captionLanguage) {
         val selector = player.trackSelector as? DefaultTrackSelector
         selector?.setParameters(
-            selector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesEnabled)
+            selector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesEnabled).setPreferredTextLanguage(captionLanguage.takeIf{it.isNotBlank()})
         )
     }
     // React to Wi-Fi/mobile handover without replacing the player or losing
@@ -1903,13 +1919,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         val bitrateLimit = PlaybackPolicy.resilientBitrate(quality, isMetered, warming, recovering)
         selector?.setParameters(selector.buildUponParameters().setMaxVideoBitrate(bitrateLimit))
     }
-    LaunchedEffect(player, buffering) {
+    LaunchedEffect(player, buffering,isMetered) {
         if (buffering) {
             delay(2_500L)
             if (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) recovering = true
         } else {
             var stableMs = 0L
-            while (stableMs < 12_000L) {
+            while (stableMs < CinemaBatchPolicy.stableUpgradeMs(isMetered,recovering)) {
                 delay(1_000L)
                 if (player.isPlaying) stableMs += 1_000L else stableMs = 0L
             }
@@ -1952,15 +1968,25 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     var resumeAfterIntro by remember(player){mutableStateOf(introBlocked)}
     LaunchedEffect(pipMode){inForeground=pipMode||lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}
+    // Session exists only for opt-in, non-protected playback and is torn down before release.
+    val audioAllowed=backgroundAudio&&!protectedMedia&&!introBlocked&&!externalOverlayOpen
+    DisposableEffect(player,audioAllowed){
+        if(audioAllowed&&lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)){
+            CinemaAudioBridge.attach(context.applicationContext,player)
+        }
+        onDispose{CinemaAudioBridge.detach(context.applicationContext,player)}
+    }
+    val keepBackgroundAudio=audioAllowed&&CinemaAudioBridge.readyPlayer===player
+    val latestBackgroundAudio by rememberUpdatedState(keepBackgroundAudio)
     LaunchedEffect(signaturePending,inForeground){
         if(signaturePending&&!inForeground){onSignatureConsumed();signaturePending=false}
     }
     // A returning reveal is an opaque, input-blocking overlay; retain the player and resume intent.
-    LaunchedEffect(player,introBlocked,inForeground,playbackError){
-        if(introBlocked||!inForeground){
+    LaunchedEffect(player,introBlocked,inForeground,playbackError,keepBackgroundAudio){
+        if(introBlocked||(!inForeground&&!keepBackgroundAudio)){
             if(player.playWhenReady&&player.playbackState!=Player.STATE_ENDED)resumeAfterIntro=true
             player.pause()
-        }else if(resumeAfterIntro&&!playbackError){
+        }else if(inForeground&&resumeAfterIntro&&!playbackError){
             resumeAfterIntro=false
             if(player.playbackState!=Player.STATE_ENDED)player.play()
         }
@@ -1993,8 +2019,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     // Persist a short-drama resume point even when Android terminates the process
     // without delivering an activity stop or a Compose disposal callback.
-    LaunchedEffect(player, positionKey, inForeground) {
-        while (inForeground) {
+    LaunchedEffect(player, positionKey, inForeground,keepBackgroundAudio) {
+        while (inForeground||keepBackgroundAudio) {
             delay(5_000L)
             if (player.isPlaying && player.playbackState != Player.STATE_ENDED) {
                 val position = player.currentPosition
@@ -2159,11 +2185,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
                 Lifecycle.Event.ON_STOP -> {
                     inForeground = latestPip || (android.os.Build.VERSION.SDK_INT>=26 && activity.isInPictureInPictureMode)
-                    if(!inForeground&&player.playWhenReady&&!completed)resumeAfterIntro=true
+                    if(!inForeground&&!latestBackgroundAudio&&player.playWhenReady&&!completed)resumeAfterIntro=true
                     if (!completed && player.currentPosition > 0L) {
                         preferences.edit().putLong(positionKey, player.currentPosition).apply()
                     }
-                    if(!inForeground)player.pause()
+                    if(!inForeground&&!latestBackgroundAudio)player.pause()
                 }
                 else -> Unit
             }
@@ -2176,6 +2202,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             player.removeListener(listener)
+            CinemaAudioBridge.detach(context.applicationContext,player)
             player.release()
         }
     }
@@ -2197,7 +2224,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             update = { view ->
                 if (view.player !== player) view.player = player
                 view.resizeMode = if (fillVideo) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
-                view.subtitleView?.setBottomPaddingFraction(subtitleBottomInset)
+                view.subtitleView?.apply{
+                    setBottomPaddingFraction(subtitleBottomInset)
+                    setFractionalTextSize(CinemaBatchPolicy.captionFraction(captionSize))
+                    setStyle(androidx.media3.ui.CaptionStyleCompat(android.graphics.Color.WHITE,CinemaBatchPolicy.captionBackground(captionBackground),android.graphics.Color.TRANSPARENT,androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,android.graphics.Color.BLACK,null))
+                }
                 view.keepScreenOn = inForeground && !playbackEnded && !playbackError
             },
             modifier = Modifier.fillMaxSize()

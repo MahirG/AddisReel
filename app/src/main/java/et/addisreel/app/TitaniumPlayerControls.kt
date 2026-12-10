@@ -277,6 +277,12 @@ private fun timeLabel(ms:Long):String {
     val context=LocalContext.current
     val activity=remember(context){cinemaActivity(context)}
     val audio=remember(context){context.getSystemService(Context.AUDIO_SERVICE) as AudioManager}
+    val cinemaPrefs=remember(context){context.getSharedPreferences("addisreel_playback",Context.MODE_PRIVATE)}
+    var captionLanguage by remember{mutableStateOf(cinemaPrefs.getString("cinema_caption_language","").orEmpty())}
+    var captionSize by remember{mutableStateOf(cinemaPrefs.getString("cinema_caption_size","Standard").orEmpty())}
+    var captionBackground by remember{mutableStateOf(cinemaPrefs.getString("cinema_caption_background","Soft").orEmpty())}
+    var backgroundAudio by remember{mutableStateOf(cinemaPrefs.getBoolean("cinema_background_audio",false))}
+    var textTracks by remember(player){mutableStateOf(player.currentTracks.groups.filter{it.type==androidx.media3.common.C.TRACK_TYPE_TEXT}.flatMap{group->(0 until group.length).mapNotNull{group.getTrackFormat(it).language}}.distinct())}
     var adjusting by remember(player){mutableStateOf(false)}
     var levelHud by remember(player){mutableStateOf<PrestigePolicy.Adjustment?>(null)}
     var levelValue by remember(player){mutableFloatStateOf(0f)}
@@ -308,14 +314,20 @@ private fun timeLabel(ms:Long):String {
     fun interact(){visible=true;interaction++}
     val latestNext by rememberUpdatedState(onNext)
     val latestPrevious by rememberUpdatedState(onPrevious)
+    val latestMinimize by rememberUpdatedState(onCinema)
     val currentTap by rememberUpdatedState({
         if(PrestigePolicy.canTogglePlayback(modalOpen,dragging||adjusting,loading,ended,canTogglePlayback)){
             if(player.playWhenReady)player.pause() else player.play()
             interact()
         }
     })
-    val currentDoubleTap by rememberUpdatedState({
-        if(PrestigePolicy.acceptDoubleTap(modalOpen,dragging||adjusting,loading,ended,seriesId.isNotBlank(),social.likeBusy,social.summary?.liked==true)){
+    val currentDoubleTap by rememberUpdatedState<(Float)->Unit>({ fraction ->
+        val delta=CinemaBatchPolicy.seekDelta(fraction)
+        if(delta!=0L){
+            if(!modalOpen&&!dragging&&!adjusting&&!loading&&!ended&&player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)&&player.duration>0){
+                player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,delta));interact()
+            }
+        }else if(PrestigePolicy.acceptDoubleTap(modalOpen,dragging||adjusting,loading,ended,seriesId.isNotBlank(),social.likeBusy,social.summary?.liked==true)){
             burst++
             action("like",true)
         }
@@ -326,6 +338,7 @@ private fun timeLabel(ms:Long):String {
                 playing=player.isPlaying
                 wantsPlayback=player.playWhenReady
                 canTogglePlayback=player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)
+                textTracks=player.currentTracks.groups.filter{it.type==androidx.media3.common.C.TRACK_TYPE_TEXT}.flatMap{group->(0 until group.length).mapNotNull{group.getTrackFormat(it).language}}.distinct()
             }
             override fun onVideoSizeChanged(videoSize:androidx.media3.common.VideoSize){
                 resolution=minOf(videoSize.width,videoSize.height)
@@ -359,7 +372,7 @@ private fun timeLabel(ms:Long):String {
             onSubtitleInset(geometry.subtitleInset)
         }
         Box(Modifier.matchParentSize().semantics{contentDescription=if(wantsPlayback)"Pause movie" else "Play movie";role=Role.Button;onClick{currentTap();true}}
-            .pointerInput(player,seriesId,episode){detectTapGestures(onTap={currentTap()},onDoubleTap={currentDoubleTap()})}
+            .pointerInput(player,seriesId,episode){detectTapGestures(onTap={currentTap()},onDoubleTap={point->currentDoubleTap(point.x/size.width.coerceAtLeast(1))})}
             .pointerInput(player,seriesId,episode,publishedNumbers,modalOpen,loading,ended,activity,audio,volumeBottom){
                 if(modalOpen||loading||ended)return@pointerInput
                 try{
@@ -410,7 +423,8 @@ private fun timeLabel(ms:Long):String {
                                 update(delta)
                             }
                             if(completed&&axis==PrestigePolicy.Adjustment.EPISODE){
-                                when(PrestigePolicy.episodeStep(total,110.dp.toPx(),ordinal,publishedNumbers.size)){
+                                if(cinema&&CinemaBatchPolicy.shouldMinimize(total,110.dp.toPx()))latestMinimize()
+                                else when(PrestigePolicy.episodeStep(total,110.dp.toPx(),ordinal,publishedNumbers.size)){
                                     1->latestNext()
                                     -1->latestPrevious()
                                 }
@@ -501,6 +515,24 @@ private fun timeLabel(ms:Long):String {
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")},colors=originChipColors())}}
                 HorizontalDivider(color=Color(0xFF394555))
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Subtitles",Modifier.weight(1f));Switch(checked=subtitles,onCheckedChange={onSubtitles()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
+                if(subtitles){
+                    Text(if(textTracks.isEmpty())"Subtitle languages depend on available movie tracks." else "Available tracks: "+textTracks.joinToString(", "),style=AddisType.caption,color=AddisCinema.muted)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("" to "Auto","am" to "አማርኛ","om" to "Afaan Oromoo","en" to "English").forEach{(code,label)->
+                            FilterChip(selected=captionLanguage==code,onClick={captionLanguage=code;cinemaPrefs.edit().putString("cinema_caption_language",code).apply()},label={Text(label)},colors=originChipColors())
+                        }
+                    }
+                    Text("Caption size",style=AddisType.caption,color=AddisCinema.muted)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("Small","Standard","Large").forEach{mode->FilterChip(selected=captionSize==mode,onClick={captionSize=mode;cinemaPrefs.edit().putString("cinema_caption_size",mode).apply()},label={Text(mode)},colors=originChipColors())}
+                    }
+                    Text("Caption background",style=AddisType.caption,color=AddisCinema.muted)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("Clear","Soft","Solid").forEach{mode->FilterChip(selected=captionBackground==mode,onClick={captionBackground=mode;cinemaPrefs.edit().putString("cinema_caption_background",mode).apply()},label={Text(mode)},colors=originChipColors())}
+                    }
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Background audio",Modifier.weight(1f));Switch(checked=backgroundAudio,onCheckedChange={backgroundAudio=it;cinemaPrefs.edit().putBoolean("cinema_background_audio",it).apply()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
+                Text("For eligible movies only. Playback stops when you close the player.",style=AddisType.caption,color=AddisCinema.muted)
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
                 HorizontalDivider(color=Color(0xFF394555))

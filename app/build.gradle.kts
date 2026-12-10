@@ -1,6 +1,6 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android { namespace = "et.addisreel.app"; compileSdk = 35
- defaultConfig { applicationId = "et.addisreel.app"; minSdk = 24; targetSdk = 35; versionCode = 105; versionName = "8.5.0" }
+ defaultConfig { applicationId = "et.addisreel.app"; minSdk = 24; targetSdk = 35; versionCode = 110; versionName = "8.8.0" }
  signingConfigs {
   create("production") {
    val keystorePath = System.getenv("ADDISREEL_KEYSTORE_PATH")
@@ -37,6 +37,7 @@ dependencies {
  implementation("androidx.media3:media3-datasource:1.5.1")
  implementation("androidx.media3:media3-database:1.5.1")
  implementation("androidx.media3:media3-ui:1.5.1")
+ implementation("androidx.media3:media3-session:1.5.1")
  implementation("androidx.core:core-ktx:1.15.0")
  implementation("androidx.core:core-splashscreen:1.0.1")
  testImplementation("junit:junit:4.13.2")
