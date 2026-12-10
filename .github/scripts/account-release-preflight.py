@@ -1,0 +1,108 @@
+"""Live preflight: never print passwords, provider tokens, keys or response bodies."""
+import json
+import os
+import secrets
+import sys
+import urllib.request
+import urllib.error
+
+ROOT = "https://addisreel-catalog.eddieaman475.workers.dev"
+PROVIDER = "https://plouhhhdmxtpcacgvhhm.supabase.co"
+UPDATES = "https://addisreel-updates.eddieaman475.workers.dev"
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+opener = urllib.request.build_opener(NoRedirect())
+
+def call(base, path, method="GET", body=None, headers=None):
+    if base not in (ROOT, PROVIDER, UPDATES):
+        raise RuntimeError("Unapproved service")
+    req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), method=method,
+        headers={"Accept":"application/json","Content-Type":"application/json",**(headers or {})})
+    try:
+        with opener.open(req, timeout=25) as res:
+            raw = res.read(2_000_001)
+            return res.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except Exception:
+        raise RuntimeError("Service unavailable: " + path.split("?")[0]) from None
+
+def check(condition, label):
+    if not condition:
+        raise RuntimeError("FAIL " + label)
+    print("PASS " + label, flush=True)
+
+status, health = call(ROOT, "/health/ready")
+check(status == 200 and health.get("status") == "ok", "catalog readiness")
+status, catalog = call(ROOT, "/v1/catalog")
+check(status == 200 and isinstance(catalog.get("series"), list), "public catalog")
+status, manifest = call(UPDATES, "/v1/latest")
+check(status == 200 and isinstance(manifest.get("versionCode"),int) and 104 <= manifest["versionCode"] < 117, "non-downgrade release readiness")
+print("Current production version:", manifest.get("version"), flush=True)
+status, config = call(ROOT, "/v1/viewer/supabase/config")
+check(status == 200 and config.get("url") == PROVIDER and config.get("publishableKey","").startswith("sb_publishable_"), "pinned email provider")
+for path in ("/v1/viewer/supabase/me","/v1/viewer/account","/v1/viewer/library"):
+    status, _ = call(ROOT, path)
+    check(status == 401, "anonymous private route rejected: " + path)
+    status, _ = call(ROOT, path, headers={"Authorization":"Bearer ar1." + "0"*64})
+    check(status == 401, "invalid session rejected: " + path)
+
+email = os.environ.get("ADDISREEL_SMOKE_EMAIL","").strip()
+password = os.environ.get("ADDISREEL_SMOKE_PASSWORD","")
+if not email or not password:
+    if "--require-account" in sys.argv:
+        raise RuntimeError("Dedicated verified smoke viewer secrets are not configured")
+    print("BLOCKED: positive sign-in and renewal test needs a dedicated verified smoke viewer.")
+else:
+    key = secrets.token_hex(32)
+    app_auth = {"Authorization":"Bearer ar1."+key}
+    provider_headers = {"apikey":config["publishableKey"]}
+    access = None
+    try:
+        status, session = call(PROVIDER,"/auth/v1/token?grant_type=password","POST",{"email":email,"password":password},provider_headers)
+        access, refresh = session.get("access_token"), session.get("refresh_token")
+        check(status == 200 and bool(access) and bool(refresh), "password sign-in without OTP")
+        def exchange(access_token):
+            status, result = call(ROOT,"/v1/viewer/supabase/exchange","POST",{},{"Authorization":"Bearer "+access_token,"X-AddisReel-Session":key})
+            check(status==200 and result.get("ok") and result.get("expiresIn",0)>0, "app session exchange")
+            status, result = call(ROOT,"/v1/viewer/supabase/me",headers=app_auth)
+            check(status==200 and result.get("authenticated") is True,"verified viewer session")
+            status, _ = call(ROOT,"/v1/viewer/library",headers=app_auth)
+            check(status==200,"private library")
+        exchange(access)
+        status, session = call(PROVIDER,"/auth/v1/token?grant_type=refresh_token","POST",{"refresh_token":refresh},provider_headers)
+        access = session.get("access_token")
+        check(status==200 and bool(access) and bool(session.get("refresh_token")),"silent provider renewal")
+        exchange(access)
+    finally:
+        call(ROOT,"/v1/viewer/logout","POST",headers=app_auth)
+        if access:
+            call(PROVIDER,"/auth/v1/logout?scope=local","POST",headers={**provider_headers,"Authorization":"Bearer "+access})
+    status, _ = call(ROOT,"/v1/viewer/account",headers=app_auth)
+    check(status==401,"app session revoked after sign-out")
+
+if "--require-social" in sys.argv:
+    import re
+    checked = False
+    for story in catalog["series"][:10]:
+        sid = story.get("id","")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}",sid):
+            continue
+        numbers = story.get("episodeNumbers") or story.get("publishedEpisodes") or [1]
+        for number in numbers[:5] if isinstance(numbers,list) else [1]:
+            if not isinstance(number,int) or not 1<=number<=999999:
+                continue
+            path = f"/v1/social/{sid}/{number}"
+            status, _ = call(ROOT,path)
+            if status!=200:
+                continue
+            # Invalid mutation body cannot create a like even on old backend.
+            status, _ = call(ROOT,path+"/like","PUT",{},{"Authorization":"Bearer "+secrets.token_hex(32)})
+            check(status==401,"guest social write denied by live backend")
+            checked = True
+            break
+        if checked: break
+    check(checked,"public episode available for social authorization probe")

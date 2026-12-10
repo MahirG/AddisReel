@@ -1,0 +1,22 @@
+name: 9.4.1 live release preflight
+on:
+  push:
+    branches: [feature/addisreel-v941-account-recovery]
+    paths:
+      - '.github/workflows/v941-live-preflight.yml'
+      - '.github/scripts/account-release-preflight.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: production-updates
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check live provider and release readiness
+        env:
+          ADDISREEL_SMOKE_EMAIL: ${{ secrets.ADDISREEL_SMOKE_EMAIL }}
+          ADDISREEL_SMOKE_PASSWORD: ${{ secrets.ADDISREEL_SMOKE_PASSWORD }}
+        run: python3 .github/scripts/account-release-preflight.py
