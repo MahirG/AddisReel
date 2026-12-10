@@ -80,8 +80,10 @@ internal object ViewerAccountApi {
         check(prefs(c).edit().putString("email_session",seal(JSONObject().put("refresh",p.refresh).put("key",p.key).put("email",p.email).put("expiresAt",p.expiresAt).toString())).commit())
     }
     @Synchronized internal fun clearEmailSession(c:Context){
-        check(prefs(c).edit().remove("email_session").remove("session").commit())
+        check(prefs(c).edit().remove("email_session").remove("session").remove("signout_pending").commit())
     }
+    @Synchronized internal fun signOutPending(c:Context):Boolean=prefs(c).getBoolean("signout_pending",false)
+    @Synchronized internal fun markSignOutPending(c:Context){check(prefs(c).edit().putBoolean("signout_pending",true).commit())}
     internal fun emailSessionCandidate():String=randomKey()
     suspend fun installEmailSession(c:Context,key:String):Boolean=withContext(Dispatchers.IO){
         require(format.matches(key))
@@ -109,7 +111,7 @@ internal object ViewerAccountApi {
         val auth=authorization(c)
         val code=if(auth==null)200 else request("/v1/viewer/logout","POST",auth)
         // Clear both credentials in one commit before observers switch the account UI.
-        if(code in 200..299)synchronized(this@ViewerAccountApi){check(prefs(c).edit().remove("session").remove("email_session").commit())}
+        if(code in 200..299)synchronized(this@ViewerAccountApi){check(prefs(c).edit().remove("session").remove("email_session").remove("signout_pending").commit())}
         code
     }
 }

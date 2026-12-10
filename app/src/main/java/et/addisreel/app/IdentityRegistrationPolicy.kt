@@ -39,5 +39,7 @@ internal object IdentityRegistrationPolicy {
         status>=500 -> "Verification service unavailable. Try again."
         else -> "Code not accepted. Check the latest email or request a new code."
     }
+    fun terminalRefreshFailure(status:Int,code:String):Boolean =
+        status==401 || (status in 400..403 && code in setOf("refresh_token_not_found","refresh_token_already_used","session_not_found","session_expired","invalid_grant","user_not_found","user_banned","bad_jwt"))
     fun validPassword(password:String,confirmation:String)=password.length>=MIN_PASSWORD&&password.length<=128&&password==confirmation&&password.isNotBlank()
 }

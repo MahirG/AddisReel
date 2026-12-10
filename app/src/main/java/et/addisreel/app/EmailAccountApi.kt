@@ -57,12 +57,13 @@ internal object EmailAccountApi {
     }
     suspend fun renew(c:Context):Boolean=withContext(Dispatchers.IO){
         sessionMutex.withLock{
+            if(ViewerAccountApi.signOutPending(c))return@withLock false
             val p=ViewerAccountApi.emailSession(c)?:return@withLock false
             if(p.expiresAt>nowSeconds()+180&&ViewerAccountApi.authorization(c)=="Bearer ar1."+p.key)return@withLock true
             val apiKey=config()?:return@withLock false
             val r=request(provider+"/auth/v1/token?grant_type=refresh_token",JSONObject().put("refresh_token",p.refresh),apiKey=apiKey)
             if(r.status!=200){
-                if(r.status==400||r.status==401||r.status==403)ViewerAccountApi.clearEmailSession(c)
+                if(IdentityRegistrationPolicy.terminalRefreshFailure(r.status,r.body.optString("error_code").ifBlank{r.body.optString("error")}))ViewerAccountApi.clearEmailSession(c)
                 return@withLock false
             }
             val refresh=r.body.optString("refresh_token")
@@ -75,6 +76,7 @@ internal object EmailAccountApi {
         }
     }
     suspend fun email(c:Context):String?=withContext(Dispatchers.IO){
+        if(ViewerAccountApi.signOutPending(c))return@withContext ViewerAccountApi.emailSession(c)?.email?:"Pending sign-out"
         renew(c)
         val token=ViewerAccountApi.authorization(c)?:return@withContext null
         val r=request(origin+"me",auth=token)
@@ -82,7 +84,30 @@ internal object EmailAccountApi {
     }
     suspend fun logout(c:Context):Boolean=withContext(Dispatchers.IO){
         sessionMutex.withLock{
+            if(ViewerAccountApi.pending(c)!=null)return@withLock false
+            val p=ViewerAccountApi.emailSession(c)
+            if(p!=null){
+                ViewerAccountApi.markSignOutPending(c)
+                val key=config()?:return@withLock false
+                val refreshed=request(provider+"/auth/v1/token?grant_type=refresh_token",JSONObject().put("refresh_token",p.refresh),apiKey=key)
+                if(refreshed.status==200){
+                    val refresh=refreshed.body.optString("refresh_token")
+                    val access=refreshed.body.optString("access_token")
+                    if(refresh.isBlank()||access.isBlank())return@withLock false
+                    ViewerAccountApi.saveEmailSession(c,p.copy(refresh=refresh))
+                    val revoked=request(provider+"/auth/v1/logout?scope=local",auth="Bearer "+access,apiKey=key,method="POST")
+                    if(revoked.status !in 200..299)return@withLock false
+                }else if(!IdentityRegistrationPolicy.terminalRefreshFailure(refreshed.status,refreshed.body.optString("error_code").ifBlank{refreshed.body.optString("error")}))return@withLock false
+            }
             ViewerAccountApi.logout(c) in 200..299
+        }
+    }
+    suspend fun accessState(c:Context):String=withContext(Dispatchers.IO){
+        when{
+            ViewerAccountApi.signOutPending(c)->"signout"
+            ViewerAccountApi.pending(c)!=null->"legacy"
+            ViewerAccountApi.emailSession(c)!=null->"session"
+            else->"guest"
         }
     }
     private suspend fun finishSession(c:Context,address:String,r:Reply):Reply{
@@ -97,7 +122,8 @@ internal object EmailAccountApi {
     }
     suspend fun passwordSignIn(c:Context,email:String,password:String):Reply=withContext(Dispatchers.IO){
         val address=email.trim().lowercase(Locale.ROOT)
-        if(OwnerSession.isOwnerEmail(address)||password.isBlank()||!address.contains("@"))return@withContext Reply(400,JSONObject())
+        if(ViewerAccountApi.signOutPending(c))return@withContext Reply(409,JSONObject().put("error","Finish signing out before signing in again."))
+        if(OwnerSession.isOwnerEmail(address)||password.isBlank()||!IdentityRegistrationPolicy.validEmail(address))return@withContext Reply(400,JSONObject())
         if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish backup-key recovery first."))
         val key=config()?:return@withContext unavailable()
         sessionMutex.withLock{
@@ -122,16 +148,21 @@ internal object EmailAccountApi {
         else Reply(if(r.status==429)429 else if(r.status in 400..499)400 else 503,JSONObject())
     }
     // Held only in composition memory; never persisted or logged.
-    internal class VerifiedCode(val email:String, val access:String, val expiresAt:Long)
+    internal class VerifiedCode(val email:String,val access:String,val refresh:String,val expiresAt:Long)
     internal class VerificationResult(val verified:VerifiedCode?=null,val message:String="",val recoveryRequired:Boolean=false)
     suspend fun verifyCode(c:Context,challenge:String,code:String):VerificationResult=withContext(Dispatchers.IO){
+        if(ViewerAccountApi.signOutPending(c))return@withContext VerificationResult(message="Finish signing out before verifying another account.")
         if(ViewerAccountApi.pending(c)!=null)return@withContext VerificationResult(message=IdentityRegistrationPolicy.verificationMessage(409,""),recoveryRequired=true)
         if(!IdentityRegistrationPolicy.validOtp(code))return@withContext VerificationResult(message="Enter the complete code from your latest email.")
         val apiKey=config()?:return@withContext VerificationResult(message="Account service unavailable. Try again.")
         val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge.trim().lowercase(Locale.ROOT)).put("token",code).put("type","email"),apiKey=apiKey)
         val access=r.body.optString("access_token")
         if(r.status!=200||access.isBlank())return@withContext VerificationResult(message=IdentityRegistrationPolicy.verificationMessage(if(r.status==200)503 else r.status,r.body.optString("error_code")))
-        VerificationResult(verified=VerifiedCode(challenge,access,nowSeconds()+r.body.optLong("expires_in",300).coerceIn(30,3600)))
+        val refresh=r.body.optString("refresh_token")
+        val user=r.body.optJSONObject("user")
+        if(refresh.isBlank()||user==null||user.optString("email").trim().lowercase(Locale.ROOT)!=challenge.trim().lowercase(Locale.ROOT)||user.optString("email_confirmed_at").isBlank()||user.isNull("email_confirmed_at")||user.optBoolean("is_anonymous"))
+            return@withContext VerificationResult(message="Email verification could not be confirmed. Request a new code.")
+        VerificationResult(verified=VerifiedCode(challenge,access,refresh,nowSeconds()+r.body.optLong("expires_in",300).coerceIn(30,3600)))
     }
     suspend fun finishVerifiedPassword(c:Context,verified:VerifiedCode,newPassword:String,profile:JSONObject?=null):Reply=withContext(Dispatchers.IO){
         if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))
@@ -142,10 +173,15 @@ internal object EmailAccountApi {
             val payload=JSONObject().put("password",newPassword)
             if(profile!=null)payload.put("data",profile)
             val update=request(provider+"/auth/v1/user",payload,auth="Bearer "+verified.access,apiKey=apiKey,method="PUT")
-            if(update.status !in 200..299)return@withLock Reply(update.status,JSONObject().put("error","Password could not be set. Check password requirements or request a fresh code."))
-            val login=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",verified.email).put("password",newPassword),apiKey=apiKey)
-            if(login.status!=200)return@withLock Reply(503,JSONObject().put("error","Password updated. Return to sign in with your new password."))
-            finishSession(c,verified.email,login)
+            if(update.status !in 200..299)return@withLock Reply(update.status,JSONObject().put("error",when(update.body.optString("error_code")){
+                "weak_password"->"Choose a stronger unique password (at least 8 characters)."
+                "same_password"->"This is your current password. Sign in with it, or choose a different password."
+                "reauthentication_needed","session_expired","session_not_found"->"Your verification session expired. Verify your email again."
+                else->"Password setup could not be confirmed. Try again, or sign in if it was already saved."
+            }))
+            // Reuse the provider-verified session after successful password update.
+            val session=Reply(200,JSONObject().put("access_token",verified.access).put("refresh_token",verified.refresh))
+            finishSession(c,verified.email,session)
         }
     }
 }

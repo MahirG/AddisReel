@@ -57,21 +57,31 @@ import kotlinx.coroutines.launch
     var code by remember{mutableStateOf("")}
     var viewerEmail by remember{mutableStateOf<String?>(null)}
     var legacyRecovery by remember{mutableStateOf(false)}
+    var checking by remember{mutableStateOf(true)}
+    var pendingSignOut by remember{mutableStateOf(false)}
     LaunchedEffect(Unit){
-        try{viewerEmail=EmailAccountApi.email(context)}catch(e:CancellationException){throw e}catch(_:Exception){}
+        try{
+            val state=EmailAccountApi.accessState(context)
+            pendingSignOut=state=="signout"
+            legacyRecovery=state=="legacy"
+            viewerEmail=EmailAccountApi.email(context)
+            if(state=="session"&&viewerEmail==null){restoreSession=true;message="Your saved session could not be confirmed. Restore sign-in or use your password."}
+            if(pendingSignOut){messageError=true;message="Sign-out was interrupted. Finish signing out before continuing."}
+        }catch(e:CancellationException){throw e}catch(_:Exception){messageError=true;message="Could not check your account. Try again or sign in."}
+        finally{checking=false}
     }
     fun action(label:String="Checking account…",block:suspend ()->Unit){
-        if(busy)return
+        if(busy||checking)return
         busy=true;busyLabel=label;message="";messageError=false;focus.clearFocus()
         scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){messageError=true;message="Could not connect. Check your internet and try again."}finally{busy=false}}
     }
     fun clearChallenge(){challenge=null;verified=null;code="";resendAt=0L;seconds=0;acknowledged=false}
-    val signedIn=ownerAuthorized||viewerEmail!=null
+    val signedIn=ownerAuthorized||viewerEmail!=null||pendingSignOut
     val red=Color(0xFFFF343B)
     val controlShape=RoundedCornerShape(15.dp)
     val fieldColors=OutlinedTextFieldDefaults.colors(focusedBorderColor=red,focusedLabelColor=Color(0xFFFF9398),cursorColor=red,unfocusedBorderColor=Color(0xFF626575),focusedContainerColor=Color(0xFF171922),unfocusedContainerColor=Color(0xFF171922))
     val primaryColors=ButtonDefaults.buttonColors(containerColor=Color(0xFFC91D2B),contentColor=Color.White,disabledContainerColor=Color(0xFF37343E),disabledContentColor=Color(0xFFB4AFBC))
-    if(busy)AccountBrandProgress(busyLabel)
+    if(busy||checking)AccountBrandProgress(if(checking)"Checking your account…" else busyLabel)
     Surface(color=Color(0xD9101318),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth(),border=androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(alpha=.10f))){
         Column(Modifier.padding(horizontal=16.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -82,11 +92,11 @@ import kotlinx.coroutines.launch
                 }
             }
             if(signedIn){
-                Button(onClick=onAuthenticated,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Continue")}
-                OutlinedButton(enabled=!busy,onClick={action{
+                Button(enabled=!busy&&!checking&&!pendingSignOut,onClick=onAuthenticated,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Continue")}
+                OutlinedButton(enabled=!busy&&!checking,onClick={action("Signing you out…"){
                     val ok=if(ownerAuthorized)OwnerSession.signOut() else EmailAccountApi.logout(context)
-                    if(ok){if(ownerAuthorized)onOwnerChanged(false) else {viewerEmail=null;onViewerChanged()};message="Signed out."}
-                    else message="Sign-out could not be confirmed. Retry."
+                    if(ok){pendingSignOut=false;if(ownerAuthorized)onOwnerChanged(false) else {viewerEmail=null;onViewerChanged()};message="Signed out."}
+                    else{pendingSignOut=EmailAccountApi.accessState(context)=="signout";messageError=true;message="Sign-out could not be confirmed. Retry to finish securely."}
                 }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape){Icon(Icons.Outlined.ExitToApp,null,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Sign out")}
             }else{
                 Row(Modifier.fillMaxWidth().clip(controlShape).background(Color(0xFF20222C)).selectableGroup().padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -138,10 +148,11 @@ import kotlinx.coroutines.launch
 
                         Text("Verify your email once, then set a password for future sign-ins.",style=AddisType.caption,color=AddisColors.textSecondary)
                         Button(enabled=!busy&&seconds==0&&(if(mode=="create")IdentityRegistrationPolicy.validDetails(firstName,fatherName,grandfatherName,email,phone) else IdentityRegistrationPolicy.validEmail(email)),onClick={action("Sending verification code…"){
+                            if(EmailAccountApi.accessState(context)=="legacy"){legacyRecovery=true;messageError=true;message="Finish pending backup-key recovery before requesting a code.";return@action}
                             val reply=EmailAccountApi.start(email,mode=="create")
                             val id=reply.body.optString("challengeId")
                             if(reply.status==202&&id==email.trim().lowercase(java.util.Locale.ROOT)){challenge=id;resendAt=android.os.SystemClock.elapsedRealtime()+60_000L;seconds=60;message="Enter the code sent to your email."}
-                            else message=if(reply.status==429)"Too many requests. Try later." else "Could not send a code. Check your email and try again."
+                            else{messageError=true;message=if(reply.status==429)"Too many requests. Try later." else "Could not send a code. Check your email and try again."}
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Send verification code")}
                         if(recovery)TextButton(onClick={recovery=false;message=""}){Text("Back to password sign-in")}
                     }
@@ -183,7 +194,7 @@ import kotlinx.coroutines.launch
                     if(verified!=null)TextButton(enabled=!busy,onClick={verified=null;code="";password="";confirmation="";message="Request a new code to verify again.";messageError=false}){Text("Verify again")}
                     TextButton(enabled=!busy,onClick={clearChallenge();password="";confirmation="";message=""}){Text("Change email")}
                 }
-                if(restoreSession)TextButton(enabled=!busy,onClick={action{
+                if(restoreSession)TextButton(enabled=!busy,onClick={action("Restoring your session…"){
                     if(EmailAccountApi.renew(context)){onViewerChanged();onAuthenticated()}else message="Could not restore session. Try password sign-in."
                 }}){Text("Restore sign-in")}
                 TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Continue as guest",color=AddisColors.textPrimary)}
