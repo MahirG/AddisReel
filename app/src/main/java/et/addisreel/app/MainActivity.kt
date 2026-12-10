@@ -5,6 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -109,7 +112,9 @@ private fun AddisReelApp() {
     val preferences = remember(context) { context.getSharedPreferences("addisreel_library", android.content.Context.MODE_PRIVATE) }
     var catalog by remember { mutableStateOf(previewCatalog) }
     var remoteCatalogAvailable by remember { mutableStateOf(false) }
-    var episodeUrl by remember { mutableStateOf<String?>(null) }
+    var resolvedEpisode by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var streamFailureKey by remember { mutableStateOf<String?>(null) }
+    var streamRetry by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var showEpisodes by remember { mutableStateOf(false) }
     var showFullDescription by remember { mutableStateOf(false) }
@@ -146,12 +151,28 @@ private fun AddisReelApp() {
             episode = preferences.getInt("episode_" + restored.title, 1).coerceIn(1, restored.episodes)
         }
     }
-    LaunchedEffect(selected.id, episode) {
-        episodeUrl = null
+    val streamKey = selected.id + "/" + episode
+    LaunchedEffect(streamKey, streamRetry) {
+        resolvedEpisode = null
+        streamFailureKey = null
         if (selected.id.isNotBlank()) {
-            episodeUrl = runCatching {
-                withContext(Dispatchers.IO) { fetchEpisodeStream(selected.id, episode) }
-            }.getOrNull()
+            val id = selected.id
+            val number = episode
+            for (attempt in 0..2) {
+                val url = try {
+                    withContext(Dispatchers.IO) { fetchEpisodeStream(id, number) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (url != null) {
+                    resolvedEpisode = streamKey to url
+                    break
+                }
+                if (attempt < 2) delay(1000L * (attempt + 1))
+                else streamFailureKey = streamKey
+            }
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
@@ -257,9 +278,11 @@ private fun AddisReelApp() {
                 when(tab) {
                     0 -> {
                         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF101016))) {
-                            val videoUrl = if (selected.id.isNotBlank()) episodeUrl else selected.url
+                            val videoUrl = if (selected.id.isNotBlank()) resolvedEpisode?.takeIf { it.first == streamKey }?.second else selected.url
                             if (videoUrl != null) {
-                                Video(videoUrl, selected.title + "_episode_" + episode)
+                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode,
+                                    onReload = { streamRetry++ },
+                                    onNext = if (episode < selected.episodes) { { selectEpisode(episode + 1) } } else null)
                             } else {
                                 Column(
                                     Modifier.align(Alignment.Center).fillMaxWidth()
@@ -283,8 +306,19 @@ private fun AddisReelApp() {
                                 ) {
                                     Icon(Icons.Default.Movie, null, Modifier.size(74.dp), tint=Gold)
                                     Spacer(Modifier.height(12.dp))
-                                    Text(if (selected.id.isBlank()) "Ethiopian stories. Coming soon." else "Preparing episode stream", color=Color.LightGray)
-                                    Text(if (selected.id.isBlank()) "Licensed episodes will play here" else "Check your connection if playback does not start",fontSize=12.sp,color=Color.Gray)
+                                    Text(when {
+                                        selected.id.isBlank() -> "Ethiopian stories. Coming soon."
+                                        streamFailureKey == streamKey -> "Episode unavailable"
+                                        else -> "Preparing episode stream"
+                                    }, color=Color.LightGray)
+                                    if (selected.id.isNotBlank() && streamFailureKey == streamKey) {
+                                        Text("Check your connection or try again.", fontSize=12.sp,color=Color.Gray)
+                                        TextButton(onClick = { streamFailureKey = null; streamRetry++ }) { Text("Retry stream") }
+                                    } else if (selected.id.isNotBlank()) {
+                                        CircularProgressIndicator(Modifier.size(24.dp), color=Gold, strokeWidth=2.dp)
+                                    } else {
+                                        Text("Licensed episodes will play here",fontSize=12.sp,color=Color.Gray)
+                                    }
                                     Spacer(Modifier.height(16.dp))
                                     Text("Swipe up for next episode · down for previous", fontSize=11.sp, color=Color.Gray)
                                 }
@@ -546,7 +580,7 @@ private fun AddisReelApp() {
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String) {
+@Composable private fun Video(url:String, episodeKey:String, onReload: () -> Unit, onNext: (() -> Unit)?) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val preferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
@@ -554,8 +588,14 @@ private fun AddisReelApp() {
         val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
         "position_" + bytes.joinToString("") { "%02x".format(it) } + "_" + episodeKey
     }
+    var dataSaver by remember { mutableStateOf(preferences.getBoolean("data_saver", false)) }
     val player = remember(url, episodeKey) {
-        ExoPlayer.Builder(context).build().apply {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15000, 35000, 1000, 2500)
+            .build()
+        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
+            if (dataSaver) trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(640, 640).setMaxVideoBitrate(850000).build()
             setMediaItem(MediaItem.fromUri(url))
             val savedPosition = preferences.getLong(positionKey, 0L)
             if (savedPosition > 0L) seekTo(savedPosition)
@@ -567,7 +607,36 @@ private fun AddisReelApp() {
     var buffering by remember(url, episodeKey) { mutableStateOf(true) }
     var playbackError by remember(url, episodeKey) { mutableStateOf(false) }
     var playbackEnded by remember(url, episodeKey) { mutableStateOf(false) }
-    DisposableEffect(player) {
+    var retryCount by remember(player) { mutableIntStateOf(0) }
+    var retryPending by remember(player) { mutableStateOf(false) }
+    var foreground by remember(player) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    var wasPlaying by remember(player) { mutableStateOf(true) }
+    LaunchedEffect(player, dataSaver) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setMaxVideoSize(if (dataSaver) 640 else Int.MAX_VALUE, if (dataSaver) 640 else Int.MAX_VALUE)
+            .setMaxVideoBitrate(if (dataSaver) 850000 else Int.MAX_VALUE).build()
+    }
+    LaunchedEffect(player, retryPending, foreground) {
+        if (retryPending && foreground) {
+            delay(1000L * retryCount)
+            if (foreground && retryPending) {
+                playbackError = false
+                buffering = true
+                retryPending = false
+                player.prepare()
+                player.playWhenReady = true
+            }
+        }
+    }
+    LaunchedEffect(player, foreground) {
+        while (foreground) {
+            delay(5000)
+            if (player.currentPosition > 0L && player.playbackState != Player.STATE_ENDED && player.isPlaying) {
+                preferences.edit().putLong(positionKey, player.currentPosition).apply()
+            }
+        }
+    }
+    DisposableEffect(player, lifecycleOwner) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
@@ -576,21 +645,35 @@ private fun AddisReelApp() {
             }
             override fun onPlayerError(error: PlaybackException) {
                 buffering = false
-                playbackError = true
+                val networkFailure = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                if (networkFailure && retryCount < 2 && player.playWhenReady) {
+                    retryCount++
+                    retryPending = true
+                    playbackError = false
+                } else {
+                    retryPending = false
+                    playbackError = true
+                }
             }
         }
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                if (player.currentPosition > 0L) {
+                foreground = false
+                wasPlaying = player.playWhenReady
+                if (player.currentPosition > 0L && player.playbackState != Player.STATE_ENDED) {
                     preferences.edit().putLong(positionKey, player.currentPosition).apply()
                 }
                 player.pause()
+            } else if (event == Lifecycle.Event.ON_START) {
+                foreground = true
+                if (wasPlaying && !playbackEnded && !playbackError && !retryPending) player.play()
             }
         }
         player.addListener(listener)
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
-            if (player.currentPosition > 0L) {
+            if (player.currentPosition > 0L && player.playbackState != Player.STATE_ENDED) {
                 preferences.edit().putLong(positionKey, player.currentPosition).apply()
             }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
@@ -608,15 +691,29 @@ private fun AddisReelApp() {
                     keepScreenOn = true
                 }
             },
+            update = { it.player = player },
             modifier = Modifier.fillMaxSize()
         )
-        if (buffering && !playbackError) {
-            CircularProgressIndicator(color = Gold)
+        TextButton(
+            onClick = {
+                dataSaver = !dataSaver
+                preferences.edit().putBoolean("data_saver", dataSaver).apply()
+            },
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp).background(Color(0xAA0C0C10), RoundedCornerShape(20.dp))
+        ) { Text(if (dataSaver) "Data Saver" else "Auto quality", color = Gold) }
+        if ((buffering || retryPending) && !playbackError) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Gold)
+                if (retryPending) Text("Reconnecting…", color = Color.White)
+            }
         }
         if (playbackEnded && !playbackError) {
-            Button(onClick = { player.seekTo(0); player.play(); playbackEnded = false }) {
-                Icon(Icons.Default.Replay, contentDescription = null)
-                Text("Replay episode")
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (onNext != null) Button(onClick = onNext) { Text("Next episode") }
+                Button(onClick = { player.seekTo(0); player.play(); playbackEnded = false }) {
+                    Icon(Icons.Default.Replay, contentDescription = null)
+                    Text("Replay episode")
+                }
             }
         }
         if (playbackError) {
@@ -624,11 +721,10 @@ private fun AddisReelApp() {
                 Text("Video couldn't load", color = Color.White)
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = {
-                    playbackError = false
-                    buffering = true
-                    player.prepare()
-                    player.playWhenReady = true
-                }) { Text("Try again") }
+                    retryCount = 0
+                    retryPending = false
+                    onReload()
+                }) { Text("Retry stream") }
             }
         }
     }
