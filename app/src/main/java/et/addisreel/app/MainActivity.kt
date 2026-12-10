@@ -393,8 +393,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     var premiumRequest by remember { mutableIntStateOf(0) }
     var settingsDestination by remember { mutableStateOf("home") }
     var showProfile by remember { mutableStateOf(false) }
+    var showAccountSignature by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
-    fun openSettings(destination:String){settingsDestination=destination;premiumSection=2;premiumRequest++;cinemaMode=false;tab=3;dockVisible=true}
+    fun openSettings(destination:String){if(destination=="account"){showAccountSignature=true;return};settingsDestination=destination;premiumSection=2;premiumRequest++;cinemaMode=false;tab=3;dockVisible=true}
     fun navigatePremium(section:Int) { settingsDestination="home";premiumSection=if(section==1&&!ownerAuthorized)2 else section; premiumRequest++; cinemaMode=false; tab=3; dockVisible=true }
     var discoverMood by remember { mutableStateOf("All") }
     var personalizedDiscovery by remember { mutableStateOf(preferences.getBoolean("personalized_discovery",true)) }
@@ -756,6 +757,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         )
     }
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
+        if(showAccountSignature){
+            androidx.compose.ui.window.Dialog(onDismissRequest={showAccountSignature=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
+                OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},onViewerChanged={},onGuest={showAccountSignature=false},onBack={showAccountSignature=false})
+            }
+        }
         if(showProfile){
             val profileStories=catalog.filter{it.id.isNotBlank()}.distinctBy{it.id}.map{drama->
                 PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory,publishedEpisodeMap[drama.id])
@@ -1075,7 +1081,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                     if (selected.id.isNotBlank() && streamLoading) {
                                         TitaniumMovieLoading()
                                     } else if(lockedEpisode) {
-                                        EpisodeUnlockPanel(seriesId=selected.id,title=selected.title,episode=episode,onRetry={prefetchedEpisode=null;streamRefresh+=1},onAccount={navigatePremium(2)},onBack={val previous=previousPublishedEpisode();if(previous!=null)selectEpisode(previous)else{cinemaMode=false;tab=1}})
+                                        EpisodeUnlockPanel(seriesId=selected.id,title=selected.title,episode=episode,onRetry={prefetchedEpisode=null;streamRefresh+=1},onAccount={openSettings("account")},onBack={val previous=previousPublishedEpisode();if(previous!=null)selectEpisode(previous)else{cinemaMode=false;tab=1}})
                                     } else {
                                         Icon(Icons.Default.Movie, null, Modifier.size(44.dp), tint=AddisCinema.accent)
                                         Spacer(Modifier.height(12.dp))
@@ -1424,7 +1430,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         PremiumExperience(onExplore = { tab = 1; clearDiscovery() }, initialSection=premiumSection, navigationRequest=premiumRequest,
                             autoplay=autoNextEnabled,onAutoplay={autoNextEnabled=it;preferences.edit().putBoolean("cinema_auto_next",it).apply()},
                             quality=videoQuality,onQuality={videoQuality=it;preferences.edit().putString("cinema_quality",it).apply()},
-                            subtitles=subtitlesEnabled,onSubtitles={subtitlesEnabled=it;preferences.edit().putBoolean("cinema_subtitles",it).apply()},ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},settingsDestination=settingsDestination,personalized=personalizedDiscovery,onPersonalized={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()},onClearHistory={confirmClearHistory=true})
+                            subtitles=subtitlesEnabled,onSubtitles={subtitlesEnabled=it;preferences.edit().putBoolean("cinema_subtitles",it).apply()},ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},settingsDestination=settingsDestination,personalized=personalizedDiscovery,onPersonalized={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()},onClearHistory={confirmClearHistory=true},onOpenAccount={openSettings("account")})
                     }
                 }
             }

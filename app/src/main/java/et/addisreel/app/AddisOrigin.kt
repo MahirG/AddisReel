@@ -117,22 +117,8 @@ private val originAmharic=OriginCopy(
         OriginAtmosphere(progress,if(introducing)time/3500f else .75f)
         if(accountMode!=null){
             BackHandler{accountMode=null}
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=12.dp),
-                horizontalAlignment=Alignment.CenterHorizontally){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    OutlinedIconButton(onClick={accountMode=null},modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.ArrowBack,copy.back,tint=Color.White)}
-                    Spacer(Modifier.weight(1f))
-                    OriginRibbon(Modifier.size(38.dp),1f)
-                }
-                Spacer(Modifier.height(18.dp))
-                OriginWordmark(1f,1f)
-                Spacer(Modifier.height(8.dp))
-                Text(if(language=="am")"ሰላም! እንኳን በደህና መጡ" else "Selam! Welcome to your cinema.",color=Color.White,fontSize=18.sp,textAlign=TextAlign.Center)
-                Spacer(Modifier.height(22.dp))
-                key(accountMode){AccountSignature(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},
-                    onViewerChanged={},onGuest={enterGuest()},initialMode=accountMode?:"signin",onAuthenticated={enterGuest()})}
-                Spacer(Modifier.height(16.dp))
-            }
+            key(accountMode){OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},
+                onViewerChanged={},onGuest={enterGuest()},initialMode=accountMode?:"signin",onAuthenticated={enterGuest()},onBack={accountMode=null})}
         }else if(introducing){
             BackHandler{finishIntro()}
             Column(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=24.dp).graphicsLayer{
@@ -211,6 +197,47 @@ private val originAmharic=OriginCopy(
                     }
                     TextButton(onClick={enterGuest()},modifier=Modifier.fillMaxWidth()){
                         Text(copy.guest,color=Color.White.copy(alpha=.85f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Shared Origin account surface, independent of Premium navigation and the appearance preference. */
+@Composable internal fun OriginAccountScreen(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,onViewerChanged:()->Unit,
+    onGuest:()->Unit,onBack:()->Unit,initialMode:String="signin",onAuthenticated:()->Unit={}){
+    val reduced=AddisMotion.isReduced()
+    val reveal=remember{Animatable(if(reduced)1f else 0f)}
+    LaunchedEffect(reduced){reveal.animateTo(1f,tween(if(reduced)0 else 300,easing=OriginEase))}
+    val p=AddisPalettes.Dark
+    CompositionLocalProvider(LocalAddisPalette provides p){
+        MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFFF9398),onPrimary=OriginBase,
+            primaryContainer=Color(0xFFC91D2B),onPrimaryContainer=Color.White,
+            background=OriginBase,onBackground=Color.White,surface=p.surface,onSurface=p.textPrimary,
+            surfaceVariant=p.elevated,onSurfaceVariant=p.textSecondary,outline=p.border,error=p.error,
+            surfaceTint=Color.Transparent),typography=AddisType.material){
+            Box(Modifier.fillMaxSize().background(OriginBase)){
+                OriginAtmosphere(.70f,.75f)
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
+                    .padding(horizontal=20.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                    Row(Modifier.widthIn(max=460.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.ArrowBack,"Back",tint=Color.White)}
+                        Spacer(Modifier.weight(1f))
+                        Text("ACCOUNT",style=AddisType.metadata,color=Color.White.copy(alpha=.75f),letterSpacing=1.8.sp)
+                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.size(48.dp))
+                    }
+                    Column(Modifier.widthIn(max=460.dp).fillMaxWidth().graphicsLayer{alpha=reveal.value;translationY=(1f-reveal.value)*8.dp.toPx()},
+                        horizontalAlignment=Alignment.CenterHorizontally){
+                        OriginRibbon(Modifier.size(66.dp),1f)
+                        OriginWordmark(1f,1f)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Every story. A new world.",color=Color.White.copy(alpha=.80f),fontSize=13.sp,lineHeight=16.sp,textAlign=TextAlign.Center)
+                        Spacer(Modifier.height(24.dp))
+                        AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged,onGuest,initialMode,onAuthenticated)
+                        Spacer(Modifier.height(16.dp))
+                        Text("Your cinema. Your control.",style=AddisType.caption,color=Color.White.copy(alpha=.70f))
                     }
                 }
             }

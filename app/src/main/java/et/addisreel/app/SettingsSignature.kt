@@ -21,7 +21,7 @@ internal fun SettingsSignature(
     autoplay:Boolean,onAutoplay:(Boolean)->Unit,
     quality:String,onQuality:(String)->Unit,
     subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,
-    initialPage:String="home",navigationRequest:Int=0,personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={}
+    initialPage:String="home",navigationRequest:Int=0,personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={},onOpenAccount:()->Unit
 ){
     var page by rememberSaveable { mutableStateOf(initialPage) }
     LaunchedEffect(navigationRequest,initialPage){page=initialPage}
@@ -36,8 +36,8 @@ internal fun SettingsSignature(
                 Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";"privacy"->"Privacy & security";"about"->"About AddisReel";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
-                "account"->AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged={accountRevision++},onGuest={page="home"})
-                "wallet"->WalletSignature(onAccount={page="account"},onReceipts={page="receipts"})
+                "account"->{LaunchedEffect(Unit){page="home";onOpenAccount()}}
+                "wallet"->WalletSignature(onAccount=onOpenAccount,onReceipts={page="receipts"})
                 "payment"->TitaniumCheckoutPanel()
                 "receipts"->key(accountRevision){PurchaseHistoryPanel()}
                 "appearance"->AddisAppearancePicker()
@@ -48,7 +48,7 @@ internal fun SettingsSignature(
                         SettingDivider()
                         SettingLink(Icons.Outlined.History,"Clear viewing history",onClick=onClearHistory)
                         SettingDivider()
-                        SettingLink(Icons.Outlined.Lock,"Account access & recovery",onClick={page="account"})
+                        SettingLink(Icons.Outlined.Lock,"Account access & recovery",onClick=onOpenAccount)
                     }
                     Text("Profile display names stay on this device. Connected viewing history and saved stories sync when online.",style=AddisType.caption,color=AddisColors.textSecondary)
                 }
@@ -62,7 +62,7 @@ internal fun SettingsSignature(
         }else{
             Text("Settings",style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.padding(start=2.dp,bottom=2.dp))
             SettingGroup{
-                SettingLink(Icons.Outlined.PersonOutline,"My account",onClick={page="account"},detail="Manage access")
+                SettingLink(Icons.Outlined.PersonOutline,"My account",onClick=onOpenAccount,detail="Manage access")
                 SettingDivider()
                 SettingLink(Icons.Outlined.SystemUpdate,"App updates",onClick={page="update"},detail=version)
             }
