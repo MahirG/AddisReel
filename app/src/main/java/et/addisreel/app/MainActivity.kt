@@ -1208,6 +1208,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                 discoverSort=="For You"->"For You"
                                 else->"Home"
                             }
+                            if(homeSearchExpanded || discoverQuery.isNotBlank()) {
                             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Row(Modifier.weight(1f).heightIn(min=48.dp).background(AddisColors.surface,RoundedCornerShape(15.dp)).border(1.dp,if(discoverQuery.isNotBlank())originAccent().copy(alpha=.65f) else AddisColors.border.copy(alpha=.24f),RoundedCornerShape(15.dp)).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     Icon(Icons.Default.Search,null,tint=AddisColors.textSecondary,modifier=Modifier.size(19.dp))
@@ -1232,15 +1233,20 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                     }
                                 }
                             }
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(22.dp),verticalAlignment=Alignment.CenterVertically){
-                                listOf("Home","For You","Rankings","Category").forEach{label->
+                            }
+                            androidx.compose.animation.AnimatedVisibility(visible=dockVisible||keepDock||homeSearchExpanded){
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
+                                listOf("Home","For You","Rankings","Category","Upcoming").forEach{label->
                                     EditorialDiscoveryTab(label,selectedTab==label){
+                                        if(label=="Upcoming"){navigatePremium(0)}else{
                                         discoverQuery="";discoverGenre="All";discoverMood="All";discoverOnlySaved=false;discoverOnlyUnwatched=false
                                         categoryOpen=label=="Category"
                                         discoverSort=when(label){"For You"->"For You";"Rankings"->"Most episodes";else->"Featured"}
                                         homeSearchExpanded=label!="Home"
+                                        }
                                     }
                                 }
+                            }
                             }
                             if(categoryOpen||discoverGenre!="All")Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)){
                                 genres.forEach{genre->EditorialDiscoveryTab(genre,discoverGenre==genre){discoverGenre=genre;discoverMood="All";homeSearchExpanded=true}}
@@ -1459,7 +1465,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
 @Composable private fun Header(title: String) { AddisScreenTitle(title) }
 @Composable private fun EditorialDiscoveryTab(label:String,selected:Boolean,onClick:()->Unit){
     val source=remember{MutableInteractionSource()}
-    Column(Modifier.heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(if(selected)originAccent().copy(alpha=.13f) else Color.Transparent).clickable(interactionSource=source,indication=androidx.compose.foundation.LocalIndication.current,onClick=onClick).then(rememberCinemaPress(source)).padding(horizontal=13.dp,vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+    Column(Modifier.heightIn(min=48.dp).clickable(interactionSource=source,indication=androidx.compose.foundation.LocalIndication.current,onClick=onClick).then(rememberCinemaPress(source)).padding(horizontal=8.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Text(label,style=AddisType.action,color=if(selected)AddisColors.textPrimary else AddisColors.textSecondary,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
         Spacer(Modifier.height(5.dp))
         Box(Modifier.width(20.dp).height(2.dp).background(if(selected)Color(0xFFFF343B) else Color.Transparent,RoundedCornerShape(2.dp)))
