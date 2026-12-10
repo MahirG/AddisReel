@@ -476,6 +476,18 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     fun selectEpisode(next: Int) {
         if(next in numbersFor(selected))episode=next
     }
+    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved){
+        if(tab==2||showProfile){
+            val relevant=catalog.filter{it.id.isNotBlank()&&(it.title in saved||it.title in viewingHistory||preferences.getStringSet("watched_"+it.title,emptySet()).orEmpty().isNotEmpty())}.take(16)
+            for(drama in relevant){
+                if(publishedEpisodeMap.containsKey(drama.id))continue
+                try{
+                    val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(drama.id)}
+                    if(numbers.isNotEmpty())publishedEpisodeMap=publishedEpisodeMap+(drama.id to numbers)
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+            }
+        }
+    }
     fun nextPublishedEpisode():Int?=numbersFor(selected).firstOrNull{it>episode}
     fun previousPublishedEpisode():Int?=numbersFor(selected).lastOrNull{it<episode}
     LaunchedEffect(selected.id,detailDrama?.id,tab==0,catalogRefreshRequest){
@@ -745,7 +757,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
         if(showProfile){
             val profileStories=catalog.filter{it.id.isNotBlank()}.distinctBy{it.id}.map{drama->
-                PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory)
+                PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory,publishedEpisodeMap[drama.id])
             }
             ModalBottomSheet(onDismissRequest={showProfile=false},containerColor=AddisColors.background,
                 sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
@@ -1025,17 +1037,18 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                         }
                                     }
                                     TitaniumPlayerControls(
-                                        player=activePlayer, episode=episode, episodes=numbersFor(selected).lastOrNull()?:selected.episodes, cinema=cinemaMode,
+                                        player=activePlayer, episode=episode, episodes=numbersFor(selected).size, cinema=cinemaMode, publishedNumbers=numbersFor(selected),
                                         title=selected.title, genre=selected.genre, description=selected.description,seriesId=selected.id,posterUrl=selected.posterUrl,saved=selected.title in saved,loading=isLoading,ended=ended,nextCountdown=countdown,onReplay=replay,onOverlayChanged=overlayChanged,onSubtitleInset=subtitleInset,savePending=selected.title in pendingSaved,
                                         onSave={active->requestSaved(selected,active,episode)}, onDetails={detailDrama=selected},
                                         finaleTitle=nextStory?.title,finaleGenre=nextStory?.genre,finalePoster=nextStory?.posterUrl,
                                         onFinaleNext={nextStory?.let{selectDrama(it);tab=0}},
                                         onFinaleDiscover={cinemaMode=false;tab=1;dockVisible=true},
                                         onReplaySeries={
-                                            if(episode==1)replay() else {
-                                                val firstKey=(selected.id.ifBlank{selected.title})+"_episode_1"
+                                            val first=numbersFor(selected).firstOrNull()?:episode
+                                            if(episode==first)replay() else {
+                                                val firstKey=(selected.id.ifBlank{selected.title})+"_episode_"+first
                                                 context.getSharedPreferences("addisreel_playback",android.content.Context.MODE_PRIVATE).edit().remove("position_"+firstKey).remove("duration_"+firstKey).apply()
-                                                selectEpisode(1)
+                                                selectEpisode(first)
                                             }
                                         },
                                         quality=videoQuality, speed=playbackSpeed, subtitles=subtitlesEnabled, fill=fillVideo, autoNext=autoNextEnabled,
@@ -1184,7 +1197,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Row(Modifier.weight(1f).heightIn(min=44.dp).background(AddisColors.elevated,RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     Icon(Icons.Default.Search,null,tint=AddisColors.textSecondary,modifier=Modifier.size(19.dp))
-                                    androidx.compose.foundation.text.BasicTextField(value=discoverQuery,onValueChange={discoverQuery=it;if(it.isNotBlank())homeSearchExpanded=true},singleLine=true,modifier=Modifier.weight(1f),textStyle=AddisType.description.copy(color=AddisColors.textPrimary),cursorBrush=androidx.compose.ui.graphics.SolidColor(Gold),decorationBox={inner->
+                                    androidx.compose.foundation.text.BasicTextField(value=discoverQuery,onValueChange={discoverQuery=it.take(120);if(it.isNotBlank())homeSearchExpanded=true},singleLine=true,modifier=Modifier.weight(1f),textStyle=AddisType.description.copy(color=AddisColors.textPrimary),cursorBrush=androidx.compose.ui.graphics.SolidColor(Gold),decorationBox={inner->
                                         Box{if(discoverQuery.isEmpty())Text("Find your next story",style=AddisType.description,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}
                                     })
                                     if(discoverQuery.isNotEmpty())IconButton(onClick={discoverQuery=""},modifier=Modifier.size(32.dp)){Icon(Icons.Default.Clear,"Clear search",modifier=Modifier.size(18.dp))}
@@ -1217,6 +1230,18 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                             }
                             if(categoryOpen||discoverGenre!="All")Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)){
                                 genres.forEach{genre->EditorialDiscoveryTab(genre,discoverGenre==genre){discoverGenre=genre;discoverMood="All";homeSearchExpanded=true}}
+                            }
+                            if(discoverQuery.isNotBlank()&&filtered.isNotEmpty()&&homeSearchExpanded){
+                                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp)){
+                                    Text("Quick matches",style=AddisType.metadata,color=AddisColors.textMuted)
+                                    filtered.sortedByDescending{CinemaIntelligence.score(discoverQuery,it.title,it.genre,it.description)}.take(3).forEach{drama->
+                                        Row(Modifier.fillMaxWidth().clickable{detailDrama=drama}.heightIn(min=44.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                            Icon(Icons.Default.Search,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
+                                            Text(drama.title,style=AddisScript.style(drama.title,AddisType.action),modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                                            Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
                             }
                             if(selectedTab=="Rankings")Text("Ranked by episode count",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp))
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 2
@@ -1253,7 +1278,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                         Column(verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                 Text("Continue Watching", fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong, lineHeight = AddisLineHeight.headline)
-                                                AddisTextButton(onClick = { tab = 2; libraryFilter = "History" }) { Text("See all") }
+                                                AddisTextButton(onClick = { tab = 2; libraryFilter = "Continue" }) { Text("See all") }
                                             }
                                             unfinishedHistory.take(3).forEach{drama->
                                                 val resume=savedResumeEpisode(drama)
@@ -1261,7 +1286,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                                 val position=playbackPreferences.getLong("position_"+mediaKey,0L)
                                                 val duration=playbackPreferences.getLong("duration_"+mediaKey,0L)
                                                 val watched=preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty()
-                                                ImmersiveResumeCard(drama,resume,position,duration,PlaybackPolicy.seriesProgress(watched,drama.episodes,resume,position,duration)){
+                                                ImmersiveResumeCard(drama,resume,position,duration,PlaybackPolicy.publishedProgress(watched,numbersFor(drama),resume,position,duration)){
                                                     selectDrama(drama);selectEpisode(resume);tab=0
                                                 }
                                             }
@@ -1313,9 +1338,9 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         }
                     }
                     2 -> {
-                        val personalStories=remember(catalog,saved,viewingHistory,libraryCompletionRevision){
+                        val personalStories=remember(catalog,saved,viewingHistory,libraryCompletionRevision,publishedEpisodeMap){
                             catalog.filter{it.id.isNotBlank()}.distinctBy{it.id}.map{drama->
-                                PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory)
+                                PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory,publishedEpisodeMap[drama.id])
                             }
                         }
                         val insights=remember(personalStories){PersonalCinemaPolicy.insights(personalStories)}
@@ -1323,8 +1348,8 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                         var libraryQuery by remember{mutableStateOf("")}
                         val libraryCollection=remember(catalog,storyById,viewingHistory,saved,libraryFilter){when(libraryFilter){
                             "History"->viewingHistory.mapNotNull{title->catalog.find{it.id.isNotBlank()&&it.title==title}}
-                            "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.episodes)}==true}
-                            "Continue"->catalog.filter{drama->storyById[drama.id]?.let{(it.recent||it.completed.any{n->(n.toIntOrNull()?:0) in 1..it.episodes})&&!PlaybackPolicy.isFullyWatched(it.completed,it.episodes)}==true}.sortedBy{viewingHistory.indexOf(it.title).let{index->if(index<0)Int.MAX_VALUE else index}}
+                            "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.published?: (1..it.episodes).toList())}==true}
+                            "Continue"->catalog.filter{drama->storyById[drama.id]?.let{(it.recent||it.completed.any{n->(n.toIntOrNull()?:0) in (it.published?: (1..it.episodes).toList())})&&!PlaybackPolicy.isFullyWatched(it.completed,it.published?: (1..it.episodes).toList())}==true}.sortedBy{viewingHistory.indexOf(it.title).let{index->if(index<0)Int.MAX_VALUE else index}}
                             else->catalog.filter{it.title in saved&&it.id.isNotBlank()}
                         }.distinctBy{it.id}}
                         val libraryTitles=remember(libraryCollection,libraryQuery){if(libraryQuery.isBlank())libraryCollection else libraryCollection.filter{CinemaIntelligence.matches(libraryQuery,it.title,it.genre,it.description)}}
@@ -1342,7 +1367,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                     }
                                 }
                             }
-                            if(libraryCollection.size>=6||libraryQuery.isNotBlank())item(key="library-search"){
+                            if(libraryCollection.isNotEmpty()||libraryQuery.isNotBlank())item(key="library-search"){
                                 OutlinedTextField(value=libraryQuery,onValueChange={libraryQuery=it.take(120)},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Find a story in your library")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(libraryQuery.isNotBlank())SignatureIconButton(onClick={libraryQuery=""}){Icon(Icons.Default.Close,"Clear library search")}},shape=RoundedCornerShape(AddisRadius.large))
                             }
                             if(libraryFilter=="History"&&viewingHistory.isNotEmpty())item(key="history-clear"){
@@ -1361,16 +1386,16 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                                 item(key="collection-count"){Text("${libraryTitles.size} ${if(libraryTitles.size==1)"story" else "stories"}"+if(libraryQuery.isNotBlank())" found" else " in ${libraryFilter.lowercase()}",style=AddisType.caption,color=AddisColors.textSecondary)}
                                 items(libraryTitles,key={"personal-"+it.id}){drama->
                                     val watched=storyById[drama.id]?.completed.orEmpty()
-                                    val complete=PlaybackPolicy.isFullyWatched(watched,drama.episodes)
+                                    val complete=PlaybackPolicy.isFullyWatched(watched,numbersFor(drama))
                                     val resume=savedResumeEpisode(drama)
                                     val started=drama.title in viewingHistory||watched.isNotEmpty()
                                     val mediaKey=drama.id+"_episode_"+resume
                                     val position=playbackPreferences.getLong("position_"+mediaKey,0L)
                                     val duration=playbackPreferences.getLong("duration_"+mediaKey,0L)
-                                    val progress=PlaybackPolicy.seriesProgress(watched,drama.episodes,resume,position,duration)
+                                    val progress=PlaybackPolicy.publishedProgress(watched,numbersFor(drama),resume,position,duration)
                                     LibrarySignatureCard(drama,resume,started,complete,position,duration,progress,
                                         saved=drama.title in saved,pending=drama.title in pendingSaved,
-                                        onWatch={selectDrama(drama);selectEpisode(if(complete)1 else if(started)resume else 1);tab=0},
+                                        onWatch={selectDrama(drama);selectEpisode(if(complete||!started)numbersFor(drama).firstOrNull()?:resume else resume);tab=0},
                                         onDetails={detailDrama=drama},
                                         onSave={requestSaved(drama,drama.title !in saved,resume)})
 

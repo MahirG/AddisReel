@@ -23,7 +23,7 @@ internal object ReleaseInboxPolicy {
             when{count<=0->null;old==null->Entry(id,count,"new");count>old->Entry(id,count,"episodes");else->null}
         }
     fun merge(old:List<Entry>,fresh:List<Entry>,current:Map<String,Int>):List<Entry> =
-        (fresh+old).filter{current.containsKey(it.id)&&it.count<=(current[it.id]?:0)}.distinctBy{Triple(it.id,it.count,it.kind)}.take(50)
+        (old+fresh).filter{current.containsKey(it.id)&&it.count<=(current[it.id]?:0)}.distinctBy{Triple(it.id,it.count,it.kind)}.sortedBy{it.read}.take(50)
 }
 internal object ReleaseInbox {
     private const val BASE="release_inbox_baseline"

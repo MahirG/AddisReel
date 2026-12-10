@@ -57,7 +57,8 @@ class CreatorStudioActivity : ComponentActivity() {
     private var pendingPicker: ValueCallback<Array<Uri>>? = null
     private lateinit var web: WebView
     private lateinit var frame: FrameLayout
-    private lateinit var progress: ProgressBar
+    private lateinit var progress: View
+    private lateinit var retry: Button
     private var pdfPanel: View? = null
     private var pdfRenderer: PdfRenderer? = null
     private var pdfDescriptor: ParcelFileDescriptor? = null
@@ -140,11 +141,24 @@ class CreatorStudioActivity : ComponentActivity() {
         frame = FrameLayout(this)
         web = makeWebView()
         frame.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(255, 52, 59))
-        }
-        frame.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(3), android.view.Gravity.TOP))
+        progress = object:View(this){
+            private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val colors=intArrayOf(Color.rgb(255,52,59),Color.rgb(172,124,218),Color.rgb(214,226,244))
+            override fun onDraw(canvas:android.graphics.Canvas){
+                super.onDraw(canvas)
+                val reduced=android.os.Build.VERSION.SDK_INT>=26 && !android.animation.ValueAnimator.areAnimatorsEnabled()
+                val phase=(android.os.SystemClock.elapsedRealtime()%1400L)/1400f
+                for(i in 0..2){
+                    val crest=if(reduced).5f else ((1f-kotlin.math.cos(2f*Math.PI.toFloat()*(phase-i*.115f)))/2f)
+                    paint.color=colors[i];paint.alpha=if(reduced)255 else (148+107*crest).toInt()
+                    canvas.drawCircle(width*(.2f+i*.3f),height*.5f,width*.09f*(.8f+.38f*crest),paint)
+                }
+                if(!reduced&&isShown)postInvalidateOnAnimation()
+            }
+        }.apply{contentDescription="Loading Creator Studio"}
+        frame.addView(progress,FrameLayout.LayoutParams(px(40),px(22),android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
+        retry=control(R.string.studio_refresh){visibilityRetry(false);web.reload()}.apply{visibility=View.GONE}
+        frame.addView(retry,FrameLayout.LayoutParams(px(140),px(48),android.view.Gravity.CENTER))
         layout.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(layout)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -155,6 +169,7 @@ class CreatorStudioActivity : ComponentActivity() {
         web.loadUrl(StudioNavigationPolicy.ORIGIN + safeRoute)
     }
 
+    private fun visibilityRetry(show:Boolean){retry.visibility=if(show)View.VISIBLE else View.GONE}
     private fun openMenu(anchor: View) {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(0, 1, 0, getString(R.string.studio_section_content))
@@ -208,6 +223,7 @@ class CreatorStudioActivity : ComponentActivity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     this@CreatorStudioActivity.progress.visibility = View.VISIBLE
+                    visibilityRetry(false)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     this@CreatorStudioActivity.progress.visibility = View.GONE
@@ -215,12 +231,14 @@ class CreatorStudioActivity : ComponentActivity() {
                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                     if (request?.isForMainFrame == true) {
                         this@CreatorStudioActivity.progress.visibility = View.GONE
+                        visibilityRetry(true)
                         alert(R.string.studio_network_error)
                     }
                 }
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                     handler?.cancel()
                     this@CreatorStudioActivity.progress.visibility = View.GONE
+                    visibilityRetry(true)
                     alert(R.string.studio_tls_error)
                 }
                 override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {

@@ -415,8 +415,9 @@ private fun PremiumMembership(){
                 Text(stringResource(R.string.premium_soon),color=AddisColors.accent,
                     style=MaterialTheme.typography.labelSmall)
             }
-            Text(stringResource(R.string.premium_membership_desc),
-                color=AddisColors.textSecondary)
+            Text(stringResource(R.string.premium_membership_desc),color=AddisColors.textSecondary)
+            Text("Membership is not on sale yet. No payment or subscription will be charged.",style=AddisType.description,color=AddisColors.textPrimary)
+            Text("Pricing and supported payment methods will appear once verified and enabled.",style=AddisType.caption,color=AddisColors.textMuted)
             Text(stringResource(if(expanded)R.string.premium_hide_details else R.string.premium_details),
                 color=AddisColors.accent,style=MaterialTheme.typography.labelMedium)
             if(expanded){
@@ -463,6 +464,7 @@ private fun PremiumStudio(){
         }
     }
     Text("Production tools",style=AddisType.subtitle,color=AddisColors.textPrimary)
+    Text("Manage real creator records, rights declarations and premiere schedules. Revenue and viewing analytics are not yet connected.",style=AddisType.caption,color=AddisColors.textSecondary)
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         val routes=listOf(
             Triple(R.string.studio_section_creators,R.string.premium_tool_creators,"/admin/creators"),

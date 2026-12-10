@@ -52,6 +52,16 @@ internal object PlaybackPolicy {
     fun isFullyWatched(watchedEpisodes: Set<String>, episodeCount: Int): Boolean =
         episodeCount > 0 && (1..episodeCount).all { it.toString() in watchedEpisodes }
 
+    fun isFullyWatched(watchedEpisodes:Set<String>,published:List<Int>):Boolean =
+        published.isNotEmpty() && published.all{it.toString() in watchedEpisodes}
+    fun publishedProgress(watched:Set<String>,published:List<Int>,resume:Int,position:Long,duration:Long):Float {
+        val ids=published.filter{it>0}.distinct()
+        if(ids.isEmpty())return 0f
+        val completed=ids.count{it.toString() in watched}
+        val partial=if(resume in ids && resume.toString() !in watched && position>0 && duration>0)
+            (position.toDouble()/duration).coerceIn(0.0,.99) else 0.0
+        return ((completed+partial)/ids.size).toFloat().coerceIn(0f,1f)
+    }
     /** Combine finished episodes with a saved in-episode resume point without double counting. */
     fun seriesProgress(
         watchedEpisodes: Set<String>,
