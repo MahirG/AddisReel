@@ -18,9 +18,11 @@ internal object LiquidCinemaPolicy {
     const val REVEAL_DP=8f
     fun offset(page:Int,index:Int,fraction:Float,reduced:Boolean):Float =
         if(reduced)0f else (page-index+fraction).coerceIn(-1f,1f)
-    fun artShift(offset:Float)=offset*.04f
-    fun artScale(offset:Float)=1f+abs(offset)*.10f
-    fun textShift(offset:Float)=-offset*8f
+    fun artShift(offset:Float)=offset*.12f
+    fun artScale(offset:Float)=1f+abs(offset)*.26f
+    fun textShift(offset:Float)=-offset*22f
+    fun cardScale(offset:Float)=1f-abs(offset)*.055f
+    fun soloDrag(previous:Float,delta:Float,width:Float):Float = if(width<=0f)0f else (previous-delta/width*1.8f).coerceIn(-.7f,.7f)
     fun accumulate(previous:Float,delta:Float):Float=if(previous*delta<0f)delta else previous+delta
     fun threshold(movement:Float):Float=if(movement>0f)24f else 40f
 }

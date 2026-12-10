@@ -37,6 +37,10 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -1506,6 +1510,11 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
     val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={titles.size})
     val reduced=AddisMotion.isReduced()
     val red=Color(0xFFFF343B)
+    var soloOffset by remember(titles.size){mutableFloatStateOf(0f)}
+    var soloDragging by remember(titles.size){mutableStateOf(false)}
+    var heroWidth by remember{mutableFloatStateOf(0f)}
+    val soloAnimated by animateFloatAsState(if(reduced)0f else soloOffset,animationSpec=if(soloDragging||reduced)snap() else tween(320,easing=TitaniumMotionSpec.easing),label="Single story cinematic drag")
+    val singleDrag=rememberDraggableState{delta->soloOffset=LiquidCinemaPolicy.soloDrag(soloOffset,delta,heroWidth)}
     val owner=LocalLifecycleOwner.current
     var foreground by remember(owner){mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     DisposableEffect(owner){
@@ -1513,6 +1522,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         owner.lifecycle.addObserver(observer)
         onDispose{owner.lifecycle.removeObserver(observer)}
     }
+    LaunchedEffect(foreground,reduced,titles.size){if(!foreground||reduced||titles.size!=1){soloDragging=false;soloOffset=0f}}
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     val sources=remember(titles.map{it.id.ifBlank{it.title}}){List(titles.size){List(3){MutableInteractionSource()}}}
     val pressStates=sources.flatten().map{it.collectIsPressedAsState()}
@@ -1529,19 +1539,21 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        androidx.compose.foundation.pager.HorizontalPager(state=pager,pageSpacing=10.dp,key={titles[it].id.ifBlank{titles[it].title}}){index->
+        androidx.compose.foundation.pager.HorizontalPager(state=pager,pageSpacing=10.dp,userScrollEnabled=titles.size>1,key={titles[it].id.ifBlank{titles[it].title}}){index->
             val drama=titles[index]
             val buttonSources=sources[index]
-            BoxWithConstraints(Modifier.fillMaxWidth().graphicsLayer{
-                val offset=LiquidCinemaPolicy.offset(pager.currentPage,index,pager.currentPageOffsetFraction,reduced)
-                val scale=1f-kotlin.math.abs(offset)*.018f
+            val motionOffset:()->Float={if(reduced)0f else if(titles.size==1)soloAnimated else LiquidCinemaPolicy.offset(pager.currentPage,index,pager.currentPageOffsetFraction,false)}
+            val dragModifier=if(titles.size==1&&!reduced&&foreground)Modifier.draggable(state=singleDrag,orientation=Orientation.Horizontal,onDragStarted={soloDragging=true},onDragStopped={soloDragging=false;soloOffset=0f}) else Modifier
+            BoxWithConstraints(Modifier.fillMaxWidth().onSizeChanged{heroWidth=it.width.toFloat()}.then(dragModifier).graphicsLayer{
+                val offset=motionOffset()
+                val scale=LiquidCinemaPolicy.cardScale(offset)
                 scaleX=scale;scaleY=scale
             }.clip(RoundedCornerShape(20.dp)).background(Color(0xFF15151C))){
                 val artHeight=(maxWidth*1.18f).coerceIn(280.dp,480.dp)
                 Box(Modifier.matchParentSize()){
                     if(drama.posterUrl!=null)AsyncImage(model=posterModel(drama.posterUrl,640,960),contentDescription=null,
                         contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize().graphicsLayer{
-                            val offset=LiquidCinemaPolicy.offset(pager.currentPage,index,pager.currentPageOffsetFraction,reduced)
+                            val offset=motionOffset()
                             translationX=size.width*LiquidCinemaPolicy.artShift(offset)
                             scaleX=LiquidCinemaPolicy.artScale(offset);scaleY=scaleX
                         })
@@ -1549,7 +1561,7 @@ private fun AddisReelApp(watchTarget:Pair<String,Int>?=null,accountKey:String?=n
                 }
                 Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(18.dp),verticalArrangement=Arrangement.Bottom,
                     horizontalAlignment=Alignment.Start){
-                    Column(Modifier.graphicsLayer{translationX=LiquidCinemaPolicy.textShift(LiquidCinemaPolicy.offset(pager.currentPage,index,pager.currentPageOffsetFraction,reduced)).dp.toPx()}){
+                    Column(Modifier.graphicsLayer{translationX=LiquidCinemaPolicy.textShift(motionOffset()).dp.toPx()}){
                     Text("FEATURED STORY",color=Color(0xFFFFD5D6),fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Text(drama.title,color=Color(0xFFE5E8EF),style=AddisScript.style(drama.title,AddisType.display),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Start)
