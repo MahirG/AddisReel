@@ -33,6 +33,12 @@ import kotlinx.coroutines.launch
     val context=LocalContext.current
     val focus=LocalFocusManager.current
     var firstName by remember{mutableStateOf("")}
+    var fatherName by remember{mutableStateOf("")}
+    var grandfatherName by remember{mutableStateOf("")}
+    var phone by remember{mutableStateOf("")}
+    var acknowledged by remember{mutableStateOf(false)}
+    var marketing by remember{mutableStateOf(false)}
+    var verified by remember{mutableStateOf<EmailAccountApi.VerifiedCode?>(null)}
     var email by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var confirmation by remember{mutableStateOf("")}
@@ -57,7 +63,7 @@ import kotlinx.coroutines.launch
         busy=true;message="";focus.clearFocus()
         scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){message="Could not connect. Try again."}finally{busy=false}}
     }
-    fun clearChallenge(){challenge=null;code="";resendAt=0L;seconds=0}
+    fun clearChallenge(){challenge=null;verified=null;code="";resendAt=0L;seconds=0;acknowledged=false}
     val signedIn=ownerAuthorized||viewerEmail!=null
     val red=Color(0xFFFF343B)
     val controlShape=RoundedCornerShape(15.dp)
@@ -91,7 +97,23 @@ import kotlinx.coroutines.launch
                         }
                     }
                 }
+                if(mode=="create"){
+                    val step=if(challenge==null)1 else if(verified==null)2 else 3
+                    Text("STEP $step OF 3",style=AddisType.caption,color=Color(0xFFFF9398),fontWeight=FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        repeat(3){index->Box(Modifier.weight(1f).height(3.dp).background(if(index<step)red else Color(0xFF393941),RoundedCornerShape(3.dp)))}
+                    }
+                    if(challenge==null){
+                        Text("Your cinema. Your world.",style=AddisType.subtitle,color=AddisColors.textPrimary)
+                        OutlinedTextField(value=firstName,onValueChange={firstName=it.take(60)},label={Text("First name")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        OutlinedTextField(value=fatherName,onValueChange={fatherName=it.take(60)},label={Text("Father's name (optional)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        OutlinedTextField(value=grandfatherName,onValueChange={grandfatherName=it.take(60)},label={Text("Grandfather's name (optional)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                    }
+                }
+                if(challenge==null){
                 OutlinedTextField(value=email,onValueChange={email=it.take(254);message="";password="";clearChallenge()},label={Text("Email")},singleLine=true,enabled=!busy&&challenge==null,leadingIcon={Icon(Icons.Outlined.Email,null)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                    if(mode=="create")OutlinedTextField(value=phone,onValueChange={phone=it.take(24)},label={Text("Phone number (optional)")},placeholder={Text("+251 9XX XXX XXX")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),isError=phone.isNotBlank()&&IdentityRegistrationPolicy.normalizedPhone(phone)==null,modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                }else Text("Email: "+email.trim(),style=AddisType.caption,color=AddisColors.textSecondary)
                 if(OwnerSession.isOwnerEmail(email)){
                     if(mode=="create")Text("Use your existing account to sign in.",style=AddisType.caption,color=AddisColors.textSecondary)
                     else{
@@ -110,10 +132,10 @@ import kotlinx.coroutines.launch
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Sign in")}
                         TextButton(onClick={recovery=true;password="";message=""},enabled=!busy){Text("Forgot or never set a password?")}
                     }else{
-                        if(mode=="create")OutlinedTextField(value=firstName,onValueChange={firstName=it.take(60)},label={Text("First name (optional)")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.PersonOutline,null)},modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+
                         Text("Verify your email once, then set a password for future sign-ins.",style=AddisType.caption,color=AddisColors.textSecondary)
-                        Button(enabled=!busy&&email.contains("@")&&seconds==0,onClick={action{
-                            val reply=EmailAccountApi.start(email,mode=="create",firstName)
+                        Button(enabled=!busy&&seconds==0&&(if(mode=="create")IdentityRegistrationPolicy.validDetails(firstName,fatherName,grandfatherName,email,phone) else IdentityRegistrationPolicy.validEmail(email)),onClick={action{
+                            val reply=EmailAccountApi.start(email,mode=="create")
                             val id=reply.body.optString("challengeId")
                             if(reply.status==202&&id==email.trim().lowercase(java.util.Locale.ROOT)){challenge=id;resendAt=android.os.SystemClock.elapsedRealtime()+60_000L;seconds=60;message="Enter the code sent to your email."}
                             else message=if(reply.status==429)"Too many requests. Try later." else "Could not send a code. Check your email and try again."
@@ -121,18 +143,36 @@ import kotlinx.coroutines.launch
                         if(recovery)TextButton(onClick={recovery=false;message=""}){Text("Back to password sign-in")}
                     }
                 }else{
-                    OutlinedTextField(value=code,onValueChange={code=it.filter{ch->ch in '0'..'9'}.take(10)},label={Text("Email verification code")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
-                    OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("New password (10+ characters)")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
-                    OutlinedTextField(value=confirmation,onValueChange={confirmation=it.take(128)},label={Text("Confirm password")},singleLine=true,enabled=!busy,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
-                    Button(enabled=!busy&&code.length in 6..10&&password.length>=10&&password==confirmation,onClick={action{
-                        val reply=EmailAccountApi.verify(context,challenge!!,code,password)
-                        if(reply.status==200){password="";confirmation="";clearChallenge();onViewerChanged();onAuthenticated()}
-                        else{restoreSession=reply.body.optString("code")=="session_pending";message=reply.body.optString("error").ifBlank{"Verification unavailable. Try again."}}
-                    }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Verify and set password")}
-                    TextButton(enabled=!busy&&seconds==0,onClick={action{
-                        val reply=EmailAccountApi.start(email,mode=="create",firstName)
-                        if(reply.status==202){code="";resendAt=android.os.SystemClock.elapsedRealtime()+60_000L;seconds=60;message="New code sent."}else message="Could not resend yet."
-                    }}){Text(if(seconds>0)"Resend in ${seconds}s" else "Resend code")}
+                    if(verified==null){
+                        Text("Verify your email",style=AddisType.subtitle,color=AddisColors.textPrimary)
+                        OutlinedTextField(value=code,onValueChange={code=it.filter{ch->ch in '0'..'9'}.take(10)},label={Text("Email verification code")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        Button(enabled=!busy&&code.length in 6..10,onClick={action{
+                            val reply=EmailAccountApi.verifyCode(context,challenge!!,code)
+                            if(reply!=null){verified=reply;code="";message="Email verified. Create a secure password."}else message="Could not verify the code. Check it or request a new one."
+                        }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Verify email")}
+                        TextButton(enabled=!busy&&seconds==0,onClick={action{
+                            val reply=EmailAccountApi.start(email,mode=="create")
+                            if(reply.status==202){code="";resendAt=android.os.SystemClock.elapsedRealtime()+60_000L;seconds=60;message="New code sent."}else message="Could not resend yet."
+                        }}){Text(if(seconds>0)"Resend in ${seconds}s" else "Resend code")}
+                    }else{
+                        Text("Email verified",style=AddisType.caption,color=Color(0xFFA5E0B5))
+                        OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("New password (15+ characters)")},singleLine=true,enabled=!busy,trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword)Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword)"Hide password" else "Show password")}},visualTransformation=if(showPassword)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        LinearProgressIndicator(progress={ (password.length/15f).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth().height(3.dp),color=if(password.length>=15)Color(0xFFA5E0B5) else red)
+                        Text("Use a unique passphrase or a password manager. ${password.length}/15 minimum characters",style=AddisType.caption,color=AddisColors.textSecondary)
+                        OutlinedTextField(value=confirmation,onValueChange={confirmation=it.take(128)},label={Text("Confirm password")},singleLine=true,enabled=!busy,isError=confirmation.isNotEmpty()&&password!=confirmation,visualTransformation=if(showPassword)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        if(mode=="create"){
+                            Text("Account privacy",style=AddisType.subtitle,color=AddisColors.textPrimary)
+                            Text("Your email verifies your account. Your name and optional contact number are saved in your account profile. Viewing history and saved stories may sync when connected. Phone numbers are not verified or used for login.",style=AddisType.caption,color=AddisColors.textSecondary)
+                            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=acknowledged,onCheckedChange={acknowledged=it},enabled=!busy);Text("I understand how my account details are used.",style=AddisType.caption,color=AddisColors.textPrimary)}
+                            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=marketing,onCheckedChange={marketing=it},enabled=!busy);Text("I'd like news and offers (optional).",style=AddisType.caption,color=AddisColors.textPrimary)}
+                        }
+                        Button(enabled=!busy&&IdentityRegistrationPolicy.validPassword(password,confirmation)&&(mode!="create"||acknowledged),onClick={action{
+                            val profile=if(mode=="create")org.json.JSONObject().put("first_name",IdentityRegistrationPolicy.cleanName(firstName)).put("father_name",IdentityRegistrationPolicy.cleanName(fatherName)).put("grandfather_name",IdentityRegistrationPolicy.cleanName(grandfatherName)).put("contact_phone_unverified",IdentityRegistrationPolicy.normalizedPhone(phone).orEmpty()).put("marketing_opt_in",marketing).put("account_notice_version","2026-12-11") else null
+                            val reply=EmailAccountApi.finishVerifiedPassword(context,verified!!,password,profile)
+                            if(reply.status==200){password="";confirmation="";clearChallenge();onViewerChanged();onAuthenticated()}
+                            else{restoreSession=reply.body.optString("code")=="session_pending";message=reply.body.optString("error").ifBlank{"Account setup unavailable. Try again."}}
+                        }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text(if(mode=="create")"Create account" else "Set new password")}
+                    }
                     TextButton(enabled=!busy,onClick={clearChallenge();password="";confirmation="";message=""}){Text("Change email")}
                 }
                 if(restoreSession)TextButton(enabled=!busy,onClick={action{

@@ -121,20 +121,29 @@ internal object EmailAccountApi {
         if(r.status in 200..299)Reply(202,JSONObject().put("challengeId",address))
         else Reply(if(r.status==429)429 else if(r.status in 400..499)400 else 503,JSONObject())
     }
-    suspend fun verify(c:Context,challenge:String,code:String,newPassword:String):Reply=withContext(Dispatchers.IO){
-        if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))
-        if(code.length !in 6..10||code.any{it !in '0'..'9'}||newPassword.length<10)return@withContext Reply(400,JSONObject().put("error","Enter the email code and a password of at least 10 characters."))
-        val apiKey=config()?:return@withContext unavailable()
+    // Held only in composition memory; never persisted or logged.
+    internal class VerifiedCode(val email:String, val access:String, val expiresAt:Long)
+    suspend fun verifyCode(c:Context,challenge:String,code:String):VerifiedCode?=withContext(Dispatchers.IO){
+        if(ViewerAccountApi.pending(c)!=null||code.length !in 6..10||code.any{it !in '0'..'9'})return@withContext null
+        val apiKey=config()?:return@withContext null
         val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge).put("token",code).put("type","email"),apiKey=apiKey)
-        if(r.status!=200)return@withContext Reply(r.status,JSONObject().put("error",if(r.status==429)"Too many attempts. Try later." else "Code invalid or expired."))
         val access=r.body.optString("access_token")
-        if(access.isBlank())return@withContext unavailable()
+        if(r.status!=200||access.isBlank())return@withContext null
+        VerifiedCode(challenge,access,nowSeconds()+r.body.optLong("expires_in",300).coerceIn(30,3600))
+    }
+    suspend fun finishVerifiedPassword(c:Context,verified:VerifiedCode,newPassword:String,profile:JSONObject?=null):Reply=withContext(Dispatchers.IO){
+        if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))
+        if(!IdentityRegistrationPolicy.validPassword(newPassword,newPassword))return@withContext Reply(400,JSONObject().put("error","Choose a password of at least 15 characters."))
+        if(verified.expiresAt<=nowSeconds())return@withContext Reply(401,JSONObject().put("error","Verification expired. Change email or request a new code."))
+        val apiKey=config()?:return@withContext unavailable()
         sessionMutex.withLock{
-            val update=request(provider+"/auth/v1/user",JSONObject().put("password",newPassword),auth="Bearer "+access,apiKey=apiKey,method="PUT")
+            val payload=JSONObject().put("password",newPassword)
+            if(profile!=null)payload.put("data",profile)
+            val update=request(provider+"/auth/v1/user",payload,auth="Bearer "+verified.access,apiKey=apiKey,method="PUT")
             if(update.status !in 200..299)return@withLock Reply(update.status,JSONObject().put("error","Password could not be set. Check password requirements or request a fresh code."))
-            val login=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",challenge).put("password",newPassword),apiKey=apiKey)
+            val login=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",verified.email).put("password",newPassword),apiKey=apiKey)
             if(login.status!=200)return@withLock Reply(503,JSONObject().put("error","Password updated. Return to sign in with your new password."))
-            finishSession(c,challenge,login)
+            finishSession(c,verified.email,login)
         }
     }
 }
