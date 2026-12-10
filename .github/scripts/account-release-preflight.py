@@ -110,8 +110,11 @@ if "--require-social" in sys.argv:
         sid = story.get("id","")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}",sid):
             continue
-        numbers = story.get("episodeNumbers") or story.get("publishedEpisodes") or [1]
-        for number in numbers[:5] if isinstance(numbers,list) else [1]:
+        status, episodes = call(ROOT, f"/v1/series/{sid}/episodes")
+        if status != 200:
+            continue
+        numbers = [item.get("number") for item in episodes.get("episodes", []) if isinstance(item, dict)]
+        for number in numbers[:5]:
             if not isinstance(number,int) or not 1<=number<=999999:
                 continue
             path = f"/v1/social/{sid}/{number}"
