@@ -465,6 +465,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var premiumSection by remember { mutableIntStateOf(0) }
     var premiumRequest by remember { mutableIntStateOf(0) }
     var settingsDestination by remember { mutableStateOf("home") }
+    var showCreatorGateway by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showAccountSignature by remember { mutableStateOf(false) }
     var identityPrompt by remember { mutableStateOf(false) }
@@ -890,6 +891,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         )
     }
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
+        if(showCreatorGateway){
+            CreatorGateway(onClose={showCreatorGateway=false},onSignIn={showCreatorGateway=false;accountMode="signin";showAccountSignature=true})
+        }
         if(identityPrompt){
             ModalBottomSheet(onDismissRequest={identityPrompt=false},containerColor=AddisColors.background,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
                 Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -1125,7 +1129,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         onPremieres={showNotifications=true},
                         onHome={tab=1;cinemaMode=false;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false;dockVisible=true},
                         onLibrary={tab=2;cinemaMode=false;dockVisible=true},
-                        onStudio={if(ownerAuthorized)navigatePremium(1)},onSettings={openSettings("home")},onUpdates={openSettings("update")},ownerAuthorized=ownerAuthorized,
+                        onStudio={if(ownerAuthorized)navigatePremium(1)},onBecomeCreator={showCreatorGateway=true},onSettings={openSettings("home")},onUpdates={openSettings("update")},ownerAuthorized=ownerAuthorized,
                         profileName=personalName,profileAvatar=avatarChoice,profilePhoto=profilePhoto,profilePhotoRevision=avatarRevision,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.
@@ -1519,7 +1523,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         PremiumExperience(onExplore = { tab = 1; clearDiscovery() }, initialSection=premiumSection, navigationRequest=premiumRequest,
                             autoplay=autoNextEnabled,onAutoplay={autoNextEnabled=it;preferences.edit().putBoolean("cinema_auto_next",it).apply()},
                             quality=videoQuality,onQuality={videoQuality=it;preferences.edit().putString("cinema_quality",it).apply()},
-                            subtitles=subtitlesEnabled,onSubtitles={subtitlesEnabled=it;preferences.edit().putBoolean("cinema_subtitles",it).apply()},ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},settingsDestination=settingsDestination,personalized=personalizedDiscovery,onPersonalized={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()},onClearHistory={confirmClearHistory=true},onOpenAccount={openSettings("account")})
+                            subtitles=subtitlesEnabled,onSubtitles={subtitlesEnabled=it;preferences.edit().putBoolean("cinema_subtitles",it).apply()},ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},settingsDestination=settingsDestination,personalized=personalizedDiscovery,onPersonalized={personalizedDiscovery=it;preferences.edit().putBoolean("personalized_discovery",it).apply()},onClearHistory={confirmClearHistory=true},onOpenAccount={openSettings("account")},onBecomeCreator={showCreatorGateway=true})
                     }
                 }
             }

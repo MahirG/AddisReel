@@ -122,6 +122,36 @@ internal object EmailAccountApi {
         val result=try{exchange(c,access,pending)}catch(_:java.io.IOException){unavailable()}
         return if(result.status==200)result else Reply(503,JSONObject().put("error","Identity verified. Restore your session without requesting another code.").put("code","session_pending"))
     }
+    // Fresh password authentication for a sensitive creator application.
+    // The password is sent only to Supabase and never to the catalog Worker.
+    suspend fun creatorApplication(c:Context,password:String,application:JSONObject):Reply=withContext(Dispatchers.IO){
+        val current=ViewerAccountApi.emailSession(c)?:return@withContext Reply(401,JSONObject())
+        if(ViewerAccountApi.signOutPending(c)||password.isBlank())return@withContext Reply(401,JSONObject())
+        val key=config()?:return@withContext unavailable()
+        val response=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",current.email).put("password",password),apiKey=key)
+        if(response.status!=200)return@withContext Reply(response.status,JSONObject().put("error","Password confirmation failed. Try again."))
+        val access=response.body.optString("access_token")
+        if(access.isBlank())return@withContext unavailable()
+        val session=ViewerAccountApi.authorization(c)?:return@withContext Reply(401,JSONObject())
+        if(ViewerAccountApi.emailSession(c)?.email!=current.email)return@withContext Reply(401,JSONObject())
+        val endpoint="https://addisreel-catalog.eddieaman475.workers.dev/v1/viewer/creator"
+        val conn=URL(endpoint).openConnection() as HttpURLConnection
+        try{
+            conn.instanceFollowRedirects=false;conn.connectTimeout=10000;conn.readTimeout=15000;conn.requestMethod="POST"
+            conn.setRequestProperty("Authorization","Bearer "+access)
+            conn.setRequestProperty("X-AddisReel-Viewer-Session",session)
+            conn.setRequestProperty("Content-Type","application/json")
+            conn.setRequestProperty("Accept","application/json")
+            conn.doOutput=true;conn.outputStream.use{it.write(application.toString().toByteArray(Charsets.UTF_8))}
+            val status=conn.responseCode
+            val raw=(if(status in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+            Reply(status,runCatching{JSONObject(raw)}.getOrDefault(JSONObject()))
+        }finally{
+            conn.disconnect()
+            // Revoke only the temporary password-authentication session.
+            runCatching{request(provider+"/auth/v1/logout?scope=local",auth="Bearer "+access,apiKey=key,method="POST")}
+        }
+    }
     suspend fun passwordSignIn(c:Context,email:String,password:String):Reply=withContext(Dispatchers.IO){
         val address=email.trim().lowercase(Locale.ROOT)
         if(ViewerAccountApi.signOutPending(c))return@withContext Reply(409,JSONObject().put("error","Finish signing out before signing in again."))

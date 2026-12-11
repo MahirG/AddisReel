@@ -133,7 +133,7 @@ private fun openStaff(context:Context,route:String){
 }
 
 @Composable
-internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0,autoplay:Boolean,onAutoplay:(Boolean)->Unit,quality:String,onQuality:(String)->Unit,subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,settingsDestination:String="home",personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={},onOpenAccount:()->Unit){
+internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigationRequest:Int=0,autoplay:Boolean,onAutoplay:(Boolean)->Unit,quality:String,onQuality:(String)->Unit,subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,settingsDestination:String="home",personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={},onOpenAccount:()->Unit,onBecomeCreator:()->Unit={}){
     var section by remember { mutableIntStateOf(initialSection.coerceIn(0,2)) }
     LaunchedEffect(navigationRequest,initialSection,ownerAuthorized){section=if(initialSection==1&&!ownerAuthorized)2 else initialSection.coerceIn(0,2)}
     Column(
@@ -145,9 +145,9 @@ internal fun PremiumExperience(onExplore:()->Unit,initialSection:Int=0,navigatio
         if(section==0) PremiumHero(onExplore=onExplore)
         when(section){
             0->{PremiumMembership();PremiumPremieres()}
-            1->if(ownerAuthorized)PremiumStudio() else SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged,settingsDestination,navigationRequest,personalized,onPersonalized,onClearHistory,onOpenAccount)
+            1->if(ownerAuthorized)PremiumStudio() else SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged,settingsDestination,navigationRequest,personalized,onPersonalized,onClearHistory,onOpenAccount,onBecomeCreator)
             else->{
-                SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged,settingsDestination,navigationRequest,personalized,onPersonalized,onClearHistory,onOpenAccount)
+                SettingsSignature(autoplay,onAutoplay,quality,onQuality,subtitles,onSubtitles,ownerAuthorized,onOwnerChanged,settingsDestination,navigationRequest,personalized,onPersonalized,onClearHistory,onOpenAccount,onBecomeCreator)
             }
         }
         if(section!=2)Text(stringResource(R.string.premium_footer_note),style=MaterialTheme.typography.labelSmall,

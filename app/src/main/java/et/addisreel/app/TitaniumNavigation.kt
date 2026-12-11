@@ -114,7 +114,7 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
-    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={}
 ){
     var menu by remember{mutableStateOf(false)}
     val context=LocalContext.current
@@ -185,6 +185,7 @@ import androidx.compose.ui.unit.sp
                 EditorialMenuRow("Premieres & Premium",Icons.Outlined.Diamond){menu=false;onPremium()}
                 EditorialMenuRow("Appearance",Icons.Outlined.Palette){menu=false;onAppearance()}
                 if(ownerAuthorized)EditorialMenuRow("Creator Studio",Icons.Outlined.Movie){menu=false;onStudio()}
+                else EditorialMenuRow("Become a Creator",Icons.Outlined.Movie){menu=false;onBecomeCreator()}
                 HorizontalDivider(color=p.border.copy(alpha=.18f))
                 MenuGroupLabel("ACCOUNT & INFORMATION",brandRed)
                 EditorialMenuRow(if(accountConnected)"Manage account" else "Sign in / create account",Icons.Outlined.PersonOutline){menu=false;onAccount()}

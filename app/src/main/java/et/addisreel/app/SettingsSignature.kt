@@ -24,7 +24,7 @@ internal fun SettingsSignature(
     autoplay:Boolean,onAutoplay:(Boolean)->Unit,
     quality:String,onQuality:(String)->Unit,
     subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,
-    initialPage:String="home",navigationRequest:Int=0,personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={},onOpenAccount:()->Unit
+    initialPage:String="home",navigationRequest:Int=0,personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={},onOpenAccount:()->Unit,onBecomeCreator:()->Unit={}
 ){
     var page by rememberSaveable { mutableStateOf(initialPage) }
     LaunchedEffect(navigationRequest,initialPage){page=initialPage}
@@ -69,6 +69,7 @@ internal fun SettingsSignature(
             SettingGroup{
                 SettingLink(Icons.Outlined.PersonOutline,"My account",onClick=onOpenAccount,detail="Manage access")
                 SettingDivider()
+                if(!ownerAuthorized){SettingLink(Icons.Outlined.Movie,"Become a Creator",onClick=onBecomeCreator,detail="Creator Studio");SettingDivider()}
                 SettingLink(Icons.Outlined.SystemUpdate,"App updates",onClick={page="update"},detail=version)
             }
             SettingsLabel("Playback")

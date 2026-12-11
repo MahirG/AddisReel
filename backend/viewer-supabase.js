@@ -7,7 +7,7 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,"
 const hash=async value=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));
 const enabled=env=>viewerAccountsEnabled(env)&&env.SUPABASE_VIEWER_ENABLED==="1"&&typeof env.SUPABASE_PUBLISHABLE_KEY==="string"&&/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY);
 const validUuid=id=>typeof id==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
-async function verifiedUser(request,env){
+export async function verifiedUser(request,env){
  const auth=request.headers.get("Authorization")||"";
  if(auth.length>8192||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth))return null;
  // Explicit timeout controller and manual redirect rejection; never forward credentials to a redirect.
