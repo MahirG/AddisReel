@@ -3,6 +3,12 @@ package et.addisreel.app
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -27,26 +33,39 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import java.io.File
 
-private data class CinemaAvatarSpec(val id:String,val label:String,val icon:ImageVector,val colors:List<Color>)
+private data class CinemaAvatarSpec(val id:String,val label:String,val index:Int)
 private val avatarSpecs=listOf(
-    CinemaAvatarSpec("cinema","Movie star",Icons.Default.Movie,listOf(Color(0xFFE93648),Color(0xFF4C153D))),
-    CinemaAvatarSpec("family","Family",Icons.Default.Groups,listOf(Color(0xFFF4A261),Color(0xFF8A3A50))),
-    CinemaAvatarSpec("pet","Animal lover",Icons.Default.Pets,listOf(Color(0xFF58B5AA),Color(0xFF1E5A63))),
-    CinemaAvatarSpec("solo","Solo traveler",Icons.Default.Person,listOf(Color(0xFF7386C9),Color(0xFF302A65))),
-    CinemaAvatarSpec("strong","Bodybuilder",Icons.Default.FitnessCenter,listOf(Color(0xFFDC7946),Color(0xFF66312A))),
-    CinemaAvatarSpec("cute","Cute",Icons.Default.Favorite,listOf(Color(0xFFF18EB8),Color(0xFF9B4275))),
-    CinemaAvatarSpec("hero","Action hero",Icons.Default.Bolt,listOf(Color(0xFFF2C14E),Color(0xFF9C521E))),
-    CinemaAvatarSpec("romance","Romantic",Icons.Default.LocalFlorist,listOf(Color(0xFFD95A83),Color(0xFF781D51))),
-    CinemaAvatarSpec("music","Music lover",Icons.Default.Headphones,listOf(Color(0xFF8C67E8),Color(0xFF34245E))),
-    CinemaAvatarSpec("mystery","Mystery",Icons.Default.AutoAwesome,listOf(Color(0xFF536680),Color(0xFF172136)))
+    CinemaAvatarSpec("cinema","Movie lover",0),
+    CinemaAvatarSpec("family","Family",1),
+    CinemaAvatarSpec("pet","Gamer",2),
+    CinemaAvatarSpec("solo","Traveler",3),
+    CinemaAvatarSpec("strong","Bodybuilder",4),
+    CinemaAvatarSpec("cute","Cute",5),
+    CinemaAvatarSpec("hero","Action hero",6),
+    CinemaAvatarSpec("romance","Romantic",7),
+    CinemaAvatarSpec("music","Music lover",8),
+    CinemaAvatarSpec("mystery","Mystery",9)
 )
+// Two 320x64 lossily compressed, offline strips. Existing saved IDs remain stable.
+@Composable private fun HabeshaPortrait(spec:CinemaAvatarSpec,modifier:Modifier){
+    val context=LocalContext.current
+    val row=spec.index/5
+    val sheet=remember(context,row){
+        BitmapFactory.decodeResource(context.resources,if(row==0)R.drawable.habesha_row0 else R.drawable.habesha_row1,
+            BitmapFactory.Options().apply{inScaled=false}).asImageBitmap()
+    }
+    val painter=remember(sheet,spec.index){
+        BitmapPainter(sheet,srcOffset=IntOffset((spec.index%5)*64,0),srcSize=IntSize(64,64))
+    }
+    Image(painter,contentDescription=spec.label,contentScale=ContentScale.Crop,modifier=modifier)
+}
 @Composable internal fun CinemaAvatar(choice:String,photo:File?,revision:Int,name:String,modifier:Modifier=Modifier){
     val spec=avatarSpecs.firstOrNull{it.id==choice}
     val context=LocalContext.current
-    Box(modifier.clip(CircleShape).background(Brush.linearGradient(spec?.colors?:listOf(Color(0xFF63303C),Color(0xFF301D29)))),contentAlignment=Alignment.Center){
+    Box(modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF63303C),Color(0xFF301D29)))),contentAlignment=Alignment.Center){
         if(choice=="photo"&&photo?.isFile==true){
             AsyncImage(model=remember(photo,revision){ImageRequest.Builder(context).data(photo).memoryCacheKey(photo.name+"-"+revision+"-"+photo.lastModified()).diskCachePolicy(coil.request.CachePolicy.DISABLED).build()},contentDescription="Your profile picture",contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
-        }else if(spec!=null)Icon(spec.icon,spec.label,tint=Color.White,modifier=Modifier.fillMaxSize(.55f))
+        }else if(spec!=null)HabeshaPortrait(spec,Modifier.matchParentSize())
         else if(name.isNotBlank())Text(name.take(1).uppercase(),style=AddisType.headline,color=Color.White)
         else Icon(Icons.Default.Person,"Default profile picture",tint=Color.White)
     }
@@ -56,6 +75,7 @@ private val avatarSpecs=listOf(
     val scope=rememberCoroutineScope()
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
+    var draft by remember(selected){mutableStateOf(selected)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
         if(uri!=null&&photo!=null&&!busy){
             busy=true;error=""
@@ -69,22 +89,27 @@ private val avatarSpecs=listOf(
     }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Choose your avatar")},text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Text("Make Your Cinema yours.",style=AddisType.caption)
-            avatarSpecs.chunked(2).forEach{group->
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+                CinemaAvatar(draft,photo,0,"",Modifier.size(80.dp))
+                Text("Make Your Cinema yours.",style=AddisType.caption)
+            }
+            val columns=if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<360||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f)2 else 3
+            avatarSpecs.chunked(columns).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     group.forEach{spec->
-                        Surface(onClick={onChoose(spec.id);onDismiss()},enabled=!busy,modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp),color=AddisColors.surface,border=androidx.compose.foundation.BorderStroke(1.dp,if(selected==spec.id)OriginBrightRed else AddisColors.border.copy(alpha=.3f))){
+                        Surface(onClick={draft=spec.id},enabled=!busy,modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp),color=AddisColors.surface,border=androidx.compose.foundation.BorderStroke(1.dp,if(draft==spec.id)OriginBrightRed else AddisColors.border.copy(alpha=.3f))){
                             Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                CinemaAvatar(spec.id,null,0,"",Modifier.size(52.dp))
-                                Text(spec.label,style=AddisType.caption,maxLines=1)
+                                CinemaAvatar(spec.id,null,0,"",Modifier.size(58.dp))
+                                Text(spec.label,style=AddisType.caption,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                     }
+                    repeat(columns-group.size){Spacer(Modifier.weight(1f))}
                 }
             }
             if(photo!=null)Button(enabled=!busy,onClick={picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Text(if(busy)"Optimizing picture…" else "Choose my own photo")}
             Text("Custom photos are resized and compressed on this device.",style=AddisType.caption)
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,style=AddisType.caption)
         }
-    },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Done")}},dismissButton={TextButton(enabled=!busy,onClick={onChoose("");onDismiss()}){Text("Default")}})
+    },confirmButton={TextButton(enabled=!busy,onClick={onChoose(draft);onDismiss()}){Text("Save avatar")}},dismissButton={TextButton(enabled=!busy,onClick={onChoose("");onDismiss()}){Text("Default")}})
 }
