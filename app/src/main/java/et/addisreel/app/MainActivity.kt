@@ -260,7 +260,7 @@ private fun fetchPublishedCatalog(knownEtag: String?): CatalogResult {
         connection.disconnect()
     }
 }
-private data class EpisodeAccessResult(val url:String?=null,val locked:Boolean=false,val protectedMedia:Boolean=false,val failure:String="Unable to connect. Please retry.")
+private data class EpisodeAccessResult(val url:String?=null,val locked:Boolean=false,val protectedMedia:Boolean=false,val failure:String="Unable to connect. Please retry.",val retryable:Boolean=false)
 private fun fetchEpisodeAccess(context:Context,id:String,episode:Int):EpisodeAccessResult {
     require(id.matches(Regex("[a-z0-9][a-z0-9-]{0,63}")) && episode>0)
     val connection=(URL(CATALOG_API+"/v1/play/"+id+"/"+episode).openConnection() as HttpURLConnection).apply {
@@ -273,7 +273,7 @@ private fun fetchEpisodeAccess(context:Context,id:String,episode:Int):EpisodeAcc
         val source=if(status in 200..299)connection.inputStream else connection.errorStream
         val json=source?.bufferedReader(Charsets.UTF_8)?.use{JSONObject(it.readText())} ?: return EpisodeAccessResult()
         if(status==401||status==403) return EpisodeAccessResult(locked=json.optString("code") in setOf("VIEWER_REQUIRED","UNLOCK_REQUIRED"))
-        if(status !in 200..299)return EpisodeAccessResult(failure=when(status){404->if(json.optString("error").contains("not ready",true))"This episode is still being prepared." else "This episode is not currently available.";429->"Too many requests. Please retry shortly.";in 500..599->"The streaming service is temporarily unavailable.";else->"Playback could not be authorized."})
+        if(status !in 200..299)return EpisodeAccessResult(failure=when(status){404->if(json.optString("error").contains("not ready",true))"This episode is still being prepared." else "This episode is not currently available.";429->"Too many requests. Please retry shortly.";in 500..599->"The streaming service is temporarily unavailable.";else->"Playback could not be authorized."},retryable=EffortlessCinemaPolicy.retryableStatus(status))
         val url=json.optString("playbackUrl").takeIf{PlaybackPolicy.acceptsPlaybackUrl(it)}
         return EpisodeAccessResult(url=url,protectedMedia=json.optBoolean("protectedMedia",false))
     } finally { connection.disconnect() }
@@ -491,6 +491,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var libraryCompletionRevision by remember { mutableIntStateOf(0) }
     var detailDrama by remember { mutableStateOf<Drama?>(null) }
     var publishedEpisodeMap by remember { mutableStateOf<Map<String,List<Int>>>(emptyMap()) }
+    val episodeListFetchedAt=remember{mutableMapOf<String,Long>()}
+    val homeListState=rememberLazyListState()
+    LaunchedEffect(discoverSort,discoverGenre,categoryOpen){homeListState.scrollToItem(0)}
     fun numbersFor(drama:Drama):List<Int> = publishedEpisodeMap[drama.id] ?: (1..drama.episodes).toList()
     var recentlyWatched by remember { mutableStateOf(preferences.getString("recently_watched", "") ?: "") }
     // Keep a small, ordered local viewing history without requiring an account.
@@ -555,11 +558,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     fun previousPublishedEpisode():Int?=numbersFor(selected).lastOrNull{it<episode}
     LaunchedEffect(selected.id,detailDrama?.id,playbackActive,catalogRefreshRequest){
         val ids=listOfNotNull(selected.id.takeIf{playbackActive&&it.isNotBlank()},detailDrama?.id?.takeIf{it.isNotBlank()}).distinct()
-        for(id in ids){
-            try{
-                val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(id)}
-                publishedEpisodeMap=publishedEpisodeMap+(id to numbers)
-            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+        kotlinx.coroutines.coroutineScope{
+            for(id in ids)launch{
+                if(EffortlessCinemaPolicy.freshMetadata(android.os.SystemClock.elapsedRealtime(),episodeListFetchedAt[id]))return@launch
+                try{
+                    val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(id)}
+                    publishedEpisodeMap=publishedEpisodeMap+(id to numbers)
+                    episodeListFetchedAt[id]=android.os.SystemClock.elapsedRealtime()
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+            }
         }
     }
     LaunchedEffect(watchTarget,catalog,remoteCatalogAvailable){
@@ -576,13 +583,19 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         val knownEtag = if (localTitles.isNotEmpty())
             preferences.getString(CATALOG_CACHE_ETAG_KEY, null)?.takeIf { CatalogCachePolicy.validEtag(it) }
         else null
-        val response = runCatching {
+        val response = try {
             withContext(Dispatchers.IO) { fetchPublishedCatalog(knownEtag) }
-        }.getOrNull()
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}
         if (response == null) {
             catalogStatus = if (localTitles.isNotEmpty()) "offline" else "unavailable"
         } else {
             val published = if (response.unchanged) localTitles else response.titles.orEmpty()
+            if(!response.unchanged){
+                val oldCounts=catalog.associate{it.id to it.episodes}
+                val newCounts=published.associate{it.id to it.episodes}
+                episodeListFetchedAt.keys.retainAll(newCounts.filter{(id,count)->oldCounts[id]==count}.keys)
+                publishedEpisodeMap=publishedEpisodeMap.filterKeys{it in episodeListFetchedAt}
+            }
             val previousInbox=inbox
             inbox=ReleaseInbox.observe(preferences,published.associate{it.id to it.episodes},releaseAlerts)
             CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in preferences.getStringSet("saved_titles",emptySet()).orEmpty()}.map{it.id}.toSet())
@@ -673,9 +686,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             prefetchedEpisode = null
             EpisodeAccessResult(url=warm!!.third)
         } else {
-            try { withContext(Dispatchers.IO) { fetchEpisodeAccess(context,seriesId,currentEpisode) } }
-            catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(_:Exception){EpisodeAccessResult()}
+            suspend fun resolve():EpisodeAccessResult=try{withContext(Dispatchers.IO){fetchEpisodeAccess(context,seriesId,currentEpisode)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:java.io.IOException){EpisodeAccessResult(retryable=true)}catch(_:Exception){EpisodeAccessResult()}
+            val first=resolve()
+            if(first.retryable&&!first.locked){delay(EffortlessCinemaPolicy.RETRY_DELAY_MS);resolve()}else first
         }
         // LaunchedEffect cancellation discards responses when changing titles
         // or tabs; a previous video's source must never flash on this surface.
@@ -1059,7 +1072,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         profileName=personalName,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.
-                    androidx.compose.animation.AnimatedVisibility(visible=dockVisible||keepDock||homeSearchExpanded||tab!=1){
+                    androidx.compose.animation.AnimatedVisibility(visible=tab==1&&(dockVisible||keepDock||homeSearchExpanded)){
                         Row(Modifier.fillMaxWidth().background(AddisColors.background).horizontalScroll(rememberScrollState())
                             .padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),
                             verticalAlignment=Alignment.CenterVertically){
@@ -1169,7 +1182,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         }}
                         // Never show a blank Continue Watching row when every visited story is finished.
                         // The revision invalidates this list immediately after playback reaches the end.
-                        val unfinishedHistory = remember(viewingHistory,catalogByTitle,libraryCompletionRevision){viewingHistory
+                        val unfinishedHistory = remember(viewingHistory,catalogByTitle,libraryCompletionRevision,publishedEpisodeMap){viewingHistory
                             .mapNotNull { title -> catalogByTitle[title] }
                             .distinctBy { it.id.ifBlank { it.title } }
                             .filter { drama ->
@@ -1238,11 +1251,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             if(selectedTab=="Rankings")Text("Ranked by episode count",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp))
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 2
                             val discoveryRows=remember(filtered,gridColumns){filtered.chunked(gridColumns)}
-                            val homeListState=rememberLazyListState()
-                            LaunchedEffect(discoverSort,discoverGenre,categoryOpen){homeListState.scrollToItem(0)}
                             val revealedHomeItems=remember{mutableSetOf<String>()}
                             val revealHome=!homeSearchExpanded&&accountForeground
-                            val resumeByTitle=remember(viewingHistory,catalogByTitle,libraryCompletionRevision){viewingHistory.mapNotNull{title->catalogByTitle[title]?.let{title to savedResumeEpisode(it)}}.toMap()}
+                            val resumeByTitle=remember(viewingHistory,catalogByTitle,libraryCompletionRevision,publishedEpisodeMap){viewingHistory.mapNotNull{title->catalogByTitle[title]?.let{title to savedResumeEpisode(it)}}.toMap()}
                             LazyColumn(
                                 state=homeListState,
                                 modifier = Modifier.weight(1f).nestedScroll(dockScroll),
