@@ -10,6 +10,7 @@ function fixture(){
  db.exec("PRAGMA foreign_keys=ON; CREATE TABLE series(id TEXT PRIMARY KEY,title TEXT,description TEXT); CREATE TABLE episodes(series_id TEXT,number INTEGER,PRIMARY KEY(series_id,number)); INSERT INTO series VALUES('show','<script>alert(1)</script>','A & B'); INSERT INTO episodes VALUES('show',1);");
  db.exec(readFileSync(new URL("../migrations/007_social_signature.sql",import.meta.url),"utf8"));
  db.exec(readFileSync(new URL("../viewer-account-schema.sql",import.meta.url),"utf8"));
+ db.exec(readFileSync(new URL("../migrations/social-identity-987.sql",import.meta.url),"utf8"));
  const hash=token=>createHash("sha256").update("addisreel-session-v1:"+token).digest("hex");
  const insert=db.prepare("INSERT INTO viewer_accounts(viewer_id,recovery_hash,session_hash,session_expires_at) VALUES(?,?,?,unixepoch()+3600)");
  insert.run("c".repeat(64),"e".repeat(64),hash("a".repeat(64)));insert.run("d".repeat(64),"f".repeat(64),hash("b".repeat(64)));
