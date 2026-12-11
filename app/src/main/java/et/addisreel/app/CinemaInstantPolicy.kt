@@ -2,7 +2,7 @@ package et.addisreel.app
 
 /** Keep nonessential work behind the first usable screen, without caching authorization. */
 internal object CinemaInstantPolicy {
-    const val RETURN_INTRO_MS=650
+    const val RETURN_INTRO_MS=OriginPolicy.INTRO_MS
     const val SESSION_DEFER_MS=1_000L
     const val SESSION_INTERVAL_MS=60_000L
     const val OWNER_INTERVAL_MS=30_000L

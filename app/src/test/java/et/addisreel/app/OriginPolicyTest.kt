@@ -6,6 +6,7 @@ class OriginPolicyTest {
         assertTrue(OriginPolicy.shouldIntroduce(false,false))
         assertFalse(OriginPolicy.shouldIntroduce(true,false))
         assertFalse(OriginPolicy.shouldIntroduce(false,true))
+        assertFalse(OriginPolicy.shouldIntroduce(false,false,recreated=true))
         assertEquals(3500,OriginPolicy.introDuration(false))
         assertEquals(0,OriginPolicy.introDuration(true))
     }

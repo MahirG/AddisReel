@@ -70,7 +70,7 @@ private val originAmharic=OriginCopy(
     "እያንዳንዱ ታሪክ። አዲስ ዓለም።","ዝለል","ቀጣይ","ተመለስ","እንደ እንግዳ ቀጥል")
 
 /** The intro is a local, bounded animation. It neither signs users in nor waits on a network. */
-@Composable internal fun AddisOriginGate(content:@Composable ()->Unit){
+@Composable internal fun AddisOriginGate(recreated:Boolean=false,content:@Composable ()->Unit){
     val context=LocalContext.current
     val prefs=remember(context){context.getSharedPreferences("addisreel_origin_v1",0)}
     val reduced=AddisMotion.isReduced()
@@ -78,13 +78,14 @@ private val originAmharic=OriginCopy(
     var complete by remember{mutableStateOf(alreadyOnboarded)}
     var accountMode by remember{mutableStateOf<String?>(null)}
     var ownerAuthorized by remember{mutableStateOf(false)}
-    var introducing by remember{mutableStateOf(!complete&&OriginPolicy.shouldIntroduce(prefs.getBoolean("intro_seen",false),reduced))}
+    var introducing by remember{mutableStateOf(!complete&&OriginPolicy.shouldIntroduce(prefs.getBoolean("intro_seen",false),reduced,recreated))}
     var chapter by remember{mutableIntStateOf(OriginPolicy.chapter(prefs.getInt("chapter",0)))}
     var language by remember{mutableStateOf(prefs.getString("language",if(Locale.getDefault().language=="am")"am" else "en")?:"en")}
     val copy=if(language=="am")originAmharic else originEnglish
     fun finishIntro(){prefs.edit().putBoolean("intro_seen",true).apply();introducing=false}
     fun enterGuest(){prefs.edit().putBoolean("intro_seen",true).putBoolean("onboarding_complete",true).remove("chapter").apply();introducing=false;complete=true}
-    if(complete){ReturningOriginGate(alreadyOnboarded,copy.tagline,content);return}
+    LaunchedEffect(recreated){if(recreated&&!alreadyOnboarded)prefs.edit().putBoolean("intro_seen",true).apply()}
+    if(complete){ReturningOriginGate(alreadyOnboarded&&!recreated,copy.tagline,content);return}
 
     // Immersive presentation only during the introduction and onboarding.
     val activity=context as? Activity
@@ -285,7 +286,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
         if(reduced){reveal=false;return@LaunchedEffect}
         if(reveal&&foreground){
             elapsed.snapTo(0f)
-            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(OriginPolicy.INTRO_MS,easing=LinearEasing))
+            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(CinemaInstantPolicy.RETURN_INTRO_MS,easing=LinearEasing))
             reveal=false
         }
     }
@@ -303,7 +304,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
             val wordB=OriginEase.transform(OriginPolicy.progress(time,1650f,2300f))
             val line=OriginEase.transform(OriginPolicy.progress(time,2250f,2900f))
             val introAlpha=1f-OriginEase.transform(OriginPolicy.progress(time,3150f,3500f))
-            Box(Modifier.matchParentSize().zIndex(100f).background(OriginBase)
+            Box(Modifier.matchParentSize().zIndex(100f).graphicsLayer{alpha=1f-OriginEase.transform(OriginPolicy.progress(time,3350f,3500f))}.background(OriginBase)
                 .pointerInput(Unit){awaitPointerEventScope{while(true){awaitPointerEvent(PointerEventPass.Initial).changes.forEach{it.consume()}}}}
                 .clearAndSetSemantics{contentDescription="AddisReel opening animation"}){
                 OriginAtmosphere(progress,time/3500f)

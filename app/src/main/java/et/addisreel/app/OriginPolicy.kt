@@ -11,7 +11,7 @@ internal object OriginPolicy {
     fun chapter(saved:Int)=saved.coerceIn(0,CHAPTERS-1)
     fun next(current:Int)=chapter(current+1)
     fun previous(current:Int)=chapter(current-1)
-    fun shouldIntroduce(seen:Boolean, reduced:Boolean)=!seen&&!reduced
+    fun shouldIntroduce(seen:Boolean, reduced:Boolean, recreated:Boolean=false)=!seen&&!reduced&&!recreated
     fun needsOnboarding(completed:Boolean)=!completed
     fun introDuration(reduced:Boolean)=if(reduced)REDUCED_INTRO_MS else INTRO_MS
     fun progress(elapsed:Float,start:Float,end:Float):Float =
