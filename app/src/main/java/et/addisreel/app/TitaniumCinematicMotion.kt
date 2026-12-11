@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -89,5 +90,13 @@ internal object TitaniumMotionSpec {
     }else{
         CircularProgressIndicator(color=color,trackColor=color.copy(alpha=.13f),strokeWidth=2.dp,
             modifier=Modifier.size(size))
+    }
+}
+
+/** Quiet, readable loading affordance over moving footage; no technical network copy. */
+@Composable internal fun TitaniumMovieLoading(modifier:Modifier=Modifier){
+    Box(modifier.size(64.dp).background(Color(0xB8101318),RoundedCornerShape(24.dp))
+        .clearAndSetSemantics { contentDescription="Loading episode" },contentAlignment=Alignment.Center){
+        TitaniumLoading(Color(0xFFD6E2F4),30.dp)
     }
 }

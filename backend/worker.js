@@ -337,7 +337,7 @@ export default {
           // Atomic D1 update prevents two processors from claiming the same job.
           const claimed = await env.DB.prepare(
             "UPDATE video_processing_jobs SET status='processing',progress=0,updated_at=datetime('now') " +
-            "WHERE id=(SELECT id FROM video_processing_jobs WHERE status='queued' ORDER BY created_at,id LIMIT 1) " +
+            "WHERE id=(SELECT j.id FROM video_processing_jobs j JOIN episodes e ON e.series_id=j.series_id AND e.number=j.episode_number WHERE j.status='queued' AND e.status='draft' ORDER BY j.created_at,j.id LIMIT 1) " +
             "AND status='queued' RETURNING id,series_id,episode_number,source_key,status,progress"
           ).first();
           return reply({job:claimed || null},200,false);

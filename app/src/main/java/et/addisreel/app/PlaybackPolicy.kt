@@ -29,8 +29,16 @@ internal object PlaybackPolicy {
     fun maxVideoBitrate(quality: String, metered: Boolean): Int = when (quality) {
         "Data saver" -> 650_000
         "High" -> Int.MAX_VALUE
-        else -> if (metered) 1_500_000 else Int.MAX_VALUE
+        else -> Int.MAX_VALUE
     }
+
+    /** Startup and stall fallback never requires rebuilding or seeking the player. */
+    fun resilientBitrate(quality: String, metered: Boolean, warming: Boolean, recovering: Boolean): Int =
+        when {
+            recovering -> minOf(maxVideoBitrate(quality, metered), 350_000)
+            warming && metered -> minOf(maxVideoBitrate(quality, metered), 650_000)
+            else -> maxVideoBitrate(quality, metered)
+        }
 
     fun completedPercent(watchedCount: Int, episodeCount: Int): Int =
         if (episodeCount <= 0) 0
