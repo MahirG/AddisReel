@@ -11,9 +11,16 @@ class OtpVerificationPolicyTest {
         assertTrue(IdentityRegistrationPolicy.validOtp("001234"))
         assertFalse(IdentityRegistrationPolicy.validOtp("12345"))
     }
+    @Test fun expiredPasswordSetupReturnsToVerification(){
+        assertTrue(IdentityRegistrationPolicy.passwordVerificationExpired(401,""))
+        assertTrue(IdentityRegistrationPolicy.passwordVerificationExpired(403,"session_expired"))
+        assertFalse(IdentityRegistrationPolicy.passwordVerificationExpired(422,"weak_password"))
+        assertFalse(IdentityRegistrationPolicy.passwordVerificationExpired(503,""))
+    }
     @Test fun mapsProviderFailures(){
         assertTrue(IdentityRegistrationPolicy.verificationMessage(403,"otp_expired").contains("expired"))
         assertTrue(IdentityRegistrationPolicy.verificationMessage(429,"").contains("Too many"))
-        assertTrue(IdentityRegistrationPolicy.verificationMessage(409,"").contains("backup-key"))
+        assertTrue(IdentityRegistrationPolicy.verificationMessage(409,"").contains("signing in"))
+        assertFalse(IdentityRegistrationPolicy.verificationMessage(409,"").contains("backup-key"))
     }
 }

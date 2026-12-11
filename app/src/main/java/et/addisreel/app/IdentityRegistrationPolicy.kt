@@ -41,5 +41,6 @@ internal object IdentityRegistrationPolicy {
     }
     fun terminalRefreshFailure(status:Int,code:String):Boolean =
         status==401 || (status in 400..403 && code in setOf("refresh_token_not_found","refresh_token_already_used","session_not_found","session_expired","invalid_grant","user_not_found","user_banned","bad_jwt"))
+    fun passwordVerificationExpired(status:Int,code:String):Boolean = status==401 || code in setOf("reauthentication_needed","session_expired","session_not_found","bad_jwt")
     fun validPassword(password:String,confirmation:String)=password.length>=MIN_PASSWORD&&password.length<=128&&password==confirmation&&password.isNotBlank()
 }
