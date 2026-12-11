@@ -60,6 +60,8 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     var busy by remember{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
     var approved by remember{mutableStateOf(false)}
+    var studioOpen by remember{mutableStateOf(false)}
+    if(studioOpen){CreatorPlatinum(onClose={studioOpen=false;refresh++});return}
     LaunchedEffect(session,refresh){
         if(session!=null){
             status="loading";notice=""
@@ -110,6 +112,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                         else->{
                             Text(when(status){"pending"->"Application under review";"needs_info"->"More information required";"rejected"->"Application not approved";"verified"->if(approved)"Creator identity verified" else "Verification incomplete";else->"Review status unavailable"},style=AddisType.headline)
                             Text(when(status){"pending"->"Your application was received. A reviewer must confirm your identity and production authority.";"needs_info"->"A reviewer requires additional information. Do not send sensitive documents through comments.";"rejected"->"Your application has not been approved.";"verified"->"Your identity status has been reviewed. Title-specific rights clearance and creator-scoped publishing access are separate." ;else->"Refresh to check the latest status."},color=palette.textSecondary)
+                            if(status=="verified"&&approved)Button(onClick={studioOpen=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Movie,null);Spacer(Modifier.width(8.dp));Text("Open Creator Studio")}
                             OutlinedButton(onClick={refresh++},modifier=Modifier.fillMaxWidth()){Text("Refresh application status")}
                         }
                     }

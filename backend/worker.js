@@ -23,6 +23,7 @@ import { newSalt, deriveProof } from "./password-client.js";
 import { parseMovieFields } from "./importer.js";
 import { handleCreatorAdmin } from "./creators.js";
 import { handleCreatorGateway } from "./creator-gateway.js";
+import { handleCreatorStudio, handleCreatorInbox } from "./creator-platinum.js";
 import { handleRightsAdmin, hasValidRights, rightsPredicate } from "./rights.js";
 import { rightsHtml } from "./rights-page.js";
 import { rightsClient } from "./rights-client.js";
@@ -199,6 +200,7 @@ export default {
       if(path==="/v1/viewer/wallet") return await handleViewerWallet(request,env,url);
       if(path==="/v1/viewer/profile"||path.startsWith("/v1/viewer/profile-photo/")) return await handlePublicProfile(request,env,url);
       if(path==="/v1/viewer/creator") return await handleCreatorGateway(request,env);
+      if(path==="/v1/creator/studio"||path.startsWith("/v1/creator/studio/")) return await handleCreatorStudio(request,env,url);
       if(path.startsWith("/v1/viewer/")) return await handleViewerAccount(request,env,url);
       if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return await handleSocial(request,env,url,playableEpisode,requireAdmin);
       const watchMatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})\/(\d{1,6})$/.exec(path);
@@ -483,6 +485,7 @@ export default {
       if (path.startsWith("/v1/admin/")) {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
+        if(path==="/v1/admin/creator-inbox"||path.startsWith("/v1/admin/creator-inbox/")) return await handleCreatorInbox(request,env,url);
         if (path==="/v1/admin/access" || path==="/v1/admin/access/episodes") return handleAccessAdmin(request,env,url);
         if (path==="/v1/admin/revenue"||path.startsWith("/v1/admin/revenue/")) return handleRevenueAdmin(request,env,url);
         if (path==="/v1/admin/auto-publication" && request.method==="GET") return reply(await publicationJobs(env),200,false);
