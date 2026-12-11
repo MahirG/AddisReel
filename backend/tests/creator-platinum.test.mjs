@@ -85,3 +85,16 @@ test("multipart resume validates checksums and keeps completed uploads private",
 
 test("review transitions cannot skip owner review",()=>{assert.equal(allowedReview("submitted","approved"),false);assert.equal(allowedReview("submitted","under_review"),true);assert.equal(allowedReview("under_review","approved"),true);assert.equal(allowedReview("rejected","approved"),false);assert.equal(allowedReview("approved","changes_required"),false);});
 test("command is scoped to verified creator and does not leak other productions",async()=>{const {call}=fixture();await call("/projects","POST",{id:project,title:"A film",genre:"Drama",synopsis:"A story"});await call("/projects/"+project+"/episodes","POST",{id:episode,number:1,title:"First"});assert.equal((await call("/command")).body.episodes.length,1);assert.equal((await call("/command","GET",undefined,1)).body.episodes.length,0);assert.equal((await call("/command","GET",undefined,2)).status,403);assert.equal((await call("/command/"+episode+"/premiere","POST",{releaseAt:"2027-01-01T12:00:00Z"},1)).status,404);});
+
+test("linked episodes cannot be staged without approved review, ready media, poster and matching rights",async()=>{
+ const {call,db}=fixture();await call("/projects","POST",{id:project,title:"A film",genre:"Drama",synopsis:"A story"});await call("/projects/"+project+"/episodes","POST",{id:episode,number:1,title:"First"});
+ db.exec("INSERT INTO series(id,title,genre,poster_key) VALUES('creator-film','A film','Drama','poster.jpg'); INSERT INTO episodes(series_id,number,title,media_prefix) VALUES('creator-film',1,'First','series/creator-film/episodes/1'); INSERT INTO video_processing_jobs(id,series_id,episode_number,source_key,status,progress) VALUES('job','creator-film',1,'series/creator-film/episodes/1/source.bin','ready',100)");
+ db.prepare("INSERT INTO creator_processing_links(creator_episode_id,series_id,episode_number,job_id) VALUES(?,'creator-film',1,'job')").run(episode);
+ assert.throws(()=>db.exec("UPDATE episodes SET status='published',licensed=1 WHERE series_id='creator-film'"),/Creator publication requires/);
+ db.prepare("UPDATE creator_studio_episodes SET status='submitted' WHERE id=?").run(episode);
+ db.prepare("INSERT INTO creator_content_events(episode_id,actor,state,note) VALUES(?,'owner','approved','Approved source')").run(episode);
+ assert.throws(()=>db.exec("UPDATE episodes SET status='published',licensed=1 WHERE series_id='creator-film'"),/Creator publication requires/);
+ db.prepare("INSERT INTO title_rights(id,series_id,creator_id,agreement_ref,title_name,start_date,signed_on,original_unreleased,evidence_key,status,checked_chain_of_title,checked_exclusivity) VALUES('r','creator-film','00000000-0000-4000-8000-000000000000','agreement-1','A film','2020-01-01','2020-01-01',1,'private/evidence.pdf','approved',1,1)").run();
+ db.exec("UPDATE episodes SET status='published',licensed=1 WHERE series_id='creator-film'");
+ assert.equal(db.prepare("SELECT status FROM episodes WHERE series_id='creator-film'").get().status,"published");
+});

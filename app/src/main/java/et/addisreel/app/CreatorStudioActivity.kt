@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 class CreatorStudioActivity : ComponentActivity() {
     companion object {
         const val EXTRA_INITIAL_ROUTE = "addisreel_creator_studio_route"
-        private val allowedRoutes = setOf("/admin", "/admin/creators", "/admin/rights", "/admin/premieres")
+        private val allowedRoutes = setOf("/admin", "/admin/creators", "/admin/rights", "/admin/premieres", "/admin/creator-command")
     }
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pendingPicker: ValueCallback<Array<Uri>>? = null
@@ -176,7 +176,8 @@ class CreatorStudioActivity : ComponentActivity() {
         popup.menu.add(0, 2, 1, getString(R.string.studio_section_creators))
         popup.menu.add(0, 3, 2, getString(R.string.studio_section_rights))
         popup.menu.add(0, 5, 3, getString(R.string.studio_section_premieres))
-        popup.menu.add(0, 4, 4, getString(R.string.studio_refresh))
+        popup.menu.add(0, 6, 4, "Creator review inbox")
+        popup.menu.add(0, 4, 5, getString(R.string.studio_refresh))
         popup.setOnMenuItemClickListener {
             closePdf()
             when (it.itemId) {
@@ -184,6 +185,7 @@ class CreatorStudioActivity : ComponentActivity() {
                 2 -> web.loadUrl(StudioNavigationPolicy.ORIGIN + "/admin/creators")
                 3 -> web.loadUrl(StudioNavigationPolicy.ORIGIN + "/admin/rights")
                 5 -> web.loadUrl(StudioNavigationPolicy.ORIGIN + "/admin/premieres")
+                6 -> web.loadUrl(StudioNavigationPolicy.ORIGIN + "/admin/creator-command")
                 4 -> web.reload()
             }
             true
