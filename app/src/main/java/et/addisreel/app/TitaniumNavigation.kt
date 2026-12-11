@@ -185,7 +185,7 @@ import androidx.compose.ui.unit.sp
                 EditorialMenuRow("Premieres & Premium",Icons.Outlined.Diamond){menu=false;onPremium()}
                 EditorialMenuRow("Appearance",Icons.Outlined.Palette){menu=false;onAppearance()}
                 if(ownerAuthorized)EditorialMenuRow("Creator Studio",Icons.Outlined.Movie){menu=false;onStudio()}
-                else EditorialMenuRow("Become a Creator",Icons.Outlined.Movie){menu=false;onBecomeCreator()}
+                else CreatorInvitationCard{menu=false;onBecomeCreator()}
                 HorizontalDivider(color=p.border.copy(alpha=.18f))
                 MenuGroupLabel("ACCOUNT & INFORMATION",brandRed)
                 EditorialMenuRow(if(accountConnected)"Manage account" else "Sign in / create account",Icons.Outlined.PersonOutline){menu=false;onAccount()}
@@ -199,6 +199,28 @@ import androidx.compose.ui.unit.sp
                     Text("Version "+version,style=AddisType.caption,color=p.textMuted)
                 }
             }
+        }
+    }
+}
+/** A distinctive, compact invitation; access and verification remain in CreatorGateway. */
+@Composable private fun CreatorInvitationCard(onClick:()->Unit){
+    val p=AddisColors.current
+    val shape=RoundedCornerShape(16.dp)
+    val gradient=Brush.linearGradient(listOf(Color(0xFF202630),Color(0xFF34232D),Color(0xFF61202C)))
+    Surface(onClick=onClick,shape=shape,color=Color.Transparent,
+        modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),
+        border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFCC6470).copy(alpha=if(p.isDark).43f else .65f))){
+        Row(Modifier.fillMaxWidth().background(gradient,shape).padding(horizontal=13.dp,vertical=11.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.size(40.dp).background(Color(0xFFF6CED2).copy(alpha=.13f),RoundedCornerShape(12.dp))
+                .border(1.dp,Color(0xFFF6CED2).copy(alpha=.20f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
+                Icon(Icons.Outlined.Movie,null,tint=Color(0xFFFFB4BA),modifier=Modifier.size(23.dp))
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("Become a Creator",style=AddisType.action,color=Color(0xFFFFF6F4))
+                Text("Create. Upload. Premiere.",style=AddisType.caption,color=Color(0xFFF1D4D8))
+            }
+            Icon(Icons.Outlined.ArrowForward,null,tint=Color(0xFFFFE4E6),modifier=Modifier.size(19.dp))
         }
     }
 }
