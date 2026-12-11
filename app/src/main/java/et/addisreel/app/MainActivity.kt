@@ -98,13 +98,22 @@ import androidx.media3.ui.PlayerView
 // One bounded on-device cache shared by players; never create a SimpleCache per episode.
 private object StreamCache {
     @Volatile private var instance: SimpleCache? = null
-    fun get(context: Context): SimpleCache =
+    // Storage is an optimization, not a playback requirement. Disable further
+    // initialization attempts for this process if the local cache is unusable.
+    @Volatile private var unavailable = false
+    fun getOrNull(context: Context): SimpleCache? =
         instance ?: synchronized(this) {
-            instance ?: SimpleCache(
-                java.io.File(context.applicationContext.cacheDir, "stream_segments"),
-                LeastRecentlyUsedCacheEvictor((if ((context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice) 32L else 80L) * 1024L * 1024L),
-                StandaloneDatabaseProvider(context.applicationContext)
-            ).also { instance = it }
+            instance ?: if (unavailable) null else try {
+                SimpleCache(
+                    java.io.File(context.applicationContext.cacheDir, "stream_segments"),
+                    LeastRecentlyUsedCacheEvictor((if ((context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice != false) 32L else 80L) * 1024L * 1024L),
+                    StandaloneDatabaseProvider(context.applicationContext)
+                ).also { instance = it }
+            } catch (e: Exception) {
+                unavailable = true
+                android.util.Log.w("AddisReel", "Media cache unavailable; using direct streaming", e)
+                null
+            }
         }
 }
 // Decode posters close to their display resolution rather than allocating full-resolution bitmaps.
@@ -1984,7 +1993,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 require(spec.uri.toString().startsWith(CATALOG_API+"/v1/media/")){"Untrusted protected media URL"}
                 spec.withAdditionalHeaders(mapOf("Authorization" to auth))
             }
-        }else CacheDataSource.Factory().setCache(StreamCache.get(context)).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        }else StreamCache.getOrNull(context)?.let { cache ->
+            CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } ?: upstream
         ExoPlayer.Builder(context.applicationContext)
             .setBandwidthMeter(bandwidthMeter)
             .setMediaSourceFactory(DefaultMediaSourceFactory(mediaFactory))
@@ -2206,7 +2217,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 if(!PlaybackPolicy.freshPlaybackLink(android.os.SystemClock.elapsedRealtime(),nextEpisodeFetchedAtMs,EpisodeTransitionPolicy.LINK_AGE_MS))break
                 val remaining=player.duration-player.currentPosition
                 if(EpisodeTransitionPolicy.shouldWarm(player.isPlaying,isOnline,inForeground,remaining,player.bufferedPosition-player.currentPosition,hasNextEpisode,isMetered,manifest)){
-                    NextEpisodePreloader.warmNextEpisodeOnUnmeteredNetwork(context,upcoming,StreamCache.get(context))
+                    StreamCache.getOrNull(context)?.let { cache ->
+                        try {
+                            NextEpisodePreloader.warmNextEpisodeOnUnmeteredNetwork(context,upcoming,cache)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("AddisReel", "Optional next episode prefetch failed", e)
+                        }
+                    }
                     break
                 }
             }
