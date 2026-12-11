@@ -21,8 +21,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun PersonalCinemaHeader(name:String,insights:PersonalCinemaPolicy.Insights,onName:(String)->Unit,onSaved:()->Unit,onCompleted:()->Unit,onContinue:()->Unit,onHistory:()->Unit,accountConnected:Boolean=false,compact:Boolean=false){
+@Composable internal fun PersonalCinemaHeader(name:String,insights:PersonalCinemaPolicy.Insights,onName:(String)->Unit,onSaved:()->Unit,onCompleted:()->Unit,onContinue:()->Unit,onHistory:()->Unit,accountConnected:Boolean=false,compact:Boolean=false,avatar:String="",photo:java.io.File?=null,photoRevision:Int=0,nameLocked:Boolean=false,onAvatar:(String)->Unit={}){
     var editing by remember{mutableStateOf(false)}
+    var choosingAvatar by remember{mutableStateOf(false)}
     val p=AddisColors.current
     val red=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
     val gradient=originPanelBrush()
@@ -30,15 +31,14 @@ import androidx.compose.ui.unit.dp
         gradient,RoundedCornerShape(18.dp))
         .border(1.dp,red.copy(alpha=.14f),RoundedCornerShape(18.dp)).padding(if(compact)12.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Box(Modifier.size(if(compact)40.dp else 50.dp).background(red.copy(alpha=.15f),CircleShape),contentAlignment=Alignment.Center){
-                if(name.isBlank())Icon(Icons.Default.Person,null,tint=red,modifier=Modifier.size(22.dp))
-                else Text(name.take(1).uppercase(),style=AddisType.headline,color=AddisColors.textPrimary)
+            Surface(onClick={choosingAvatar=true},shape=CircleShape,color=Color.Transparent){
+                CinemaAvatar(avatar,photo,photoRevision,name,Modifier.size(if(compact)44.dp else 56.dp))
             }
             Column(Modifier.weight(1f)){
                 Text(name.ifBlank{"Your cinema"},style=AddisScript.style(name,AddisType.subtitle),color=AddisColors.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(if(accountConnected)"Connected library · Local display name" else "Personal collection · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
+                Text(if(nameLocked)"Your Cinema · @"+name else if(accountConnected)"Connected library · Local display name" else "Personal collection · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
             }
-            SignatureIconButton(onClick={editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit local profile name",tint=AddisColors.textSecondary)}
+            SignatureIconButton(onClick={if(nameLocked)choosingAvatar=true else editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit profile",tint=AddisColors.textSecondary)}
         }
         if(!compact){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -60,11 +60,13 @@ import androidx.compose.ui.unit.dp
         }
         if(!compact)TextButton(onClick=onHistory,modifier=Modifier.align(Alignment.End)){Text("Viewing activity")}
     }
+    if(choosingAvatar)CinemaAvatarPicker(avatar,photo,onAvatar,{choosingAvatar=false})
     if(editing){
         var draft by remember(name){mutableStateOf(name)}
         AlertDialog(onDismissRequest={editing=false},title={Text("Edit profile")},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedTextField(value=draft,onValueChange={draft=it.take(32)},label={Text("Display name")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=OriginBrightRed))
+                TextButton(onClick={editing=false;choosingAvatar=true}){Text("Choose profile picture")}
                 Text("Stored only on this device. This is not an online viewer account or public comment name.",style=AddisType.caption,color=AddisColors.textSecondary)
             }
         },confirmButton={TextButton(onClick={onName(PersonalCinemaPolicy.validName(draft));editing=false}){Text("Save")}},dismissButton={TextButton(onClick={editing=false}){Text("Cancel")}})

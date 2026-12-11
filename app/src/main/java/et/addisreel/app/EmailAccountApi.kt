@@ -71,6 +71,7 @@ internal object EmailAccountApi {
             if(refresh.isBlank()||access.isBlank())return@withLock false
             // Persist rotation before network exchange, so an interrupted exchange is retryable.
             val next=p.copy(refresh=refresh,expiresAt=0)
+            CinemaProfileStore.captureProviderUsername(c,p.email,r.body.optJSONObject("user"))
             ViewerAccountApi.saveEmailSession(c,next)
             exchange(c,access,next).status==200
         }
@@ -116,6 +117,7 @@ internal object EmailAccountApi {
         if(access.isBlank()||refresh.isBlank())return unavailable()
         val previous=ViewerAccountApi.emailSession(c)
         val pending=ViewerAccountApi.EmailSession(refresh,previous?.key?.takeIf{previous.email==address}?:ViewerAccountApi.emailSessionCandidate(),address,0)
+        CinemaProfileStore.captureProviderUsername(c,address,r.body.optJSONObject("user"))
         ViewerAccountApi.saveEmailSession(c,pending)
         val result=try{exchange(c,access,pending)}catch(_:java.io.IOException){unavailable()}
         return if(result.status==200)result else Reply(503,JSONObject().put("error","Identity verified. Restore your session without requesting another code.").put("code","session_pending"))
@@ -185,7 +187,9 @@ internal object EmailAccountApi {
             }))
             }
             // Reuse the provider-verified session after successful password update.
-            val session=Reply(200,JSONObject().put("access_token",verified.access).put("refresh_token",verified.refresh))
+            val user=update.body.takeIf{it.has("user_metadata")}?:update.body.optJSONObject("user")
+            if(profile!=null)CinemaProfileStore.saveUsername(c,verified.email,profile.optString("username"))
+            val session=Reply(200,JSONObject().put("access_token",verified.access).put("refresh_token",verified.refresh).put("user",user))
             finishSession(c,verified.email,session)
         }
     }

@@ -493,7 +493,20 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         discoverSort=when(label){"For You"->"For You";"Rankings"->"Most episodes";else->"Featured"}
     }
     var libraryFilter by remember { mutableStateOf("Saved") }
-    var personalName by remember { mutableStateOf(preferences.getString("personal_cinema_name","").orEmpty()) }
+    val profilePrefs=remember(context,accountKey){CinemaProfileStore.preferences(context,accountKey)}
+    var profileUsername by remember(profilePrefs){mutableStateOf(profilePrefs.getString("username","").orEmpty())}
+    var personalName by remember(profilePrefs){mutableStateOf(profileUsername.ifBlank{profilePrefs.getString("display_name",preferences.getString("personal_cinema_name","")).orEmpty()})}
+    var avatarChoice by remember(profilePrefs){mutableStateOf(profilePrefs.getString("avatar","").orEmpty())}
+    var avatarRevision by remember(profilePrefs){mutableIntStateOf(0)}
+    val profilePhoto=remember(context,profilePrefs){CinemaProfileStore.photo(context,profilePrefs)}
+    DisposableEffect(profilePrefs){
+        val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+            if(key=="username"||key=="display_name"){profileUsername=profilePrefs.getString("username","").orEmpty();personalName=profileUsername.ifBlank{profilePrefs.getString("display_name",preferences.getString("personal_cinema_name","")).orEmpty()}}
+            if(key=="avatar"){avatarChoice=profilePrefs.getString("avatar","").orEmpty();avatarRevision++}
+        }
+        profilePrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose{profilePrefs.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
     var inbox by remember(preferences){mutableStateOf(ReleaseInbox.read(preferences))}
     var releaseAlerts by remember(preferences){mutableStateOf(preferences.getBoolean("release_inbox_enabled",true))}
     fun updateReleaseAlerts(enabled:Boolean){releaseAlerts=enabled;preferences.edit().putBoolean("release_inbox_enabled",enabled).apply()}
@@ -892,7 +905,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     CinemaSheetHeading("My profile","Your personal cinema",onClose={showProfile=false})
                     PersonalCinemaHeader(personalName,PersonalCinemaPolicy.insights(profileStories),
-                        onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},
+                        onName={name->if(profileUsername.isBlank()){personalName=name;profilePrefs.edit().putString("display_name",name).apply()}},avatar=avatarChoice,photo=profilePhoto,photoRevision=avatarRevision,nameLocked=profileUsername.isNotBlank(),onAvatar={choice->avatarChoice=choice;avatarRevision++;profilePrefs.edit().putString("avatar",choice).apply()},
                         onSaved={showProfile=false;navigateLibrary("Saved")},onCompleted={showProfile=false;navigateLibrary("Completed")},
                         onContinue={showProfile=false;navigateLibrary("Continue")},onHistory={showProfile=false;navigateLibrary("History")},accountConnected=accountKey!=null)
                     PaymentPrimaryButton(if(accountKey!=null)"Manage account" else "Sign in or secure your account",{showProfile=false;openSettings("account")})
@@ -1408,7 +1421,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 }
                             }
                             item(key="personal-summary"){
-                                PersonalCinemaHeader(personalName,insights,onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},onSaved={libraryFilter="Saved";libraryQuery=""},onCompleted={libraryFilter="Completed";libraryQuery=""},onContinue={libraryFilter="Continue";libraryQuery=""},onHistory={libraryFilter="History";libraryQuery=""},accountConnected=accountKey!=null,compact=true)
+                                PersonalCinemaHeader(personalName,insights,onName={name->if(profileUsername.isBlank()){personalName=name;profilePrefs.edit().putString("display_name",name).apply()}},avatar=avatarChoice,photo=profilePhoto,photoRevision=avatarRevision,nameLocked=profileUsername.isNotBlank(),onAvatar={choice->avatarChoice=choice;avatarRevision++;profilePrefs.edit().putString("avatar",choice).apply()},onSaved={libraryFilter="Saved";libraryQuery=""},onCompleted={libraryFilter="Completed";libraryQuery=""},onContinue={libraryFilter="Continue";libraryQuery=""},onHistory={libraryFilter="History";libraryQuery=""},accountConnected=accountKey!=null,compact=true)
                             }
                             item(key="personal-filters"){
                                 LibrarySignatureTabs(libraryFilter){filter->libraryFilter=filter;libraryQuery=""}
@@ -1474,7 +1487,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             item { AddisSectionTitle("My profile") }
                             item {
                                 PersonalCinemaHeader(personalName,PersonalCinemaPolicy.insights(profileStories),
-                                    onName={name->personalName=name;preferences.edit().putString("personal_cinema_name",name).apply()},
+                                    onName={name->if(profileUsername.isBlank()){personalName=name;profilePrefs.edit().putString("display_name",name).apply()}},avatar=avatarChoice,photo=profilePhoto,photoRevision=avatarRevision,nameLocked=profileUsername.isNotBlank(),onAvatar={choice->avatarChoice=choice;avatarRevision++;profilePrefs.edit().putString("avatar",choice).apply()},
                                     onSaved={navigateLibrary("Saved")},onCompleted={navigateLibrary("Completed")},
                                     onContinue={navigateLibrary("Continue")},onHistory={navigateLibrary("History")},accountConnected=accountKey!=null)
                             }
