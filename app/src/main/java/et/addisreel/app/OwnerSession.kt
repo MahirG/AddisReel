@@ -36,6 +36,8 @@ internal object OwnerSession {
         }finally{connection.disconnect()}
     }
     suspend fun authorized():Boolean=withContext(Dispatchers.IO){
+        val cookie=CookieManager.getInstance().getCookie(origin).orEmpty()
+        if(!CinemaInstantPolicy.hasOwnerCookie(cookie))return@withContext false
         val response=request("/v1/auth/session")
         response.optBoolean("authenticated")&&response.optString("email")==owner
     }

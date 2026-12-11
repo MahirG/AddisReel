@@ -30,6 +30,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -62,7 +66,7 @@ private class SignatureUpdater(val context:Context,private val scope:CoroutineSc
             prefs.edit().putInt("seen_build",code).remove("pending_build").remove("pending_notes").apply()
         }else{
             prefs.edit().putInt("seen_build",code).apply()
-            check(false)
+            if(phase==UpdatePhase.IDLE)check(false)
         }
     }
     fun check(manual:Boolean){
@@ -125,7 +129,14 @@ private val SignatureRed=Color(0xFFFF343B)
     val scope=rememberCoroutineScope()
     val updater=remember(context,scope){SignatureUpdater(context,scope)}
     val blocked=LocalOriginPlaybackBlocked.current
-    LaunchedEffect(blocked){if(!blocked)updater.start()}
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var foreground by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
+    DisposableEffect(lifecycle){
+        val observer=LifecycleEventObserver{_,_->foreground=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer)}
+    }
+    LaunchedEffect(blocked,foreground){if(!blocked&&foreground){delay(CinemaInstantPolicy.UPDATE_DEFER_MS);updater.start()}}
     CompositionLocalProvider(LocalSignatureUpdater provides updater){
         BoxWithConstraints(Modifier.fillMaxSize()){
             content()

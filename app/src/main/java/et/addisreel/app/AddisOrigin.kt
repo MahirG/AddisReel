@@ -288,7 +288,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
         if(reduced){reveal=false;return@LaunchedEffect}
         if(reveal&&foreground){
             elapsed.snapTo(0f)
-            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(OriginPolicy.INTRO_MS,easing=LinearEasing))
+            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(CinemaInstantPolicy.RETURN_INTRO_MS,easing=LinearEasing))
             reveal=false
         }
     }

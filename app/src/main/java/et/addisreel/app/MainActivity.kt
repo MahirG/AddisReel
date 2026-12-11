@@ -428,17 +428,27 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         accountLifecycle.lifecycle.addObserver(observer)
         onDispose{accountLifecycle.lifecycle.removeObserver(observer)}
     }
-    LaunchedEffect(accountForeground){
-        if(accountForeground)while(true){
-            try{EmailAccountApi.renew(context)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
-            delay(60000)
+    LaunchedEffect(accountForeground,accountKey){
+        if(accountForeground){
+            delay(CinemaInstantPolicy.SESSION_DEFER_MS)
+            while(true){
+                val hasSession=withContext(Dispatchers.IO){ViewerAccountApi.emailSession(context)!=null&&!ViewerAccountApi.signOutPending(context)}
+                if(!hasSession)break
+                try{EmailAccountApi.renew(context)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+                delay(CinemaInstantPolicy.SESSION_INTERVAL_MS)
+            }
         }
     }
     var ownerAuthorized by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit){
-        while(true){
-            ownerAuthorized=try{OwnerSession.authorized()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){false}
-            delay(30000)
+    LaunchedEffect(accountForeground,ownerAuthorized){
+        if(accountForeground){
+            delay(CinemaInstantPolicy.SESSION_DEFER_MS)
+            do {
+                val confirmed=try{OwnerSession.authorized()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){false}
+                if(confirmed!=ownerAuthorized){ownerAuthorized=confirmed;break}
+                if(!confirmed)break
+                delay(CinemaInstantPolicy.OWNER_INTERVAL_MS)
+            }while(true)
         }
     }
     var premiumSection by remember { mutableIntStateOf(0) }
@@ -634,9 +644,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     // Warm only the first few visible posters, and only on unmetered connectivity.
     // The request cache is shared with AsyncImage; cancelling Home cancels pending work.
-    LaunchedEffect(catalog, tab, homeSearchExpanded) {
-        if (tab == 1 && !homeSearchExpanded && catalog.isNotEmpty()) {
-            delay(600L) // Prioritize visible artwork before warming below-the-fold tiles.
+    LaunchedEffect(catalog, tab, homeSearchExpanded,accountForeground) {
+        if (accountForeground && tab == 1 && !homeSearchExpanded && catalog.isNotEmpty()) {
+            delay(CinemaInstantPolicy.POSTER_DEFER_MS) // Prioritize visible artwork before warming below-the-fold tiles.
             val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val active = network.activeNetwork
             val capabilities = active?.let { network.getNetworkCapabilities(it) }
@@ -734,8 +744,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
-    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved){
-        if(tab==2||tab==4||showProfile){
+    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved,accountForeground){
+        if(accountForeground&&(tab==2||tab==4||showProfile)){
             val relevant=catalog.filter{it.id.isNotBlank()&&(it.title in saved||it.title in viewingHistory||preferences.getStringSet("watched_"+it.title,emptySet()).orEmpty().isNotEmpty())}.take(16)
             for(drama in relevant){
                 if(publishedEpisodeMap.containsKey(drama.id))continue
@@ -775,10 +785,16 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         else requestSaved(drama,title !in saved,if(drama.id==selected.id)episode else 1)
     }
     // Keep old guest bookmarks local; account ownership is never inferred from a device.
-    LaunchedEffect(accountKey,catalog,remoteCatalogAvailable,accountForeground,tab){
+    var lastLibrarySync by remember(accountKey){mutableLongStateOf(-1L)}
+    val catalogIdentity=remember(catalog){catalog.map{it.id to it.episodes}}
+    LaunchedEffect(accountKey,catalogIdentity,remoteCatalogAvailable,accountForeground,tab){
         if(accountKey!=null&&accountForeground&&remoteCatalogAvailable){
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(!CinemaInstantPolicy.syncDue(now,lastLibrarySync))return@LaunchedEffect
+            delay(CinemaInstantPolicy.LIBRARY_DEFER_MS)
             try{
                 libraryMutex.withLock{
+                    if(!CinemaInstantPolicy.syncDue(android.os.SystemClock.elapsedRealtime(),lastLibrarySync))return@withLock
                     val snapshot=ViewerLibraryApi.snapshot(accountKey)
                     val titles=catalog.filter{it.id.isNotBlank()}.associateBy{it.id}
                     saved=snapshot.saved.mapNotNull{titles[it]?.title}.toSet()
@@ -790,6 +806,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     titles.values.forEach{drama->edit.putStringSet("watched_"+drama.title,completed[drama.id].orEmpty().map{it.episode.toString()}.toSet())}
                     edit.apply()
                     libraryCompletionRevision++
+                    lastLibrarySync=android.os.SystemClock.elapsedRealtime()
                 }
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
         }
