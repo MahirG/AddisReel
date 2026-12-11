@@ -1,19 +1,34 @@
 package et.addisreel.app
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -26,6 +41,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+private val CreatorCrimson=Color(0xFFC91D2B)
+private val creatorSteps=listOf("Welcome","Creator type","Identity","Verification","Review")
 private suspend fun creatorStatus(context:android.content.Context):JSONObject=withContext(Dispatchers.IO){
     if(!EmailAccountApi.renew(context))throw IllegalStateException("Sign in again")
     val auth=ViewerAccountApi.authorization(context)?:throw IllegalStateException("Sign in again")
@@ -37,10 +54,13 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
         JSONObject(conn.inputStream.bufferedReader().use{it.readText()})
     }finally{conn.disconnect()}
 }
+
 @Composable internal fun CreatorGateway(onClose:()->Unit,onSignIn:()->Unit){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val palette=AddisColors.current
+    val focus=LocalFocusManager.current
+    val reduced=AddisMotion.isReduced()
     val session=remember{runCatching{ViewerAccountApi.emailSession(context)}.getOrNull()}
     var step by remember{mutableIntStateOf(0)}
     var status by remember{mutableStateOf(if(session==null)"guest" else "loading")}
@@ -48,7 +68,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     var display by remember{mutableStateOf("")}
     var phone by remember{mutableStateOf("+251")}
     var city by remember{mutableStateOf("")}
-    var kind by remember{mutableStateOf("filmmaker")}
+    var kind by remember{mutableStateOf("")}
     var docType by remember{mutableStateOf("national_id")}
     var last4 by remember{mutableStateOf("")}
     var portfolio by remember{mutableStateOf("")}
@@ -61,6 +81,14 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     var refresh by remember{mutableIntStateOf(0)}
     var approved by remember{mutableStateOf(false)}
     var studioOpen by remember{mutableStateOf(false)}
+    var confirmExit by remember{mutableStateOf(false)}
+    val phoneValid=Regex("\\+[1-9][0-9]{7,14}").matches(phone.trim())
+    val portfolioValid=portfolio.isBlank()||runCatching{val u=java.net.URI(portfolio.trim());u.scheme=="https"&&!u.host.isNullOrBlank()&&u.userInfo==null}.getOrDefault(false)
+    val identityValid=name.trim().length>=2&&display.trim().length>=2&&phoneValid&&city.trim().length>=2&&portfolioValid
+    val rightsValid=last4.length==4&&adult&&rights
+    val valid=when(step){0->true;1->kind in listOf("filmmaker","studio");2->identityValid;3->rightsValid;else->identityValid&&rightsValid&&kind in listOf("filmmaker","studio")&&consent&&password.isNotBlank()}
+    fun back(){if(busy)return;focus.clearFocus();notice="";if(status=="not_applied"&&step>0){password="";step--}else onClose()}
+    fun close(){if(busy)return;if(status=="not_applied"&&(step>0||name.isNotBlank()))confirmExit=true else onClose()}
     if(studioOpen){CreatorPlatinum(onClose={studioOpen=false;refresh++});return}
     LaunchedEffect(session,refresh){
         if(session!=null){
@@ -69,84 +97,196 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
             catch(e:CancellationException){throw e}catch(_:Exception){status="unavailable";notice="Unable to check your creator status. Please try again."}
         }
     }
-    Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
+    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
         Surface(Modifier.fillMaxSize(),color=palette.background){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=22.dp)){
-                Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-                    IconButton(onClick={if(!busy){if(status=="not_applied"&&step>0)step-- else onClose()}}){Icon(Icons.Outlined.ArrowBack,"Back")}
-                    Text("Creator Studio",style=AddisType.subtitle,modifier=Modifier.weight(1f),color=palette.textPrimary)
-                    IconButton(onClick={if(!busy)onClose()}){Icon(Icons.Outlined.Close,"Close")}
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=20.dp)){
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
+                    IconButton(onClick={back()},enabled=!busy){Icon(Icons.Outlined.ArrowBack,"Back",tint=palette.textPrimary)}
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                        Text("ADDISREEL STUDIO",style=AddisType.metadata,color=palette.textPrimary)
+                        Text("Creator access",style=AddisType.caption,color=palette.textMuted)
+                    }
+                    IconButton(onClick={close()},enabled=!busy){Icon(Icons.Outlined.Close,"Close",tint=palette.textPrimary)}
                 }
                 if(status=="not_applied"){
-                    LinearProgressIndicator(progress=(step+1)/4f,modifier=Modifier.fillMaxWidth().height(3.dp),color=androidx.compose.ui.graphics.Color(0xFFC91D2B),trackColor=palette.surface)
-                    Text("STEP "+(step+1)+" OF 4",style=AddisType.metadata,color=palette.textMuted,modifier=Modifier.padding(top=12.dp))
+                    Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        creatorSteps.forEachIndexed{i,_->Box(Modifier.weight(1f).height(3.dp).background(if(i<=step)CreatorCrimson else palette.border.copy(alpha=.22f),CircleShape))}
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(creatorSteps[step],style=AddisType.action,color=palette.textPrimary)
+                        Spacer(Modifier.weight(1f))
+                        Text("0${step+1} / 05",style=AddisType.metadata,color=palette.textMuted)
+                    }
                 }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Crossfade(targetState=if(status=="not_applied")"step-$step" else status,modifier=Modifier.weight(1f).fillMaxWidth(),animationSpec=tween(AddisMotion.duration(180,reduced)),label="creator-step"){screen->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=18.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
+                        when(screen){
+                            "guest"->{CreatorHero();CreatorHeading("Your stories belong on screen.","Sign in or create your free account to begin your private creator application.");CreatorBenefit(Icons.Outlined.Shield,"Verified access","Protect your creator identity")}
+                            "loading"->{Spacer(Modifier.height(32.dp));Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){Box(Modifier.size(82.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.fillMaxSize(),color=CreatorCrimson,strokeWidth=2.dp);OriginRibbon(Modifier.size(48.dp),1f)}};CreatorHeading("Opening Creator Studio","Checking your secure account…")}
+                            "unavailable"->{CreatorStatusArt(Icons.Outlined.CloudOff,palette.warning);CreatorHeading("Connection interrupted","We couldn't check your creator status. Your application remains private.")}
+                            "step-0"->{CreatorHero();CreatorHeading("Become a Creator.","Your talent. Your identity. Your premiere.");Text("A private workspace for independent filmmakers and production studios.",style=AddisType.description,color=palette.textSecondary)
+                                CreatorBenefit(Icons.Outlined.Movie,"Manage productions","Create and organize your episodes")
+                                CreatorBenefit(Icons.Outlined.CloudUpload,"Upload with confidence","Track private uploads and encoding")
+                                CreatorBenefit(Icons.Outlined.DateRange,"Plan your premiere","Request a release after approval")
+                                CreatorNotice(Icons.Outlined.VerifiedUser,"Verified creators only","Identity and production authority are reviewed before workspace access.")
+                            }
+                            "step-1"->{CreatorHeading("How do you create?","Choose the account type that represents your work.")
+                                CreatorChoice(Icons.Outlined.Movie,"Independent filmmaker","Create and submit your original stories.",kind=="filmmaker",!busy){kind="filmmaker"}
+                                CreatorChoice(Icons.Outlined.Business,"Production studio","Represent a professional production organization.",kind=="studio",!busy){kind="studio"}
+                                CreatorNotice(Icons.Outlined.Info,"A professional workspace","Both account types receive the same review and secure publishing tools.")
+                            }
+                            "step-2"->{CreatorHeading("Your creator identity","Use the legal details that match your identity document.")
+                                CreatorNotice(Icons.Outlined.VerifiedUser,"Verified account",session?.email.orEmpty())
+                                CreatorField("Full legal name",name,{name=it},140,Icons.Outlined.Person,error=name.isNotEmpty()&&name.trim().length<2)
+                                CreatorField("Creator / studio name",display,{display=it},100,Icons.Outlined.Movie,error=display.isNotEmpty()&&display.trim().length<2)
+                                CreatorField("Phone with country code",phone,{phone=it},16,Icons.Outlined.Phone,KeyboardType.Phone,error=phone.length>4&&!phoneValid)
+                                CreatorField("City / region",city,{city=it},100,Icons.Outlined.LocationOn,error=city.isNotEmpty()&&city.trim().length<2)
+                                CreatorField("Portfolio URL (optional)",portfolio,{portfolio=it},500,Icons.Outlined.Link,KeyboardType.Uri,error=!portfolioValid)
+                                Text("Portfolio links must use HTTPS.",style=AddisType.caption,color=palette.textMuted)
+                            }
+                            "step-3"->{CreatorHeading("Verify & protect","Choose your identity document and confirm your eligibility.")
+                                CreatorChoice(Icons.Outlined.Badge,"National ID / Fayda","Government identity reference",docType=="national_id",!busy){docType="national_id"}
+                                CreatorChoice(Icons.Outlined.Book,"Passport","International travel document",docType=="passport",!busy){docType="passport"}
+                                CreatorChoice(Icons.Outlined.CreditCard,"Other government ID","Official identity document",docType=="other_id",!busy){docType="other_id"}
+                                CreatorField("Final four ID characters",last4,{last4=it.filter{c->c in 'a'..'z'||c in 'A'..'Z'||c in '0'..'9'}},4,Icons.Outlined.Lock,masked=true)
+                                Text("Do not enter your full ID number. Original documents are checked privately by a reviewer.",style=AddisType.caption,color=palette.textMuted)
+                                CreatorCheck("I am at least 18 years old.",adult,{adult=it},!busy)
+                                CreatorCheck("I own or am authorized to represent the production rights of my submissions.",rights,{rights=it},!busy)
+                                CreatorNotice(Icons.Outlined.Shield,"Rights are title-specific","Identity approval does not grant distribution rights or permission to publish.")
+                            }
+                            "step-4"->{CreatorHeading("Review your application","Confirm your details before sending them for verification.")
+                                Surface(color=palette.surface,shape=RoundedCornerShape(20.dp),border=BorderStroke(1.dp,palette.border.copy(alpha=.2f))){
+                                    Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                        Row(verticalAlignment=Alignment.CenterVertically){Text("Creator details",style=AddisType.subtitle,color=palette.textPrimary,modifier=Modifier.weight(1f));TextButton(onClick={password="";step=2},enabled=!busy){Text("Edit")}}
+                                        CreatorSummary("Account type",if(kind=="studio")"Production studio" else "Independent filmmaker")
+                                        CreatorSummary("Legal name",name);CreatorSummary("Creator name",display);CreatorSummary("Email",session?.email.orEmpty());CreatorSummary("Phone",phone);CreatorSummary("Region",city)
+                                        if(portfolio.isNotBlank())CreatorSummary("Portfolio",portfolio)
+                                        HorizontalDivider(color=palette.border.copy(alpha=.2f))
+                                        Row(verticalAlignment=Alignment.CenterVertically){CreatorSummary("Identity reference",when(docType){"national_id"->"National ID / Fayda";"passport"->"Passport";else->"Government ID"}+" · •••• "+last4,Modifier.weight(1f));TextButton(onClick={password="";step=3},enabled=!busy){Text("Edit")}}
+                                    }
+                                }
+                                CreatorCheck("I consent to private storage and review of my application information.",consent,{consent=it},!busy)
+                                CreatorField("Current AddisReel password",password,{password=it},256,Icons.Outlined.Lock,KeyboardType.Password,masked=true,enabled=!busy)
+                                Text("Your password is verified by the authentication provider and is not stored with the application.",style=AddisType.caption,color=palette.textMuted)
+                            }
+                            else->{
+                                val verified=screen=="verified"&&approved
+                                CreatorStatusArt(when(screen){"pending"->Icons.Outlined.HourglassEmpty;"needs_info"->Icons.Outlined.Info;"rejected"->Icons.Outlined.Cancel;else->Icons.Outlined.VerifiedUser},if(verified)palette.success else if(screen=="rejected")palette.error else palette.warning)
+                                CreatorHeading(when(screen){"pending"->"Application received.";"needs_info"->"More information required";"rejected"->"Application not approved";"verified"->if(verified)"You're verified." else "Verification incomplete";else->"Review status unavailable"},when(screen){"pending"->"Your identity and production authority are awaiting a private review.";"needs_info"->"A reviewer requires additional details. Do not send identity documents through public comments.";"rejected"->"Your application was not approved. Contact support for clarification.";"verified"->"Creator verification and title-specific publication rights are separate.";else->"Refresh to check the latest status."})
+                                if(screen=="pending"){
+                                    CreatorBenefit(Icons.Outlined.CheckCircle,"Application submitted","Received successfully")
+                                    CreatorBenefit(Icons.Outlined.HourglassEmpty,"Identity review","Awaiting a reviewer")
+                                    CreatorBenefit(Icons.Outlined.Lock,"Studio access","Unlocks after verification")
+                                }
+                            }
+                        }
+                        if(notice.isNotBlank())CreatorNotice(Icons.Outlined.Info,"Please check",notice)
+                    }
+                }
+                HorizontalDivider(color=palette.border.copy(alpha=.18f))
+                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     when(status){
-                        "guest"->{Text("Your stories belong on screen.",style=AddisType.headline);Text("Sign in or create your free AddisReel account before applying to become a creator.",color=palette.textSecondary);Button(onClick=onSignIn,modifier=Modifier.fillMaxWidth()){Text("Sign in / create account")}}
-                        "loading"->{CircularProgressIndicator();Text("Checking creator access…",color=palette.textMuted)}
-                        "unavailable"->{Text("Creator service unavailable",style=AddisType.headline);Button(onClick={refresh++}){Text("Try again")}}
-                        "not_applied"->when(step){
-                            0->{OriginRibbon(Modifier.size(70.dp),1f);Text("Create. Inspire. Premiere.",style=AddisType.headline);Text("Join AddisReel as an independent filmmaker or production studio. Your identity and production authority must be reviewed before publishing.",color=palette.textSecondary);Text("Private application · Verified email · Manual review",style=AddisType.metadata,color=palette.textMuted)}
-                            1->{Text("Your creator identity",style=AddisType.headline);Text("Account email: "+session?.email.orEmpty(),style=AddisType.caption,color=palette.textMuted)
-                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=kind=="filmmaker",onClick={kind="filmmaker"},label={Text("Filmmaker")});FilterChip(selected=kind=="studio",onClick={kind="studio"},label={Text("Studio")})}
-                                CreatorField("Full legal name (as on ID)",name,{name=it},140)
-                                CreatorField("Creator / studio display name",display,{display=it},100)
-                                CreatorField("Phone with country code",phone,{phone=it},16,KeyboardType.Phone)
-                                CreatorField("City / region",city,{city=it},100)
-                                CreatorField("Portfolio HTTPS link (optional)",portfolio,{portfolio=it},500,KeyboardType.Uri)
+                        "not_applied"->{
+                            CreatorPrimary(if(step==0)"Start application" else if(step==4)"Submit for verification" else "Continue",valid&&!busy,busy){
+                                focus.clearFocus();notice=""
+                                if(step<4)step++ else{
+                                    busy=true;val secret=password;password=""
+                                    val payload=JSONObject().put("kind",kind).put("legalName",name.trim()).put("displayName",display.trim()).put("phone",phone.trim()).put("region",city.trim()).put("portfolioUrl",portfolio.trim()).put("documentType",docType).put("documentLast4",last4).put("adult",adult).put("rights",rights).put("consent",consent)
+                                    scope.launch{
+                                        try{
+                                            val result=EmailAccountApi.creatorApplication(context,secret,payload)
+                                            if(result.status in 200..299){status=result.body.optString("status","pending");approved=result.body.optBoolean("verified");last4="";name="";display="";phone="";city="";portfolio=""}
+                                            else notice=result.body.optString("error","Application could not be submitted. Try again.")
+                                        }catch(e:CancellationException){throw e}catch(_:Exception){notice="Connection interrupted. Refresh status before submitting again."}finally{busy=false}
+                                    }
+                                }
                             }
-                            2->{Text("Identity & authority",style=AddisType.headline);Text("We only request a document reference here. Original identity and production authority must be checked through a private review. Do not enter a full ID number.",color=palette.textSecondary)
-                                listOf("national_id" to "National ID / Fayda","passport" to "Passport","other_id" to "Other government ID").forEach{(key,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=docType==key,onClick={docType=key});Text(label)}}
-                                CreatorField("Final 4 characters of ID",last4,{last4=it.filter{c->c in 'a'..'z'||c in 'A'..'Z'||c in '0'..'9'}},4)
-                                CreatorCheck("I am at least 18 years old.",adult,{adult=it})
-                                CreatorCheck("I own or am authorized to represent the production rights for content I submit.",rights,{rights=it})
-                                Text("A creator approval does not grant distribution rights. Each title requires its own rights clearance.",style=AddisType.caption,color=palette.textMuted)
-                            }
-                            else->{Text("Review & submit",style=AddisType.headline);Text(display,style=AddisType.subtitle);Text(name+" · "+city,color=palette.textSecondary);Text("Document ending "+last4,style=AddisType.caption,color=palette.textMuted)
-                                CreatorCheck("I consent to private storage and review of these application details.",consent,{consent=it})
-                                OutlinedTextField(password,{password=it},label={Text("Current AddisReel password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),enabled=!busy)
-                                Text("Your password is verified by the existing authentication provider and is never stored with your application.",style=AddisType.caption,color=palette.textMuted)
-                            }
+                            TextButton(onClick={if(step==0)close() else if(step==4){password="";refresh++}else back()},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=40.dp)){Text(if(step==0)"Maybe later" else if(step==4)"Check existing application" else "Back",color=palette.textSecondary)}
                         }
-                        else->{
-                            Text(when(status){"pending"->"Application under review";"needs_info"->"More information required";"rejected"->"Application not approved";"verified"->if(approved)"Creator identity verified" else "Verification incomplete";else->"Review status unavailable"},style=AddisType.headline)
-                            Text(when(status){"pending"->"Your application was received. A reviewer must confirm your identity and production authority.";"needs_info"->"A reviewer requires additional information. Do not send sensitive documents through comments.";"rejected"->"Your application has not been approved.";"verified"->"Your identity status has been reviewed. Title-specific rights clearance and creator-scoped publishing access are separate." ;else->"Refresh to check the latest status."},color=palette.textSecondary)
-                            if(status=="verified"&&approved)Button(onClick={studioOpen=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.Movie,null);Spacer(Modifier.width(8.dp));Text("Open Creator Studio")}
-                            OutlinedButton(onClick={refresh++},modifier=Modifier.fillMaxWidth()){Text("Refresh application status")}
-                        }
+                        "guest"->CreatorPrimary("Sign in / create account",true,false,onSignIn)
+                        "loading"->Text("Securing your session",style=AddisType.caption,color=palette.textMuted,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+                        else->{CreatorPrimary(if(status=="verified"&&approved)"Open Creator Studio" else "Refresh status",!busy,false){if(status=="verified"&&approved)studioOpen=true else refresh++}
+                            if(status=="verified"&&approved)TextButton(onClick={refresh++},modifier=Modifier.fillMaxWidth()){Text("Refresh application status",color=palette.textSecondary)}}
                     }
-                    if(notice.isNotBlank())Text(notice,color=palette.error,style=AddisType.description)
                 }
-                if(status=="not_applied"){
-                    val valid=when(step){0->true;1->name.trim().length>=2&&display.trim().length>=2&&Regex("\\+[1-9][0-9]{7,14}").matches(phone.trim())&&city.trim().length>=2&&(portfolio.isBlank()||portfolio.startsWith("https://"));2->last4.length==4&&adult&&rights;else->consent&&password.isNotBlank()}
-                    Button(enabled=valid&&!busy,onClick={
-                        notice=""
-                        if(step<3)step++ else{
-                            busy=true
-                            val secret=password;password=""
-                            val payload=JSONObject().put("kind",kind).put("legalName",name.trim()).put("displayName",display.trim()).put("phone",phone.trim()).put("region",city.trim()).put("portfolioUrl",portfolio.trim()).put("documentType",docType).put("documentLast4",last4).put("adult",adult).put("rights",rights).put("consent",consent)
-                            scope.launch{
-                                try{
-                                    val result=EmailAccountApi.creatorApplication(context,secret,payload)
-                                    if(result.status in 200..299){status=result.body.optString("status","pending");approved=result.body.optBoolean("verified");last4="";name="";phone="";city="";portfolio=""}
-                                    else notice=result.body.optString("error","Application could not be submitted. Try again.")
-                                }catch(e:CancellationException){throw e}catch(_:Exception){notice="Connection interrupted. Refresh status before submitting again."}finally{busy=false}
-                            }
-                        }
-                    },modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFFC91D2B),contentColor=androidx.compose.ui.graphics.Color.White)){
-                        if(busy)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp,color=androidx.compose.ui.graphics.Color.White)else Text(if(step==3)"Submit for verification" else if(step==0)"Start creator application" else "Continue")
-                    }
-                    if(step==3&&!busy)TextButton(onClick={refresh++},modifier=Modifier.fillMaxWidth()){Text("Check existing application")}
-                }
-                Spacer(Modifier.height(10.dp))
             }
+        }
+        if(confirmExit)AlertDialog(onDismissRequest={confirmExit=false},title={Text("Leave your application?")},text={Text("Unsubmitted information is not saved. You can start again later.")},confirmButton={TextButton(onClick={confirmExit=false;password="";onClose()}){Text("Leave")}},dismissButton={TextButton(onClick={confirmExit=false}){Text("Continue application")}})
+    }
+}
+@Composable private fun CreatorHeading(title:String,subtitle:String){
+    val p=AddisColors.current
+    Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+        Text(title,style=AddisType.headline,color=p.textPrimary)
+        Text(subtitle,style=AddisType.description,color=p.textSecondary)
+    }
+}
+@Composable private fun CreatorHero(){
+    Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.linearGradient(listOf(Color(0xFF161B23),Color(0xFF303745),Color(0xFF351820))),RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center){
+        Canvas(Modifier.matchParentSize()){
+            val w=size.width;val h=size.height
+            for(i in 1..4)drawCircle(Color.White.copy(alpha=.05f),radius=w*(.18f+i*.09f),center=androidx.compose.ui.geometry.Offset(w*.78f,h*.5f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        }
+        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+            OriginRibbon(Modifier.size(70.dp),1f)
+            Text("C R E A T O R   P L A T I N U M",style=AddisType.metadata,color=Color(0xFFF6F2EA))
         }
     }
 }
-@Composable private fun CreatorField(label:String,value:String,onChange:(String)->Unit,max:Int,keyboard:KeyboardType=KeyboardType.Text){
-    OutlinedTextField(value,{if(it.length<=max)onChange(it)},label={Text(label)},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=keyboard),modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp))
+@Composable private fun CreatorGlyph(icon:ImageVector,tint:Color=CreatorCrimson){
+    val p=AddisColors.current
+    val visible=if(tint==CreatorCrimson&&p.isDark)Color(0xFFFF8790)else tint
+    Box(Modifier.size(42.dp).background(visible.copy(alpha=.11f),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=visible,modifier=Modifier.size(23.dp))}
 }
-@Composable private fun CreatorCheck(label:String,checked:Boolean,onChange:(Boolean)->Unit){
-    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked,onChange);Text(label,style=AddisType.description,modifier=Modifier.weight(1f))}
+@Composable private fun CreatorBenefit(icon:ImageVector,title:String,detail:String){
+    val p=AddisColors.current
+    Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        CreatorGlyph(icon)
+        Column(Modifier.weight(1f)){Text(title,style=AddisType.action,color=p.textPrimary);Text(detail,style=AddisType.caption,color=p.textMuted)}
+    }
+}
+@Composable private fun CreatorNotice(icon:ImageVector,title:String,detail:String){
+    val p=AddisColors.current
+    Surface(shape=RoundedCornerShape(16.dp),color=p.surface,border=BorderStroke(1.dp,p.border.copy(alpha=.18f))){
+        Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.Top){
+            Icon(icon,null,tint=p.info,modifier=Modifier.size(21.dp))
+            Column(Modifier.weight(1f)){Text(title,style=AddisType.action,color=p.textPrimary);Text(detail,style=AddisType.caption,color=p.textSecondary)}
+        }
+    }
+}
+@Composable private fun CreatorChoice(icon:ImageVector,title:String,detail:String,selected:Boolean,enabled:Boolean,onClick:()->Unit){
+    val p=AddisColors.current
+    val highlight=if(p.isDark)Color(0xFFFF8790)else CreatorCrimson
+    Surface(shape=RoundedCornerShape(18.dp),color=if(selected)p.elevated else p.surface,border=BorderStroke(if(selected)1.5.dp else 1.dp,if(selected)highlight else p.border.copy(alpha=.18f))){
+        Row(Modifier.fillMaxWidth().selectable(selected=selected,enabled=enabled,role=Role.RadioButton,onClick=onClick).padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            CreatorGlyph(icon)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(title,style=AddisType.action,color=p.textPrimary);Text(detail,style=AddisType.caption,color=p.textMuted)}
+            RadioButton(selected,onClick=null,enabled=enabled,colors=RadioButtonDefaults.colors(selectedColor=highlight,unselectedColor=p.textMuted))
+        }
+    }
+}
+@Composable private fun CreatorField(label:String,value:String,onChange:(String)->Unit,max:Int,icon:ImageVector,keyboard:KeyboardType=KeyboardType.Text,error:Boolean=false,masked:Boolean=false,enabled:Boolean=true){
+    val p=AddisColors.current
+    val highlight=if(p.isDark)Color(0xFFFF8790)else CreatorCrimson
+    OutlinedTextField(value,{if(it.length<=max)onChange(it)},label={Text(label)},leadingIcon={Icon(icon,null,modifier=Modifier.size(20.dp),tint=p.textMuted)},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=keyboard),visualTransformation=if(masked)PasswordVisualTransformation()else androidx.compose.ui.text.input.VisualTransformation.None,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),isError=error,enabled=enabled,textStyle=AddisType.description,colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=highlight,focusedLabelColor=highlight,unfocusedBorderColor=p.border.copy(alpha=.46f),focusedContainerColor=p.surface,unfocusedContainerColor=p.surface,focusedTextColor=p.textPrimary,unfocusedTextColor=p.textPrimary))
+}
+@Composable private fun CreatorCheck(label:String,checked:Boolean,onChange:(Boolean)->Unit,enabled:Boolean){
+    val p=AddisColors.current
+    val highlight=if(p.isDark)Color(0xFFFF8790)else CreatorCrimson
+    Surface(shape=RoundedCornerShape(15.dp),color=p.surface,border=BorderStroke(1.dp,if(checked)highlight else p.border.copy(alpha=.18f))){
+        Row(Modifier.fillMaxWidth().toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange=onChange).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Checkbox(checked,onCheckedChange=null,enabled=enabled,colors=CheckboxDefaults.colors(checkedColor=highlight));Text(label,style=AddisType.description,color=p.textPrimary,modifier=Modifier.weight(1f))}
+    }
+}
+@Composable private fun CreatorSummary(label:String,value:String,modifier:Modifier=Modifier){
+    val p=AddisColors.current
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){Text(label,style=AddisType.caption,color=p.textMuted);Text(value,style=AddisType.description,color=p.textPrimary)}
+}
+@Composable private fun CreatorStatusArt(icon:ImageVector,tint:Color){
+    Box(Modifier.fillMaxWidth().padding(vertical=12.dp),contentAlignment=Alignment.Center){Box(Modifier.size(86.dp).background(tint.copy(alpha=.12f),CircleShape),contentAlignment=Alignment.Center){Icon(icon,null,tint=tint,modifier=Modifier.size(42.dp))}}
+}
+@Composable private fun CreatorPrimary(label:String,enabled:Boolean,busy:Boolean,onClick:()->Unit){
+    Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.buttonColors(containerColor=CreatorCrimson,contentColor=Color.White)){
+        if(busy){CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp,color=Color.White);Spacer(Modifier.width(10.dp));Text("Submitting…",style=AddisType.action)}
+        else{Text(label,style=AddisType.action);Spacer(Modifier.width(8.dp));Icon(Icons.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))}
+    }
 }
