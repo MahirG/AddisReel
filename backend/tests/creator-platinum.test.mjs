@@ -9,7 +9,7 @@ const episode="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 function fixture(){
  const db=new DatabaseSync(":memory:");
  db.exec("PRAGMA foreign_keys=ON");
- for(const file of ["viewer-account-schema.sql","viewer-supabase-schema.sql","migrations/002_creator_onboarding.sql","migrations/008_creator_gateway.sql","migrations/009_creator_platinum.sql"])db.exec(readFileSync(new URL("../"+file,import.meta.url),"utf8"));
+ for(const file of ["viewer-account-schema.sql","viewer-supabase-schema.sql","migrations/002_creator_onboarding.sql","migrations/008_creator_gateway.sql","migrations/009_creator_platinum.sql","schema.sql","migrations/001_video_processing_jobs.sql","migrations/010_creator_hyperupload.sql"])db.exec(readFileSync(new URL("../"+file,import.meta.url),"utf8"));
  const tokens=["a","b","c"].map(x=>x.repeat(64));
  for(let i=0;i<3;i++){
   const uid=["d","e","f"][i].repeat(64),cid="00000000-0000-4000-8000-00000000000"+i;
@@ -19,12 +19,12 @@ function fixture(){
   db.prepare("INSERT INTO creator_profiles(id,kind,display_name,legal_name,email,status,identity_confirmed,authority_confirmed) VALUES(?,'filmmaker','Studio','Test Name',?,?,?,?)").run(cid,"test"+i+"@example.test",i===2?"pending":"verified",i===2?0:1,i===2?0:1);
   db.prepare("INSERT INTO creator_viewer_applications(viewer_id,creator_id,document_type,document_last4,adult_declared,rights_declared,consent_version) VALUES(?,?,'national_id','1234',1,1,'test')").run(uid,cid);
  }
- const objects=new Map();
- const env={VIEWER_ACCOUNTS_ENABLED:"1",DB:{prepare(sql){let args=[];const stmt=db.prepare(sql);return{bind(...p){args=p;return this},async first(){return stmt.get(...args)||null},async all(){return{results:stmt.all(...args)}}}}},MEDIA:{async put(k,b){objects.set(k,b)},async head(k){return objects.has(k)?{}:null},async delete(k){objects.delete(k)}}};
- async function call(path="",method="GET",payload,who=0){
+ const objects=new Map(),uploads=new Map();
+ const env={VIEWER_ACCOUNTS_ENABLED:"1",DB:{prepare(sql){let args=[];const stmt=db.prepare(sql);return{bind(...p){args=p;return this},async first(){return stmt.get(...args)||null},async run(){return stmt.run(...args)},async all(){return{results:stmt.all(...args)}}}}},MEDIA:{async put(k,b){objects.set(k,b)},async head(k){return objects.has(k)?{size:objects.get(k).length}:null},async delete(k){objects.delete(k)},async createMultipartUpload(k){const id=crypto.randomUUID();uploads.set(id,new Map());return {uploadId:id,async abort(){uploads.delete(id)}}},resumeMultipartUpload(k,id){return {async uploadPart(n,b){uploads.get(id).set(n,b);return {partNumber:n,etag:"part-"+n}},async complete(parts){const chunks=parts.map(p=>uploads.get(id).get(p.partNumber));const total=chunks.reduce((a,b)=>a+b.length,0);const data=new Uint8Array(total);let offset=0;for(const b of chunks){data.set(b,offset);offset+=b.length}objects.set(k,data);uploads.delete(id);return {size:total}},async abort(){uploads.delete(id)}}}}};
+ async function call(path="",method="GET",payload,who=0,hashOverride=null){
   const url=new URL("https://example.test/v1/creator/studio"+path),headers={};
   if(who!==null)headers.Authorization="Bearer ar1."+tokens[who];
-  if(payload instanceof Uint8Array)headers["Content-Type"]="video/mp4";
+  if(payload instanceof Uint8Array){headers["Content-Type"]="video/mp4";headers["X-Upload-SHA256"]=hashOverride||createHash("sha256").update(payload).digest("hex")}
   const req=new Request(url,{method,headers,...(payload===undefined?{}:{body:payload instanceof Uint8Array?payload:JSON.stringify(payload)})});
   const res=await handleCreatorStudio(req,env,url);return {status:res.status,body:await res.json()};
  }
@@ -55,4 +55,29 @@ test("private source required for submission; revoked creator loses access",asyn
  assert.equal((await call("/episodes/"+episode+"/source","PUT",sample)).status,409);
  db.prepare("UPDATE creator_profiles SET status='rejected' WHERE id=?").run("00000000-0000-4000-8000-000000000000");
  assert.equal((await call()).status,403);
+});
+
+test("multipart resume validates checksums and keeps completed uploads private",async()=>{
+ const {call,objects}=fixture();
+ await call("/projects","POST",{id:project,title:"A film",genre:"Drama",synopsis:"A story"});
+ await call("/projects/"+project+"/episodes","POST",{id:episode,number:1,title:"First"});
+ const root="/episodes/"+episode+"/upload";
+ const first=new Uint8Array(8*1024*1024);first.set([0,0,0,12,102,116,121,112,0,0,0,0]);
+ const last=new Uint8Array(16).fill(9);
+ const hash=createHash("sha256").update(first).update(last).digest("hex");
+ const meta={size:first.length+last.length,fileSha:hash};
+ assert.equal((await call(root+"?action=start","POST",meta,1)).status,404);
+ assert.equal((await call(root+"?action=start","POST",meta)).body.state,"open");
+ assert.equal((await call(root+"?action=part&part=1","PUT",first,0,"0".repeat(64))).status,422);
+ assert.equal((await call(root+"?action=part&part=1","PUT",first)).status,200);
+ assert.equal((await call(root+"?action=start","POST",meta)).body.parts.length,1);
+ assert.equal((await call(root+"?action=start","POST",{...meta,fileSha:"0".repeat(64)})).status,409);
+ assert.equal((await call(root+"?action=complete","POST",{})).status,409);
+ assert.equal((await call(root+"?action=part&part=2","PUT",last)).status,200);
+ assert.equal((await call(root+"?action=complete","POST",{})).body.state,"complete");
+ assert.equal((await call(root+"?action=complete","POST",{})).body.state,"complete");
+ assert.equal(objects.size,1);
+ assert.ok([...objects.keys()][0].startsWith("private/creator-studio/"));
+ assert.equal((await call(root,"GET",undefined,1)).status,404);
+ assert.equal((await call("/episodes/"+episode+"/submit","POST",{rightsConfirmed:true})).status,200);
 });
