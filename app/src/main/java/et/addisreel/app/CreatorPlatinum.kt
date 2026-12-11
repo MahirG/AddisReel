@@ -5,6 +5,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,13 +117,14 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     val episodes=data?.let{studioRows(it,"episodes")}.orEmpty()
     val monitored=command?.let{studioRows(it,"episodes")}.orEmpty()
     val activity=command?.let{studioRows(it,"activity")}.orEmpty()
-    Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false)){
+    Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOn)){
         Surface(Modifier.fillMaxSize(),color=palette.background){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=18.dp)){
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures)).imePadding()){
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=18.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={if(!busy){if(section=="home")onClose() else section="home"}}){Icon(Icons.Outlined.ArrowBack,"Back")}
                     OriginRibbon(Modifier.size(28.dp),1f);Spacer(Modifier.width(8.dp))
-                    Text("Premiere Command",style=AddisType.subtitle,modifier=Modifier.weight(1f))
+                    Text("Creator Studio",style=AddisType.subtitle,color=palette.textPrimary,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
                     Box{IconButton(onClick={more=true},enabled=!busy){Icon(Icons.Outlined.Menu,"Studio menu")};DropdownMenu(expanded=more,onDismissRequest={more=false}){listOf("review" to "Review history","rights" to "Rights & licensing","activity" to "Activity","account" to "Creator account").forEach{(key,label)->DropdownMenuItem(text={Text(label)},onClick={section=key;more=false})};DropdownMenuItem(text={Text("Switch to viewer")},onClick={more=false;onClose()})}}
                     IconButton(onClick={load()},enabled=!busy){Icon(Icons.Outlined.Refresh,"Refresh")}
                 }
@@ -186,17 +193,29 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                         "processing"->{Text("HyperEncode",style=AddisType.headline);Text("Server-confirmed processing stages",color=palette.textMuted);val jobs=monitored.filter{!it.isNull("processing_state")};if(jobs.isEmpty())Text("No processing jobs yet.");jobs.forEach{e->Text(e.optString("title"),style=AddisType.subtitle);val progress=e.optInt("processing_progress").coerceIn(0,100);Text(e.optString("processing_state")+" · "+progress+"%");LinearProgressIndicator(progress=progress/100f,modifier=Modifier.fillMaxWidth(),color=red)}}
                         "premieres"->{Text("Premiere calendar",style=AddisType.headline);Text("Addis Ababa time (EAT). Requests require owner approval.",color=palette.textMuted);val approved=monitored.filter{it.optString("review_state")=="approved"};if(approved.isEmpty())Text("No approved productions yet.");approved.forEach{e->Text(e.optString("title"),style=AddisType.subtitle);if(!e.isNull("requested_at"))Text("Requested: "+studioUtcToLocal(e.optString("requested_at")));if(!e.isNull("release_at"))Text("Episode: "+studioUtcToLocal(e.optString("release_at"))+" · "+e.optString("release_state"));if(!e.isNull("premiere_at"))Text("Premiere: "+studioUtcToLocal(e.optString("premiere_at"))+" · "+e.optString("premiere_state"));OutlinedButton(onClick={requestEpisode=e.optString("id");requestDate=""},enabled=!busy){Text("Request premiere")}}}
                         "activity"->{Text("Activity & notifications",style=AddisType.headline);if(activity.isEmpty())Text("No review activity yet.");activity.forEach{e->Text(e.optString("title")+" · "+e.optString("state").replace('_',' '),style=AddisType.subtitle);Text(e.optString("note"),color=palette.textSecondary);Text(e.optString("created_at")+" UTC",style=AddisType.caption,color=palette.textMuted)}}
-                        "account"->{Text("Creator account",style=AddisType.headline);Text(data?.optString("displayName").orEmpty());Text("Verified creator workspace",color=palette.textSecondary);OutlinedButton(onClick=onClose,enabled=!busy){Text("Switch to viewer mode")}}
+                        "account"->{
+                            StudioCreatorAccount(
+                                name=data?.optString("displayName").orEmpty(),
+                                productions=projects.size,
+                                submissions=episodes.count{it.optString("status")=="submitted"},
+                                approved=monitored.count{it.optString("review_state")=="approved"},
+                                busy=busy,onNavigate={section=it},onClose=onClose
+                            )
+                        }
                         "rights"->{Text("Rights & licensing",style=AddisType.headline);Text("Creator identity verification is not a distribution license. Every production needs title-specific rights clearance, content review and verified media processing before publication.",color=palette.textSecondary);Text("Your private submissions are not publicly playable.",style=AddisType.caption,color=palette.textMuted);monitored.filter{!it.isNull("series_id")}.forEach{e->Text(e.optString("title"),style=AddisType.subtitle);Text(if(e.optInt("rights_valid")==1)"Rights currently valid" else "Rights not currently valid",color=palette.textSecondary)}}
                     }
                     if(message.isNotBlank())Text(message,color=palette.error,style=AddisType.description)
                 }
-                NavigationBar(containerColor=palette.background){
-                    NavigationBarItem(selected=section=="home",onClick={if(!busy)section="home"},icon={Icon(Icons.Outlined.Home,"Studio")},label={Text("Studio")})
-                    NavigationBarItem(selected=section in listOf("content","project","episode","new"),onClick={if(!busy&&data!=null)section="content"},icon={Icon(Icons.Outlined.Movie,"Content")},label={Text("Content")})
-                    NavigationBarItem(selected=section=="processing",onClick={if(!busy&&data!=null)section="processing"},icon={Icon(Icons.Outlined.Memory,"Processing")},label={Text("Process")})
-                    NavigationBarItem(selected=section=="premieres",onClick={if(!busy&&data!=null)section="premieres"},icon={Icon(Icons.Outlined.DateRange,"Premieres")},label={Text("Premiere")})
-                    NavigationBarItem(selected=section=="account",onClick={if(!busy&&data!=null)section="account"},icon={Icon(Icons.Outlined.PersonOutline,"Account")},label={Text("Account")})
+                }
+                // Dialog owns system insets; don't let the dock consume them again.
+                HorizontalDivider(color=palette.border.copy(alpha=.18f))
+                NavigationBar(containerColor=palette.navigation,tonalElevation=0.dp,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.height(64.dp)){
+
+                    NavigationBarItem(selected=section=="home",onClick={if(!busy)section="home"},icon={Icon(Icons.Outlined.Home,"Studio",modifier=Modifier.size(22.dp))},label={Text("Studio",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
+                    NavigationBarItem(selected=section in listOf("content","project","episode","new"),onClick={if(!busy&&data!=null)section="content"},icon={Icon(Icons.Outlined.Movie,"Content",modifier=Modifier.size(22.dp))},label={Text("Content",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
+                    NavigationBarItem(selected=section=="processing",onClick={if(!busy&&data!=null)section="processing"},icon={Icon(Icons.Outlined.Memory,"Process",modifier=Modifier.size(22.dp))},label={Text("Process",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
+                    NavigationBarItem(selected=section=="premieres",onClick={if(!busy&&data!=null)section="premieres"},icon={Icon(Icons.Outlined.DateRange,"Premiere",modifier=Modifier.size(22.dp))},label={Text("Premiere",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
+                    NavigationBarItem(selected=section=="account",onClick={if(!busy&&data!=null)section="account"},icon={Icon(Icons.Outlined.PersonOutline,"Account",modifier=Modifier.size(22.dp))},label={Text("Account",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
                 }
             }
         }
@@ -205,6 +224,77 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     if(feedbackEpisode.isNotBlank())AlertDialog(onDismissRequest={feedbackEpisode=""},title={Text("Respond to requested changes")},text={Column{Text("Explain corrections. If a new video is required, coordinate a new draft with the reviewer.");OutlinedTextField(feedback,{feedback=it.take(1000)},label={Text("Correction notes")})}},confirmButton={TextButton(onClick={val id=feedbackEpisode;feedbackEpisode="";act("/command/"+id+"/resubmit","POST",JSONObject().put("note",feedback))},enabled=feedback.trim().length>=5){Text("Resubmit for review")}},dismissButton={TextButton(onClick={feedbackEpisode=""}){Text("Cancel")}})
     if(restartTarget.isNotBlank())AlertDialog(onDismissRequest={restartTarget=""},title={Text("Reset upload?")},text={Text("This discards confirmed parts of an interrupted upload. It will not delete a completed episode.")},confirmButton={TextButton(onClick={val id=restartTarget;restartTarget="";act("/episodes/"+id+"/upload?action=abort","DELETE")}){Text("Reset")}},dismissButton={TextButton(onClick={restartTarget=""}){Text("Cancel")}})
     if(confirm.isNotBlank())AlertDialog(onDismissRequest={confirm=""},title={Text("Confirm production rights")},text={Text("I own or am authorized to submit this episode for review. Submission does not publish it or grant distribution rights.")},confirmButton={TextButton(onClick={val id=confirm;confirm="";act("/episodes/"+id+"/submit","POST",JSONObject().put("rightsConfirmed",true))}){Text("Confirm & submit")}},dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
+}
+@Composable private fun StudioCreatorAccount(name:String,productions:Int,submissions:Int,approved:Int,busy:Boolean,onNavigate:(String)->Unit,onClose:()->Unit){
+    val p=AddisColors.current
+    val red=Color(0xFFC91D2B)
+    val initials=name.trim().split(Regex("\\s+")).filter{it.isNotEmpty()}.take(2).map{it.first().uppercaseChar()}.joinToString("").ifBlank{"C"}
+    Text("Creator account",style=AddisType.headline,color=p.textPrimary)
+    Surface(shape=RoundedCornerShape(22.dp),color=Color(0xFF232933),modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF202630),Color(0xFF36252D),Color(0xFF5C2632)))).padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                Box(Modifier.size(56.dp).background(Color.White.copy(alpha=.12f),CircleShape),contentAlignment=Alignment.Center){
+                    Text(initials,style=AddisType.title,color=Color.White)
+                }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(name.ifBlank{"Creator"},style=AddisType.subtitle,color=Color(0xFFFFF6F4),maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        Icon(Icons.Outlined.VerifiedUser,null,tint=Color(0xFFA5E0B5),modifier=Modifier.size(16.dp))
+                        Text("Verified creator",style=AddisType.caption,color=Color(0xFFA5E0B5))
+                    }
+                }
+            }
+            HorizontalDivider(color=Color.White.copy(alpha=.15f))
+            Text("Your private production workspace",style=AddisType.caption,color=Color(0xFFF1D4D8))
+        }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        StudioAccountMetric("Productions",productions,Modifier.weight(1f))
+        StudioAccountMetric("Submitted",submissions,Modifier.weight(1f))
+        StudioAccountMetric("Approved",approved,Modifier.weight(1f))
+    }
+    Text("Workspace",style=AddisType.subtitle,color=p.textPrimary)
+    Surface(shape=RoundedCornerShape(18.dp),color=p.surface,modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,p.border.copy(alpha=.15f))){
+        Column{
+            StudioAccountLink(Icons.Outlined.Movie,"My productions","Manage your private drafts",!busy){onNavigate("content")}
+            HorizontalDivider(Modifier.padding(horizontal=14.dp),color=p.border.copy(alpha=.16f))
+            StudioAccountLink(Icons.Outlined.FactCheck,"Review history","Track submitted episodes",!busy){onNavigate("review")}
+            HorizontalDivider(Modifier.padding(horizontal=14.dp),color=p.border.copy(alpha=.16f))
+            StudioAccountLink(Icons.Outlined.VerifiedUser,"Rights & licensing","Publication eligibility",!busy){onNavigate("rights")}
+            HorizontalDivider(Modifier.padding(horizontal=14.dp),color=p.border.copy(alpha=.16f))
+            StudioAccountLink(Icons.Outlined.History,"Activity","Review events and updates",!busy){onNavigate("activity")}
+        }
+    }
+    Text("Switch experience",style=AddisType.subtitle,color=p.textPrimary)
+    Surface(onClick=onClose,enabled=!busy,shape=RoundedCornerShape(16.dp),color=p.surface,modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,red.copy(alpha=.35f))){
+        Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Icon(Icons.Outlined.PlayCircleOutline,null,tint=if(p.isDark)Color(0xFFFF8790)else red)
+            Column(Modifier.weight(1f)){Text("Switch to viewer mode",style=AddisType.action,color=p.textPrimary);Text("Return to your personal cinema",style=AddisType.caption,color=p.textMuted)}
+            Icon(Icons.Outlined.ArrowForward,null,tint=p.textMuted,modifier=Modifier.size(20.dp))
+        }
+    }
+    Text("Creator verification is separate from title-specific distribution rights.",style=AddisType.caption,color=p.textMuted)
+}
+@Composable private fun StudioAccountMetric(label:String,count:Int,modifier:Modifier){
+    val p=AddisColors.current
+    Surface(modifier=modifier,shape=RoundedCornerShape(14.dp),color=p.surface){
+        Column(Modifier.padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(count.toString(),style=AddisType.statistics,color=p.textPrimary)
+            Text(label,style=AddisType.caption,color=p.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+}
+@Composable private fun StudioAccountLink(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,detail:String,enabled:Boolean,onClick:()->Unit){
+    val p=AddisColors.current
+    Surface(onClick=onClick,enabled=enabled,color=Color.Transparent,modifier=Modifier.fillMaxWidth()){
+        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.size(36.dp).background(p.elevated,RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center){
+                Icon(icon,null,tint=p.accent,modifier=Modifier.size(21.dp))
+            }
+            Column(Modifier.weight(1f)){Text(label,style=AddisType.action,color=p.textPrimary);Text(detail,style=AddisType.caption,color=p.textMuted)}
+            Icon(Icons.Outlined.ChevronRight,null,tint=p.textMuted,modifier=Modifier.size(18.dp))
+        }
+    }
 }
 @Composable private fun StudioTile(label:String,detail:String,icon:androidx.compose.ui.graphics.vector.ImageVector,modifier:Modifier,onClick:()->Unit){
     Surface(onClick=onClick,modifier=modifier,shape=RoundedCornerShape(18.dp),color=AddisColors.current.surface){
