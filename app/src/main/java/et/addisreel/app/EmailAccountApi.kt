@@ -167,6 +167,7 @@ internal object EmailAccountApi {
     suspend fun finishVerifiedPassword(c:Context,verified:VerifiedCode,newPassword:String,profile:JSONObject?=null):Reply=withContext(Dispatchers.IO){
         if(ViewerAccountApi.signOutPending(c))return@withContext Reply(409,JSONObject().put("error","Finish signing out before continuing."))
         ViewerAccountApi.retireLegacySetup(c)
+        if(profile!=null&&!IdentityRegistrationPolicy.validRegistration(profile.optString("first_name"),profile.optString("last_name"),profile.optString("username"),verified.email,profile.optString("contact_phone_unverified")))return@withContext Reply(400,JSONObject().put("error","Enter your first name, last name and a valid username (up to 10 letters or numbers)."))
         if(!IdentityRegistrationPolicy.validPassword(newPassword,newPassword))return@withContext Reply(400,JSONObject().put("error","Choose a password of at least 8 characters."))
         if(verified.expiresAt<=nowSeconds())return@withContext Reply(401,JSONObject().put("code","verify_again").put("error","Verification expired. Request a new code."))
         val apiKey=config()?:return@withContext unavailable()

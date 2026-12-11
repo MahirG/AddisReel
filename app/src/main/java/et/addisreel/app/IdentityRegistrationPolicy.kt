@@ -2,6 +2,11 @@ package et.addisreel.app
 
 internal object IdentityRegistrationPolicy {
     const val MIN_PASSWORD = 8
+    const val MAX_USERNAME = 10
+    fun cleanUsername(value:String):String = value.lowercase(java.util.Locale.ROOT).filter{it in 'a'..'z'||it in '0'..'9'}.take(MAX_USERNAME)
+    fun validUsername(value:String):Boolean = value.length in 1..MAX_USERNAME && value==cleanUsername(value)
+    fun validRegistration(first:String,last:String,username:String,email:String,phone:String):Boolean =
+        validName(first)&&validName(last)&&validUsername(username)&&validEmail(email)&&normalizedPhone(phone)!=null
     fun cleanName(value:String)=value.trim().filterNot{it.isISOControl()}.take(60)
     fun validName(value:String)=cleanName(value).any{it.isLetter()}
     fun validEmail(value:String):Boolean {
