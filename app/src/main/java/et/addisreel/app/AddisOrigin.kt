@@ -219,25 +219,22 @@ private val originAmharic=OriginCopy(
             surfaceTint=Color.Transparent),typography=AddisType.material){
             Box(Modifier.fillMaxSize().background(OriginBase)){
                 OriginAtmosphere(.70f,.75f)
-                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
-                    .padding(horizontal=20.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                    Row(Modifier.widthIn(max=460.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.ArrowBack,"Back",tint=Color.White)}
-                        Spacer(Modifier.weight(1f))
-                        Text("ACCOUNT",style=AddisType.metadata,color=Color.White.copy(alpha=.75f),letterSpacing=1.8.sp)
-                        Spacer(Modifier.weight(1f))
-                        Spacer(Modifier.size(48.dp))
-                    }
-                    Column(Modifier.widthIn(max=460.dp).fillMaxWidth().graphicsLayer{alpha=reveal.value;translationY=(1f-reveal.value)*8.dp.toPx()},
-                        horizontalAlignment=Alignment.CenterHorizontally){
-                        OriginRibbon(Modifier.size(66.dp),1f)
-                        OriginWordmark(1f,1f)
-                        Spacer(Modifier.height(2.dp))
-                        Text("Every story. A new world.",color=Color.White.copy(alpha=.80f),fontSize=13.sp,lineHeight=16.sp,textAlign=TextAlign.Center)
-                        Spacer(Modifier.height(24.dp))
-                        AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged,onGuest,initialMode,onAuthenticated)
-                        Spacer(Modifier.height(16.dp))
-                        Text("Your cinema. Your control.",style=AddisType.caption,color=Color.White.copy(alpha=.70f))
+                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=14.dp,vertical=4.dp)){
+                    val density=androidx.compose.ui.platform.LocalDensity.current
+                    val keyboardOpen=WindowInsets.ime.getBottom(density)>0
+                    val tight=keyboardOpen||maxHeight<640.dp
+                    Column(Modifier.align(Alignment.TopCenter).widthIn(max=460.dp).fillMaxWidth(),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(tight)4.dp else 8.dp)){
+                        if(!keyboardOpen)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.ArrowBack,"Back",tint=Color.White)}
+                            Spacer(Modifier.weight(1f))
+                            OriginRibbon(Modifier.size(if(tight)30.dp else 40.dp),1f)
+                            Spacer(Modifier.width(6.dp))
+                            Text("AddisReel",fontSize=18.sp,fontWeight=FontWeight.SemiBold,color=Color.White)
+                            Spacer(Modifier.weight(1f))
+                            Spacer(Modifier.size(48.dp))
+                        }
+                        AccountSignature(ownerAuthorized,onOwnerChanged,onViewerChanged,onGuest,initialMode,onAuthenticated,tight=tight,keyboardOpen=keyboardOpen)
                     }
                 }
             }
