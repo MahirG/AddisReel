@@ -811,6 +811,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
         }
     }
+    val immersive=tab==0&&cinemaMode&&!pipMode&&accountForeground&&!showEpisodes&&detailDrama==null&&!showAccountSignature&&!showNotifications&&!showProfile&&!identityPrompt
+    DisposableEffect(activity,immersive){
+        val window=activity.window
+        val controller=androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
+        val bars=androidx.core.view.WindowInsetsCompat.Type.systemBars()
+        val originalBehavior=controller.systemBarsBehavior
+        if(immersive){controller.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;controller.hide(bars)}
+        onDispose{if(immersive){controller.show(bars);controller.systemBarsBehavior=originalBehavior}}
+    }
     // Predictable Android Back: exit fullscreen first, then return to Home instead
     // of closing the app and losing the user's place in the current episode.
     BackHandler(enabled = tab == 0 && !showEpisodes && detailDrama == null && !pipMode) { minimizeCinema() }
@@ -1023,6 +1032,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             ) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=16.dp)){
                 val columns=if(maxWidth>=520.dp)6 else if(LocalDensity.current.fontScale>=1.5f||maxWidth<280.dp)3 else 4
+                val published=numbersFor(selected)
+                val episodeRows=remember(published,columns){published.chunked(columns)}
+                val episodeListState=rememberLazyListState(initialFirstVisibleItemIndex=ImmersionPolicy.episodeRow(published,episode,columns))
                 Column(Modifier.fillMaxWidth().heightIn(max=maxHeight)) {
                     CinemaSheetHeading("Episodes",selected.title,onClose={showEpisodes=false})
                     Text(PlaybackPolicy.episodeCountLabel(numbersFor(selected).size),color=AddisColors.textSecondary,style=AddisType.caption)
@@ -1032,7 +1044,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     val watchedCount = watchedEpisodes.count { number -> number.toIntOrNull()?.let { it in numbersFor(selected) } == true }
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Watched $watchedCount · Continue at EP $lastReached", color = AddisColors.textSecondary, fontSize = AddisTypeSize.caption)
+                        Text("Watched $watchedCount · Playing EP $episode", color = AddisColors.textSecondary, fontSize = AddisTypeSize.caption)
                         Spacer(Modifier.weight(1f))
                         Text("${PlaybackPolicy.completedPercent(watchedCount, numbersFor(selected).size)}%", color = Gold, fontSize = AddisTypeSize.caption)
                     }
@@ -1045,11 +1057,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     )
                     Spacer(Modifier.height(14.dp))
                     LazyColumn(
+                        state=episodeListState,
                         modifier = Modifier.fillMaxWidth().weight(1f,fill=false),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-                        items(numbersFor(selected).chunked(columns)) { numbers ->
+                        items(episodeRows,key={it.first()}) { numbers ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 numbers.forEach{number->
                                     val active=number==episode
@@ -2326,9 +2339,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 if (view.player !== player) view.player = player
                 view.resizeMode = if (fillVideo) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                 view.subtitleView?.apply{
+                    setApplyEmbeddedFontSizes(false)
                     setBottomPaddingFraction(subtitleBottomInset)
                     setFractionalTextSize(CinemaBatchPolicy.captionFraction(captionSize))
-                    setStyle(androidx.media3.ui.CaptionStyleCompat(android.graphics.Color.WHITE,CinemaBatchPolicy.captionBackground(captionBackground),android.graphics.Color.TRANSPARENT,androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,android.graphics.Color.BLACK,null))
+                    setStyle(androidx.media3.ui.CaptionStyleCompat(android.graphics.Color.WHITE,CinemaBatchPolicy.captionBackground(captionBackground),android.graphics.Color.TRANSPARENT,androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,android.graphics.Color.BLACK,android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)))
                 }
                 view.keepScreenOn = inForeground && !playbackEnded && !playbackError
             },
