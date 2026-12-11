@@ -451,6 +451,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
     var ownerAuthorized by remember { mutableStateOf(false) }
+    var showOwnerAccess by remember { mutableStateOf(false) }
     LaunchedEffect(accountForeground,ownerAuthorized){
         if(accountForeground){
             delay(CinemaInstantPolicy.SESSION_DEFER_MS)
@@ -906,6 +907,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
             }
         }
+        if(showOwnerAccess){
+            OwnerAccessDialog(onClose={showOwnerAccess=false},onAuthorized={
+                ownerAuthorized=true;showOwnerAccess=false
+                context.startActivity(Intent(context,CreatorStudioActivity::class.java).putExtra(CreatorStudioActivity.EXTRA_INITIAL_ROUTE,"/admin/creators"))
+            })
+        }
         if(showAccountSignature){
             androidx.compose.ui.window.Dialog(onDismissRequest={showAccountSignature=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
                 OriginAccountScreen(ownerAuthorized=ownerAuthorized,onOwnerChanged={ownerAuthorized=it},onViewerChanged={},onGuest={showAccountSignature=false},onBack={showAccountSignature=false},initialMode=accountMode,onAuthenticated={showAccountSignature=false})
@@ -1129,7 +1136,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         onPremieres={showNotifications=true},
                         onHome={tab=1;cinemaMode=false;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false;dockVisible=true},
                         onLibrary={tab=2;cinemaMode=false;dockVisible=true},
-                        onStudio={if(ownerAuthorized)navigatePremium(1)},onBecomeCreator={showCreatorGateway=true},onSettings={openSettings("home")},onUpdates={openSettings("update")},ownerAuthorized=ownerAuthorized,
+                        onStudio={if(ownerAuthorized)navigatePremium(1)},onBecomeCreator={showCreatorGateway=true},onAdminAccess={if(ownerAuthorized)context.startActivity(Intent(context,CreatorStudioActivity::class.java).putExtra(CreatorStudioActivity.EXTRA_INITIAL_ROUTE,"/admin/creators")) else showOwnerAccess=true},onSettings={openSettings("home")},onUpdates={openSettings("update")},ownerAuthorized=ownerAuthorized,
                         profileName=personalName,profileAvatar=avatarChoice,profilePhoto=profilePhoto,profilePhotoRevision=avatarRevision,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.

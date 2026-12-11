@@ -114,7 +114,7 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
-    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={}
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={},onAdminAccess:()->Unit={}
 ){
     var menu by remember{mutableStateOf(false)}
     val context=LocalContext.current
@@ -188,6 +188,8 @@ import androidx.compose.ui.unit.sp
                 else CreatorInvitationCard{menu=false;onBecomeCreator()}
                 HorizontalDivider(color=p.border.copy(alpha=.18f))
                 MenuGroupLabel("ACCOUNT & INFORMATION",brandRed)
+                if(ownerAuthorized)EditorialMenuRow("SuperAdmin · Creator applications",Icons.Outlined.AdminPanelSettings){menu=false;onAdminAccess()}
+                else EditorialMenuRow("Administrator sign in",Icons.Outlined.Lock){menu=false;onAdminAccess()}
                 EditorialMenuRow(if(accountConnected)"Manage account" else "Sign in / create account",Icons.Outlined.PersonOutline){menu=false;onAccount()}
                 EditorialMenuRow("Settings",Icons.Outlined.Settings){menu=false;onSettings()}
                 EditorialMenuRow("Privacy & security",Icons.Outlined.Lock){menu=false;onPrivacy()}
