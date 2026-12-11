@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -97,9 +98,14 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
             catch(e:CancellationException){throw e}catch(_:Exception){status="unavailable";notice="Unable to check your creator status. Please try again."}
         }
     }
-    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
+    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn,decorFitsSystemWindows=false)){
         Surface(Modifier.fillMaxSize(),color=palette.background){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=20.dp)){
+            // Own the dialog's system/IME insets instead of letting the window hide its action rail.
+            val keyboardOpen=WindowInsets.ime.getBottom(LocalDensity.current)>0
+            Column(Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures))
+                .imePadding()
+                .padding(horizontal=20.dp)){
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={back()},enabled=!busy){Icon(Icons.Outlined.ArrowBack,"Back",tint=palette.textPrimary)}
                     Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
@@ -184,7 +190,9 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                     }
                 }
                 HorizontalDivider(color=palette.border.copy(alpha=.18f))
-                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                // Reserve the action rail outside the scrolling form; lift it well above
+                // system navigation and the viewer dock, with less extra space while typing.
+                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=if(keyboardOpen)12.dp else 36.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     when(status){
                         "not_applied"->{
                             CreatorPrimary(if(step==0)"Start application" else if(step==4)"Submit for verification" else "Continue",valid&&!busy,busy){
