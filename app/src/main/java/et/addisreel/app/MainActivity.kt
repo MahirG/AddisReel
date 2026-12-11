@@ -333,8 +333,10 @@ class MainActivity : ComponentActivity() {
         return if(id.matches(Regex("[a-z0-9][a-z0-9-]{0,63}"))&&episode in 1..999999)id to episode else null
     }
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val launchSplash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // The system starting window is a neutral handoff, not a second branded animation.
+        launchSplash.setOnExitAnimationListener { it.remove() }
         incomingWatch=watchTarget(intent)
         appLock=ViewerAppLock(this){setInfinityEligible(false)}
         setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } } }
