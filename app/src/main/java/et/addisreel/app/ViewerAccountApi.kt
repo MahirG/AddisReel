@@ -47,6 +47,25 @@ internal object ViewerAccountApi {
         val j=JSONObject(unseal(it))
         Pending(j.getString("mode"),j.getString("recovery"),j.getString("session"),j.optString("previous").takeIf{it.isNotEmpty()})
     }
+    // Retire the obsolete UI without deleting encrypted recovery material or revoking a server account.
+    // Keep a legacy session snapshot before a later email login replaces the active session.
+    @Synchronized internal fun retireLegacySetup(c:Context){
+        val p=prefs(c)
+        val pending=p.getString("pending",null)
+        val legacySession=if(p.getString("email_session",null)==null)p.getString("session",null) else null
+        val editor=p.edit()
+        var changed=false
+        if(pending!=null){
+            val archived=p.getStringSet("retired_legacy_pending",emptySet()).orEmpty().toSet()+pending
+            editor.putStringSet("retired_legacy_pending",archived).remove("pending")
+            changed=true
+        }
+        if(legacySession!=null&&!p.getStringSet("retired_legacy_sessions",emptySet()).orEmpty().contains(legacySession)){
+            editor.putStringSet("retired_legacy_sessions",p.getStringSet("retired_legacy_sessions",emptySet()).orEmpty().toSet()+legacySession)
+            changed=true
+        }
+        if(changed)check(editor.commit())
+    }
     @Synchronized fun prepare(c:Context,previous:String?):Pending {
         pending(c)?.let{return it}
         require(previous==null||format.matches(previous))

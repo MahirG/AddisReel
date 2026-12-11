@@ -84,7 +84,7 @@ internal object EmailAccountApi {
     }
     suspend fun logout(c:Context):Boolean=withContext(Dispatchers.IO){
         sessionMutex.withLock{
-            if(ViewerAccountApi.pending(c)!=null)return@withLock false
+            ViewerAccountApi.retireLegacySetup(c)
             val p=ViewerAccountApi.emailSession(c)
             if(p!=null){
                 ViewerAccountApi.markSignOutPending(c)
@@ -103,9 +103,9 @@ internal object EmailAccountApi {
         }
     }
     suspend fun accessState(c:Context):String=withContext(Dispatchers.IO){
+        ViewerAccountApi.retireLegacySetup(c)
         when{
             ViewerAccountApi.signOutPending(c)->"signout"
-            ViewerAccountApi.pending(c)!=null->"legacy"
             ViewerAccountApi.emailSession(c)!=null->"session"
             else->"guest"
         }
@@ -124,7 +124,7 @@ internal object EmailAccountApi {
         val address=email.trim().lowercase(Locale.ROOT)
         if(ViewerAccountApi.signOutPending(c))return@withContext Reply(409,JSONObject().put("error","Finish signing out before signing in again."))
         if(OwnerSession.isOwnerEmail(address)||password.isBlank()||!IdentityRegistrationPolicy.validEmail(address))return@withContext Reply(400,JSONObject())
-        if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish backup-key recovery first."))
+        ViewerAccountApi.retireLegacySetup(c)
         val key=config()?:return@withContext unavailable()
         sessionMutex.withLock{
             val r=request(provider+"/auth/v1/token?grant_type=password",JSONObject().put("email",address).put("password",password),apiKey=key)
@@ -149,10 +149,10 @@ internal object EmailAccountApi {
     }
     // Held only in composition memory; never persisted or logged.
     internal class VerifiedCode(val email:String,val access:String,val refresh:String,val expiresAt:Long)
-    internal class VerificationResult(val verified:VerifiedCode?=null,val message:String="",val recoveryRequired:Boolean=false)
+    internal class VerificationResult(val verified:VerifiedCode?=null,val message:String="",)
     suspend fun verifyCode(c:Context,challenge:String,code:String):VerificationResult=withContext(Dispatchers.IO){
         if(ViewerAccountApi.signOutPending(c))return@withContext VerificationResult(message="Finish signing out before verifying another account.")
-        if(ViewerAccountApi.pending(c)!=null)return@withContext VerificationResult(message=IdentityRegistrationPolicy.verificationMessage(409,""),recoveryRequired=true)
+        ViewerAccountApi.retireLegacySetup(c)
         if(!IdentityRegistrationPolicy.validOtp(code))return@withContext VerificationResult(message="Enter the complete code from your latest email.")
         val apiKey=config()?:return@withContext VerificationResult(message="Account service unavailable. Try again.")
         val r=request(provider+"/auth/v1/verify",JSONObject().put("email",challenge.trim().lowercase(Locale.ROOT)).put("token",code).put("type","email"),apiKey=apiKey)
@@ -165,7 +165,7 @@ internal object EmailAccountApi {
         VerificationResult(verified=VerifiedCode(challenge,access,refresh,nowSeconds()+r.body.optLong("expires_in",300).coerceIn(30,3600)))
     }
     suspend fun finishVerifiedPassword(c:Context,verified:VerifiedCode,newPassword:String,profile:JSONObject?=null):Reply=withContext(Dispatchers.IO){
-        if(ViewerAccountApi.pending(c)!=null)return@withContext Reply(409,JSONObject().put("error","Finish pending account recovery first."))
+        ViewerAccountApi.retireLegacySetup(c)
         if(!IdentityRegistrationPolicy.validPassword(newPassword,newPassword))return@withContext Reply(400,JSONObject().put("error","Choose a password of at least 8 characters."))
         if(verified.expiresAt<=nowSeconds())return@withContext Reply(401,JSONObject().put("error","Verification expired. Change email or request a new code."))
         val apiKey=config()?:return@withContext unavailable()

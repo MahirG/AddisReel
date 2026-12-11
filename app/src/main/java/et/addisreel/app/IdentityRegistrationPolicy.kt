@@ -35,7 +35,7 @@ internal object IdentityRegistrationPolicy {
         status==429 || code=="over_request_rate_limit" || code=="over_email_send_rate_limit" -> "Too many requests. Wait before requesting a new code."
         code=="otp_expired" -> "This code is expired or already used. Request a new code and use the latest email."
         code=="otp_disabled" -> "Email-code verification is unavailable. Contact support."
-        status==409 -> "Finish backup-key recovery first. Your existing account is protected."
+        status==409 -> "Could not establish your account session. Try signing in again."
         status>=500 -> "Verification service unavailable. Try again."
         else -> "Code not accepted. Check the latest email or request a new code."
     }

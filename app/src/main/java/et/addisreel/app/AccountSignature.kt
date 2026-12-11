@@ -56,14 +56,12 @@ import kotlinx.coroutines.launch
     var challenge by remember{mutableStateOf<String?>(null)}
     var code by remember{mutableStateOf("")}
     var viewerEmail by remember{mutableStateOf<String?>(null)}
-    var legacyRecovery by remember{mutableStateOf(false)}
     var checking by remember{mutableStateOf(true)}
     var pendingSignOut by remember{mutableStateOf(false)}
     LaunchedEffect(Unit){
         try{
             val state=EmailAccountApi.accessState(context)
             pendingSignOut=state=="signout"
-            legacyRecovery=state=="legacy"
             restoreSession=state=="session"
             viewerEmail=EmailAccountApi.email(context)
             if(restoreSession&&viewerEmail==null){messageError=true;message="Your saved session could not be confirmed. Restore sign-in or use your password."}
@@ -150,7 +148,7 @@ import kotlinx.coroutines.launch
 
                         Text("Verify your email once, then set a password for future sign-ins.",style=AddisType.caption,color=AddisColors.textSecondary)
                         Button(enabled=!busy&&!checking&&seconds==0&&(if(mode=="create")IdentityRegistrationPolicy.validDetails(firstName,fatherName,grandfatherName,email,phone) else IdentityRegistrationPolicy.validEmail(email)),onClick={action("Sending verification code…"){
-                            if(EmailAccountApi.accessState(context)=="legacy"){legacyRecovery=true;messageError=true;message="Finish pending backup-key recovery before requesting a code.";return@action}
+                            EmailAccountApi.accessState(context)
                             val reply=EmailAccountApi.start(email,mode=="create")
                             val id=reply.body.optString("challengeId")
                             if(reply.status==202&&id==email.trim().lowercase(java.util.Locale.ROOT)){challenge=id;resendAt=android.os.SystemClock.elapsedRealtime()+60_000L;seconds=60;message="Enter the code sent to your email."}
@@ -165,7 +163,7 @@ import kotlinx.coroutines.launch
                         Button(enabled=!busy&&IdentityRegistrationPolicy.validOtp(code),onClick={action("Verifying your email…"){
                             val reply=EmailAccountApi.verifyCode(context,challenge!!,code)
                             if(reply.verified!=null){verified=reply.verified;code="";message="Email verified. Create a secure password."}
-                            else{messageError=true;message=reply.message;if(reply.recoveryRequired)legacyRecovery=true}
+                            else{messageError=true;message=reply.message}
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Verify email")}
                         TextButton(enabled=!busy&&seconds==0,onClick={action("Sending a new code…"){
                             val reply=EmailAccountApi.start(email,mode=="create")
@@ -200,11 +198,8 @@ import kotlinx.coroutines.launch
                     if(EmailAccountApi.renew(context)){restoreSession=false;onViewerChanged();onAuthenticated()}else{messageError=true;message="Could not restore session. Check your connection or try password sign-in."}
                 }}){Text("Restore sign-in")}
                 TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Continue as guest",color=AddisColors.textPrimary)}
-                HorizontalDivider(color=Color.White.copy(alpha=.10f))
-                TextButton(enabled=!busy,onClick={legacyRecovery=!legacyRecovery},modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(legacyRecovery)"Hide recovery options" else "Recover with backup key",color=AddisColors.textSecondary)}
             }
             if(message.isNotBlank()&&challenge==null)Text(message,style=AddisType.caption,color=if(messageError)Color(0xFFFF9CA2) else AddisColors.textSecondary,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
         }
     }
-    if(!signedIn&&legacyRecovery)ViewerAccountPanel(onAccountChanged=onViewerChanged)
 }
