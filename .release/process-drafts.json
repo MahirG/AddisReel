@@ -1,5 +1,5 @@
 {
-  "reason": "Drain queued owner-uploaded video conversions; preserve publication permissions",
+  "reason": "Automatic queued draft processing",
   "maxJobs": 6,
-  "request": "2026-12-09-owner-queue-drain-2"
+  "request": "2026-12-11T00:25:33Z"
 }
