@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS creator_project_covers (project_id TEXT PRIMARY KEY NOT NULL REFERENCES creator_studio_projects(id) ON DELETE CASCADE,jpeg_base64 TEXT NOT NULL CHECK(length(jpeg_base64) BETWEEN 4 AND 218456),updated_at TEXT NOT NULL DEFAULT (datetime('now')));

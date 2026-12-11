@@ -10,7 +10,7 @@ const episode="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 function fixture(){
  const db=new DatabaseSync(":memory:");
  db.exec("PRAGMA foreign_keys=ON");
- for(const file of ["viewer-account-schema.sql","viewer-supabase-schema.sql","migrations/002_creator_onboarding.sql","migrations/008_creator_gateway.sql","migrations/009_creator_platinum.sql","schema.sql","migrations/001_video_processing_jobs.sql","migrations/010_creator_hyperupload.sql","migrations/003_exclusive_rights.sql","migrations/004_premiere_scheduling.sql","migrations/011_creator_command.sql"])db.exec(readFileSync(new URL("../"+file,import.meta.url),"utf8"));
+ for(const file of ["viewer-account-schema.sql","viewer-supabase-schema.sql","migrations/002_creator_onboarding.sql","migrations/008_creator_gateway.sql","migrations/009_creator_platinum.sql","schema.sql","migrations/001_video_processing_jobs.sql","migrations/010_creator_hyperupload.sql","migrations/003_exclusive_rights.sql","migrations/004_premiere_scheduling.sql","migrations/011_creator_command.sql","migrations/012_creator_intelligence.sql"])db.exec(readFileSync(new URL("../"+file,import.meta.url),"utf8"));
  const tokens=["a","b","c"].map(x=>x.repeat(64));
  for(let i=0;i<3;i++){
   const uid=["d","e","f"][i].repeat(64),cid="00000000-0000-4000-8000-00000000000"+i;
@@ -97,4 +97,24 @@ test("linked episodes cannot be staged without approved review, ready media, pos
  db.prepare("INSERT INTO title_rights(id,series_id,creator_id,agreement_ref,title_name,start_date,signed_on,original_unreleased,evidence_key,status,checked_chain_of_title,checked_exclusivity) VALUES('r','creator-film','00000000-0000-4000-8000-000000000000','agreement-1','A film','2020-01-01','2020-01-01',1,'private/evidence.pdf','approved',1,1)").run();
  db.exec("UPDATE episodes SET status='published',licensed=1 WHERE series_id='creator-film'");
  assert.equal(db.prepare("SELECT status FROM episodes WHERE series_id='creator-film'").get().status,"published");
+});
+
+test("draft management stays isolated and submitted metadata remains locked",async()=>{
+ const {call,db}=fixture();
+ await call("/projects","POST",{id:project,title:"A film",genre:"Drama",synopsis:"A story"});
+ const path="/projects/"+project,edit={title:"New title",genre:"Drama",synopsis:"New synopsis"};
+ assert.equal((await call(path,"PATCH",edit,1)).status,404);
+ assert.equal((await call(path,"PATCH",edit)).status,200);
+ const jpeg=Buffer.from([255,216,0,0,0,0,0,0,0,0,0,0,0,0,255,217]).toString("base64");
+ assert.equal((await call(path+"/cover","PUT",{jpeg})).status,200);
+ assert.equal((await call(path+"/cover","GET",undefined,1)).status,404);
+ assert.equal((await call(path+"/cover")).body.jpeg,jpeg);
+ await call(path+"/episodes","POST",{id:episode,number:1,title:"First"});
+ assert.equal((await call(path,"DELETE")).status,409);
+ assert.equal((await call("/episodes/"+episode,"PATCH",{number:2,title:"Second"})).status,200);
+ assert.equal((await call("/episodes/"+episode,"DELETE",undefined,1)).status,409);
+ db.prepare("UPDATE creator_studio_episodes SET status='submitted' WHERE id=?").run(episode);
+ assert.equal((await call(path,"PATCH",edit)).status,409);
+ assert.equal((await call(path+"/cover","PUT",{jpeg})).status,409);
+ assert.equal((await call("/episodes/"+episode,"DELETE")).status,409);
 });

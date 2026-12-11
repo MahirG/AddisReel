@@ -22,8 +22,54 @@ export async function handleCreatorStudio(request,env,url){
   if(!creator)return deny();
   const cid=creator.id,root="/v1/creator/studio",path=url.pathname,method=request.method;
   if(path===root+"/command"||path.startsWith(root+"/command/"))return await handleCreatorCommand(request,env,url,cid);
+  if(path===root+"/intelligence"&&method==="GET"){
+   const metrics=await env.DB.prepare("SELECT e.id,e.title,(SELECT COUNT(*) FROM episode_likes x WHERE x.series_id=l.series_id AND x.episode_number=l.episode_number) AS likes,(SELECT COUNT(*) FROM viewer_comments x WHERE x.series_id=l.series_id AND x.episode_number=l.episode_number AND x.status='visible') AS comments,(SELECT COUNT(*) FROM viewer_library_progress x WHERE x.series_id=l.series_id AND x.episode_number=l.episode_number) AS tracked_viewers,(SELECT COUNT(*) FROM viewer_library_progress x WHERE x.series_id=l.series_id AND x.episode_number=l.episode_number AND x.completed=1) AS completed_viewers FROM creator_processing_links l JOIN creator_studio_episodes e ON e.id=l.creator_episode_id JOIN creator_studio_projects p ON p.id=e.project_id JOIN episodes ep ON ep.series_id=l.series_id AND ep.number=l.episode_number JOIN series s ON s.id=l.series_id WHERE p.creator_id=? AND ep.status='published' AND ep.licensed=1 AND s.status='published' AND s.licensed=1 ORDER BY e.created_at DESC LIMIT 500").bind(cid).all();
+   return json({episodes:metrics.results||[],revenueConfigured:false,watchTimeAvailable:false});
+  }
+  const manage=/^\/v1\/creator\/studio\/projects\/([a-f0-9-]{36})(?:\/(cover))?$/.exec(path);
+  if(manage){
+   const pid=manage[1],own=await env.DB.prepare("SELECT id FROM creator_studio_projects WHERE id=? AND creator_id=?").bind(pid,cid).first();
+   if(!own)return json({error:"Project not found"},404);
+   const editable="EXISTS(SELECT 1 FROM creator_studio_projects p WHERE p.id=? AND p.creator_id=?) AND NOT EXISTS(SELECT 1 FROM creator_studio_episodes e WHERE e.project_id=? AND e.status='submitted') AND "+active;
+   if(manage[2]==="cover"){
+    if(method==="GET"){
+     const cover=await env.DB.prepare("SELECT jpeg_base64 FROM creator_project_covers WHERE project_id=?").bind(pid).first();
+     return json({jpeg:cover?.jpeg_base64||null});
+    }
+    if(method==="PUT"){
+     let d;try{d=JSON.parse(new TextDecoder().decode(await bounded(request,220000)))}catch{return json({error:"Invalid cover"},400)}
+     const b=d?.jpeg;if(typeof b!=="string"||b.length>218456||b.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(b))return json({error:"Choose a compressed JPEG cover"},400);
+     let raw;try{raw=atob(b)}catch{return json({error:"Invalid JPEG"},400)}
+     if(raw.length<16||raw.length>163840||raw.charCodeAt(0)!==255||raw.charCodeAt(1)!==216||raw.charCodeAt(raw.length-2)!==255||raw.charCodeAt(raw.length-1)!==217)return json({error:"Invalid JPEG cover"},400);
+     const row=await env.DB.prepare("INSERT INTO creator_project_covers(project_id,jpeg_base64) SELECT ?,? WHERE "+editable+" ON CONFLICT(project_id) DO UPDATE SET jpeg_base64=excluded.jpeg_base64,updated_at=datetime('now') RETURNING project_id").bind(pid,b,pid,cid,pid,cid).first();
+     return row?json({saved:true}):json({error:"Cover locked after submission"},409);
+    }
+   }else if(method==="PATCH"){
+    let d;try{d=await body(request)}catch{return json({error:"Invalid project"},400)}
+    if(!d||!text(d.title,2,150)||!text(d.genre,2,80)||!text(d.synopsis,2,2000))return json({error:"Title, genre and synopsis required"},400);
+    const row=await env.DB.prepare("UPDATE creator_studio_projects SET title=?,genre=?,synopsis=? WHERE id=? AND "+editable+" RETURNING id").bind(d.title.trim(),d.genre.trim(),d.synopsis.trim(),pid,pid,cid,pid,cid).first();
+    return row?json(row):json({error:"Production metadata locked after submission"},409);
+   }else if(method==="DELETE"){
+    const row=await env.DB.prepare("DELETE FROM creator_studio_projects WHERE id=? AND creator_id=? AND NOT EXISTS(SELECT 1 FROM creator_studio_episodes WHERE project_id=?) AND "+active+" RETURNING id").bind(pid,cid,pid,cid).first();
+    return row?json({deleted:true}):json({error:"Only empty private productions can be deleted"},409);
+   }
+   return json({error:"Method not allowed"},405);
+  }
+  const draft=/^\/v1\/creator\/studio\/episodes\/([a-f0-9-]{36})$/.exec(path);
+  if(draft&&["PATCH","DELETE"].includes(method)){
+   const eid=draft[1];
+   const condition=" WHERE id=? AND status='draft' AND source_key IS NULL AND NOT EXISTS(SELECT 1 FROM creator_upload_sessions WHERE episode_id=?) AND EXISTS(SELECT 1 FROM creator_studio_projects p WHERE p.id=creator_studio_episodes.project_id AND p.creator_id=?) AND "+active;
+   if(method==="DELETE"){
+    const row=await env.DB.prepare("DELETE FROM creator_studio_episodes"+condition+" RETURNING id").bind(eid,eid,cid,cid).first();
+    return row?json({deleted:true}):json({error:"Only your source-free unsubmitted episode can be deleted"},409);
+   }
+   let d;try{d=await body(request)}catch{return json({error:"Invalid episode"},400)}
+   if(!d||!text(d.title,1,150)||!Number.isInteger(d.number)||d.number<1||d.number>10000)return json({error:"Valid episode number and title required"},400);
+   const row=await env.DB.prepare("UPDATE OR IGNORE creator_studio_episodes SET number=?,title=?"+condition+" RETURNING id").bind(d.number,d.title.trim(),eid,eid,cid,cid).first();
+   return row?json(row):json({error:"Episode number already used or draft locked"},409);
+  }
   if(path===root&&method==="GET"){
-   const projects=await env.DB.prepare("SELECT id,title,genre,synopsis,created_at FROM creator_studio_projects WHERE creator_id=? ORDER BY created_at DESC LIMIT 100").bind(cid).all();
+   const projects=await env.DB.prepare("SELECT p.id,p.title,p.genre,p.synopsis,p.created_at,EXISTS(SELECT 1 FROM creator_project_covers c WHERE c.project_id=p.id) AS has_cover,EXISTS(SELECT 1 FROM creator_studio_episodes e WHERE e.project_id=p.id AND e.status='submitted') AS locked FROM creator_studio_projects p WHERE p.creator_id=? ORDER BY p.created_at DESC LIMIT 100").bind(cid).all();
    const episodes=await env.DB.prepare("SELECT e.id,e.project_id,e.number,e.title,e.status,e.source_bytes,e.submitted_at FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id WHERE p.creator_id=? ORDER BY e.created_at DESC LIMIT 500").bind(cid).all();
    return json({displayName:creator.display_name,projects:projects.results,episodes:episodes.results,maxUploadBytes:HYPER_MAX});
   }
