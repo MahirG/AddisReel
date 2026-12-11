@@ -1906,6 +1906,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         connectivity.registerDefaultNetworkCallback(callback)
         onDispose { connectivity.unregisterNetworkCallback(callback) }
     }
+    val bandwidthMeter=remember(context){DefaultBandwidthMeter.getSingletonInstance(context.applicationContext)}
+    val constrainedDevice=remember(context){(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice}
     val player = remember(url, episodeKey,protectedMedia) {
         // Prefer adaptive bitrate on weak or metered networks. The HLS master
         // playlist must offer multiple renditions for quality switching to work.
@@ -1920,10 +1922,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             .setBufferDurationsMs(
                 if (metered) 18_000 else 25_000,
                 if (metered) 45_000 else 60_000,
-                CinemaBatchPolicy.startupBufferMs(metered), // adaptive startup runway
-                4_000  // recover with more playable runway
+                HyperStreamPolicy.startupBufferMs(metered,bandwidthMeter.bitrateEstimate),
+                4_000  // keep recovery runway to avoid repeated stalls
             )
-            .setTargetBufferBytes(PlaybackPolicy.targetBufferBytes(metered))
+            .setTargetBufferBytes(HyperStreamPolicy.bufferBytes(metered,constrainedDevice))
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         // Cache only media bytes actually requested by the viewer.
@@ -1939,7 +1941,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }
         }else CacheDataSource.Factory().setCache(StreamCache.get(context)).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         ExoPlayer.Builder(context.applicationContext)
-            .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
+            .setBandwidthMeter(bandwidthMeter)
             .setMediaSourceFactory(DefaultMediaSourceFactory(mediaFactory))
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
@@ -1972,9 +1974,22 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var buffering by remember(url, episodeKey) { mutableStateOf(true) }
     var warming by remember(url, episodeKey) { mutableStateOf(true) }
     var recovering by remember(url, episodeKey) { mutableStateOf(false) }
-    LaunchedEffect(player, isMetered, quality, warming, recovering) {
+    var weakMobile by remember(player){mutableStateOf(false)}
+    LaunchedEffect(player,isOnline,isMetered,quality){
+        weakMobile=false
+        if(isOnline&&isMetered&&quality=="Auto"){
+            var consecutive=0
+            while(true){
+                val candidate=HyperStreamPolicy.weakNetwork(bandwidthMeter.bitrateEstimate,weakMobile)
+                consecutive=if(candidate!=weakMobile)consecutive+1 else 0
+                if(consecutive>=2){weakMobile=candidate;consecutive=0}
+                delay(3_000L)
+            }
+        }
+    }
+    LaunchedEffect(player, isMetered, quality, warming, recovering,weakMobile) {
         val selector = player.trackSelector as? DefaultTrackSelector
-        val bitrateLimit = PlaybackPolicy.resilientBitrate(quality, isMetered, warming, recovering)
+        val bitrateLimit = HyperStreamPolicy.bitrateLimit(quality,isMetered,warming,recovering,weakMobile)
         selector?.setParameters(selector.buildUponParameters().setMaxVideoBitrate(bitrateLimit))
     }
     LaunchedEffect(player, buffering,isMetered) {
@@ -2103,17 +2118,18 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     // ExoPlayer can remain in BUFFERING without emitting an error on weak
     // connections. Detect a prolonged stall and use the same bounded retry path.
-    LaunchedEffect(buffering, isOnline, inForeground, playbackError, player) {
+    LaunchedEffect(buffering, isOnline, inForeground, playbackError, player,credentialRejected) {
         if (buffering && isOnline && inForeground && player.playWhenReady && !playbackError && !credentialRejected) {
             var lastBuffered = player.bufferedPosition
             var idleMs = 0L
-            while (idleMs < 25_000L && player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
+            val stallLimit=HyperStreamPolicy.stallLimitMs(firstFrameRendered,isMetered)
+            while (idleMs < stallLimit && player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
                 delay(2_500L)
                 val nowBuffered = player.bufferedPosition
                 idleMs = if (nowBuffered > lastBuffered + 100L) 0L else idleMs + 2_500L
                 lastBuffered = nowBuffered
             }
-            if (idleMs >= 25_000L && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && !playbackError) {
+            if (idleMs >= stallLimit && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && !playbackError) {
                 failurePositionMs = player.currentPosition.coerceAtLeast(0L)
                 if (failurePositionMs > 0L) {
                     preferences.edit().putLong(positionKey, failurePositionMs).apply()
@@ -2127,18 +2143,18 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     // A near-end link can expire while the viewer pauses or rewinds. Recheck at
     // bounded intervals, and do not start network work while playback is starved.
     val latestPrepareNext by rememberUpdatedState(onPrepareNext)
-    LaunchedEffect(player,hasNextEpisode,episodeKey,isOnline,inForeground) {
-        if(hasNextEpisode&&isOnline&&inForeground){
+    LaunchedEffect(player,hasNextEpisode,episodeKey,isOnline,inForeground,autoPlayNext) {
+        if(hasNextEpisode&&isOnline&&inForeground&&autoPlayNext){
             while(true){
-                delay(5_000L)
+                delay(2_500L)
                 val remaining=player.duration-player.currentPosition
                 if(EpisodeTransitionPolicy.shouldResolve(player.isPlaying,isOnline,inForeground,remaining,player.bufferedPosition-player.currentPosition,hasNextEpisode))latestPrepareNext()
             }
         }
     }
-    LaunchedEffect(player,nextEpisodeUrl,nextEpisodeFetchedAtMs,isOnline,isMetered,inForeground,hasNextEpisode,quality){
+    LaunchedEffect(player,nextEpisodeUrl,nextEpisodeFetchedAtMs,isOnline,isMetered,inForeground,hasNextEpisode,quality,autoPlayNext,weakMobile){
         val upcoming=nextEpisodeUrl
-        if(upcoming!=null&&hasNextEpisode&&isOnline&&inForeground&&PlaybackPolicy.allowBytePrefetch(quality)){
+        if(upcoming!=null&&hasNextEpisode&&isOnline&&inForeground&&HyperStreamPolicy.allowPrefetch(quality,autoPlayNext,weakMobile)){
             val manifest=PlaybackPolicy.canWarmHlsManifest(upcoming)
             while(true){
                 delay(1_000L)
