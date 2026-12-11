@@ -41,12 +41,12 @@ import kotlinx.coroutines.launch
 /** Sakina's spatial easing; use a single content tree, not overlapping player trees. */
 internal object TitaniumMotionSpec {
     val easing = CubicBezierEasing(.22f,.8f,.25f,1f)
-    const val pageMs=260
-    const val pressMs=110
-    const val releaseMs=220
+    const val pageMs=190
+    const val pressMs=75
+    const val releaseMs=150
     const val pressedScale=.98f
     const val pageStartAlpha=.94f
-    const val pageOffsetDp=4f
+    const val pageOffsetDp=3f
     fun pressScale(pressed:Boolean,reduced:Boolean):Float=if(pressed&&!reduced)pressedScale else 1f
     const val firstArrivalMs=520
     const val repeatArrivalMs=240

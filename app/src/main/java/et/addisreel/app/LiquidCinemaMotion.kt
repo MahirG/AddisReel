@@ -13,7 +13,7 @@ import kotlin.math.abs
 /** Bounded draw-layer motion; no new rendering or network dependencies. */
 internal object LiquidCinemaPolicy {
     const val HERO_MS=440
-    const val REVEAL_MS=260
+    const val REVEAL_MS=160
     const val DOCK_MS=280
     const val REVEAL_DP=8f
     fun offset(page:Int,index:Int,fraction:Float,reduced:Boolean):Float =
@@ -32,7 +32,9 @@ internal object LiquidCinemaPolicy {
 @Composable internal fun rememberLiquidReveal(
     list:LazyListState,key:String,seen:MutableSet<String>,enabled:Boolean
 ):Modifier {
-    val reduced=AddisMotion.isReduced()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val constrained=remember(context){(context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice}
+    val reduced=AddisMotion.isReduced()||constrained
     val progress=remember(key){Animatable(if(key in seen||reduced||!enabled)1f else 0f)}
     LaunchedEffect(list,key,reduced,enabled){
         if(reduced||!enabled||key in seen){progress.snapTo(1f);return@LaunchedEffect}

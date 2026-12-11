@@ -123,13 +123,14 @@ private fun posterVariant(url: String?, widthPx: Int): String? {
 internal fun posterModel(url: String?, widthPx: Int = NetworkBudgetPolicy.posterWidthForTile(142), heightPx: Int = 480, samplePalette: Boolean = false): ImageRequest {
     val context = LocalContext.current
     val reducedMotion = AddisMotion.isReduced()
-    return remember(context, url, widthPx, heightPx, reducedMotion, samplePalette) {
+    val constrained=remember(context){(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice}
+    return remember(context, url, widthPx, heightPx, reducedMotion, samplePalette, constrained) {
         ImageRequest.Builder(context)
             .data(posterVariant(url, widthPx))
             .size(widthPx, heightPx)
             .precision(Precision.INEXACT)
             .allowHardware(!samplePalette)
-            .crossfade(AddisMotion.duration(AddisMotion.quickMs, reducedMotion))
+            .crossfade(HyperFluidPolicy.posterFadeMs(constrained,reducedMotion))
             .build()
     }
 }
@@ -644,7 +645,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     homeVisible = tab == 1, searchExpanded = homeSearchExpanded,
                     validatedNetwork = validated, metered = network.isActiveNetworkMetered
                 )) {
-                val warmups = catalog.drop(1).take(2).mapNotNull { it.posterUrl }.map { poster ->
+                val constrained=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+                val warmups = catalog.drop(1).take(HyperFluidPolicy.posterWarmCount(constrained)).mapNotNull { it.posterUrl }.map { poster ->
                     context.imageLoader.enqueue(
                         ImageRequest.Builder(context).data(posterVariant(poster, 320)).size(320, 480)
                             .precision(Precision.INEXACT).build()
@@ -1745,7 +1747,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
 }
 
 @Composable private fun SignaturePosterTile(drama:Drama, resumeEpisode:Int?, modifier:Modifier, compact:Boolean=false,onClick:()->Unit) {
-    val widthPx=NetworkBudgetPolicy.posterWidthForTile(180)
+    val context=LocalContext.current
+    val constrained=remember(context){(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice}
+    val density=LocalDensity.current.density
+    val screenWidth=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val widthPx=HyperFluidPolicy.tileWidth(screenWidth,density,compact,constrained)
     var palette by remember(drama.posterUrl){mutableStateOf(PosterGradientPolicy.fallback)}
     val source=remember{MutableInteractionSource()}
     val pressed by source.collectIsPressedAsState()
