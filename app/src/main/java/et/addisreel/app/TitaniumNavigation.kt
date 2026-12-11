@@ -114,7 +114,7 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
-    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0
 ){
     var menu by remember{mutableStateOf(false)}
     val context=LocalContext.current
@@ -165,10 +165,7 @@ import androidx.compose.ui.unit.sp
                 }
                 Surface(onClick={menu=false;onProfile()},shape=RoundedCornerShape(16.dp),color=p.surface,modifier=Modifier.fillMaxWidth()){
                     Row(Modifier.background(originPanelBrush()).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        Box(Modifier.size(48.dp).background(brandRed.copy(alpha=.14f),CircleShape),contentAlignment=Alignment.Center){
-                            if(profileName.isBlank())Icon(Icons.Outlined.PersonOutline,null,tint=brandRed)
-                            else Text(profileName.take(1).uppercase(),style=AddisType.headline,color=p.textPrimary)
-                        }
+                        CinemaAvatar(profileAvatar,profilePhoto,profilePhotoRevision,profileName,Modifier.size(48.dp))
                         Column(Modifier.weight(1f)){
                             Text(profileName.ifBlank{if(accountConnected)"My profile" else "Guest viewer"},style=AddisType.subtitle,color=p.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
                             Text(if(accountConnected)"Connected account" else "Personal cinema · on device",style=AddisType.caption,color=p.textMuted)

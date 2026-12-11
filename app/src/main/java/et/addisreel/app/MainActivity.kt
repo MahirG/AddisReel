@@ -1126,7 +1126,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         onHome={tab=1;cinemaMode=false;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false;dockVisible=true},
                         onLibrary={tab=2;cinemaMode=false;dockVisible=true},
                         onStudio={if(ownerAuthorized)navigatePremium(1)},onSettings={openSettings("home")},onUpdates={openSettings("update")},ownerAuthorized=ownerAuthorized,
-                        profileName=personalName,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
+                        profileName=personalName,profileAvatar=avatarChoice,profilePhoto=profilePhoto,profilePhotoRevision=avatarRevision,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.
                     androidx.compose.animation.AnimatedVisibility(visible=tab==1&&(dockVisible||keepDock||homeSearchExpanded)){
