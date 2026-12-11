@@ -35,10 +35,10 @@ internal object CinemaNotifications {
             })
         }
     }
-    fun onCatalogRefresh(c:Context,previous:List<ReleaseInboxPolicy.Entry>,current:List<ReleaseInboxPolicy.Entry>,titles:Map<String,String>,savedIds:Set<String>){
+    fun onCatalogRefresh(c:Context,previous:List<ReleaseInboxPolicy.Entry>,current:List<ReleaseInboxPolicy.Entry>,titles:Map<String,String>,savedIds:Set<String>,watchingIds:Set<String> = emptySet()){
         val p=prefs(c)
         if(!p.getBoolean("enabled",false)||!permitted(c))return
-        val fresh=CinemaNotificationPolicy.fresh(previous,current,savedIds,p.getBoolean("saved_only",false),p.getBoolean("new_stories",true),p.getBoolean("new_episodes",true))
+        val fresh=CinemaNotificationPolicy.fresh(previous,current,savedIds,p.getBoolean("saved_only",false),p.getBoolean("new_stories",true),p.getBoolean("new_episodes",true),watchingIds)
         if(fresh.isEmpty())return
         // One summary notification per actual catalog refresh; no repeat on reopening an existing inbox.
         channel(c)

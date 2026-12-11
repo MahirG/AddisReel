@@ -609,7 +609,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }
             val previousInbox=inbox
             inbox=ReleaseInbox.observe(preferences,published.associate{it.id to it.episodes},releaseAlerts)
-            CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in preferences.getStringSet("saved_titles",emptySet()).orEmpty()}.map{it.id}.toSet())
+            CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in preferences.getStringSet("saved_titles",emptySet()).orEmpty()}.map{it.id}.toSet(),published.filter{personalizedDiscovery&&it.title in viewingHistory}.map{it.id}.toSet())
             if (published.isNotEmpty()) {
                 catalog = published
                 remoteCatalogAvailable = true
@@ -1164,11 +1164,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 CinemaIntelligence.matchesMood(discoverMood,drama.genre,drama.description) &&
                                 CinemaIntelligence.matches(discoverQuery,drama.title,drama.genre,drama.description)
                         }}
-                        val favoriteGenres = remember(catalogByTitle,viewingHistory){viewingHistory.mapNotNull { title -> catalogByTitle[title]?.genre }
-                            .groupingBy { it }.eachCount()}
+                        val favoriteGenres = remember(catalogByTitle,viewingHistory,saved,preferredGenres,personalizedDiscovery){
+                            if(!personalizedDiscovery)emptyMap() else CinemaIntelligence.genreAffinity(viewingHistory.mapNotNull{catalogByTitle[it]?.genre},saved.sorted().mapNotNull{catalogByTitle[it]?.genre},preferredGenres)
+                        }
                         // Recommendations use only local history, completion and bookmarks.
                         // No personal viewing data is transmitted to the catalog API.
-                        val recommendationOrder = remember(catalog, viewingHistory, saved, libraryCompletionRevision,personalizedDiscovery,preferredGenres) {
+                        val recommendationOrder = remember(catalog, viewingHistory, saved, libraryCompletionRevision,personalizedDiscovery,preferredGenres,publishedEpisodeMap) {
                             if(!personalizedDiscovery)catalog.map{it.id.ifBlank{it.title}}.withIndex().associate{it.value to it.index} else DiscoveryRanker.recommend(
                                 catalog.map { drama ->
                                     DiscoveryRanker.Signal(
@@ -1177,11 +1178,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         saved = drama.title in saved,
                                         completed = PlaybackPolicy.isFullyWatched(
                                             preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty(),
-                                            drama.episodes
+                                            numbersFor(drama)
                                         ),
                                         historyIndex = historyIndices[drama.title] ?: -1
                                     )
-                                }, CinemaCompletionPolicy.affinities(favoriteGenres,preferredGenres)
+                                }, favoriteGenres
                             ).withIndex().associate { it.value to it.index }
                         }
                         val personalized = remember(catalog,recommendationOrder){catalog.sortedBy { drama ->
@@ -1207,7 +1208,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             .filter { drama ->
                                 !PlaybackPolicy.isFullyWatched(
                                     preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty(),
-                                    drama.episodes
+                                    numbersFor(drama)
                                 )
                             }
                             .take(12)}
@@ -1332,7 +1333,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                                 items(personalized.filter{it.id.isNotBlank()}.take(10),key={it.id.ifBlank{it.title}}){drama->
                                                     Column(Modifier.width(144.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                                         SignaturePosterTile(drama,null,Modifier.fillMaxWidth()){detailDrama=drama}
-                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.episodes),CinemaCompletionPolicy.affinities(favoriteGenres,preferredGenres),personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.episodes),favoriteGenres,personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
                                                     }
                                                 }
                                             }
