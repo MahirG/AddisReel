@@ -503,6 +503,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var detailDrama by remember { mutableStateOf<Drama?>(null) }
     var publishedEpisodeMap by remember { mutableStateOf<Map<String,List<Int>>>(emptyMap()) }
     val episodeListFetchedAt=remember{mutableMapOf<String,Long>()}
+    fun refreshCatalog(){episodeListFetchedAt.clear();catalogRefreshRequest++}
     val homeListState=rememberLazyListState()
     LaunchedEffect(discoverSort,discoverGenre,categoryOpen){homeListState.scrollToItem(0)}
     fun numbersFor(drama:Drama):List<Int> = publishedEpisodeMap[drama.id] ?: (1..drama.episodes).toList()
@@ -567,7 +568,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     fun nextPublishedEpisode():Int?=numbersFor(selected).firstOrNull{it>episode}
     fun previousPublishedEpisode():Int?=numbersFor(selected).lastOrNull{it<episode}
-    LaunchedEffect(selected.id,detailDrama?.id,playbackActive,catalogRefreshRequest){
+    LaunchedEffect(selected.id,selected.episodes,detailDrama?.id,detailDrama?.episodes,playbackActive,catalogRefreshRequest){
         val ids=listOfNotNull(selected.id.takeIf{playbackActive&&it.isNotBlank()},detailDrama?.id?.takeIf{it.isNotBlank()}).distinct()
         kotlinx.coroutines.coroutineScope{
             for(id in ids)launch{
@@ -744,14 +745,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
     var saved by remember { mutableStateOf(preferences.getStringSet("saved_titles", emptySet())?.toSet() ?: emptySet()) }
-    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved,accountForeground){
+    LaunchedEffect(tab,showProfile,catalog,viewingHistory,saved,accountForeground,catalogRefreshRequest){
         if(accountForeground&&(tab==2||tab==4||showProfile)){
             val relevant=catalog.filter{it.id.isNotBlank()&&(it.title in saved||it.title in viewingHistory||preferences.getStringSet("watched_"+it.title,emptySet()).orEmpty().isNotEmpty())}.take(16)
             for(drama in relevant){
-                if(publishedEpisodeMap.containsKey(drama.id))continue
+                if(EffortlessCinemaPolicy.freshMetadata(android.os.SystemClock.elapsedRealtime(),episodeListFetchedAt[drama.id]))continue
                 try{
                     val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(drama.id)}
-                    if(numbers.isNotEmpty())publishedEpisodeMap=publishedEpisodeMap+(drama.id to numbers)
+                    publishedEpisodeMap=publishedEpisodeMap+(drama.id to numbers)
+                    episodeListFetchedAt[drama.id]=android.os.SystemClock.elapsedRealtime()
                 }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
             }
         }
@@ -902,7 +904,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             ReleaseInboxSheet(inbox=inbox,enabled=releaseAlerts,status=catalogStatus,
                 titles=catalog.filter{it.id.isNotBlank()}.associate{it.id to it.title},
                 savedIds=catalog.filter{it.title in saved}.map{it.id}.toSet(),
-                onDismiss={showNotifications=false},onRefresh={catalogRefreshRequest++},
+                onDismiss={showNotifications=false},onRefresh={refreshCatalog()},
                 onMarkRead={inbox=ReleaseInbox.markRead(preferences,inbox)},
                 onToggle={updateReleaseAlerts(it)},
                 onPremieres={showNotifications=false;navigatePremium(0)},
@@ -1038,7 +1040,6 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 Column(Modifier.fillMaxWidth().heightIn(max=maxHeight)) {
                     CinemaSheetHeading("Episodes",selected.title,onClose={showEpisodes=false})
                     Text(PlaybackPolicy.episodeCountLabel(numbersFor(selected).size),color=AddisColors.textSecondary,style=AddisType.caption)
-                    val lastReached = savedResumeEpisode(selected)
                     // Only completed episodes count as watched; jumping ahead is not completion.
                     val watchedEpisodes = preferences.getStringSet("watched_" + selected.title, emptySet())?.toSet().orEmpty()
                     val watchedCount = watchedEpisodes.count { number -> number.toIntOrNull()?.let { it in numbersFor(selected) } == true }
@@ -1158,7 +1159,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 }, modifier=Modifier.weight(1f), fontSize = AddisTypeSize.micro, color=Gold
                             )
                             if (catalogStatus != "cached" && catalogStatus != "loading") {
-                                AddisTextButton(onClick={ catalogStatus = "loading"; catalogRefreshRequest++ }) {
+                                AddisTextButton(onClick={ catalogStatus = "loading"; refreshCatalog() }) {
                                     Icon(Icons.Default.Refresh, contentDescription=null, modifier=Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Retry", fontSize = AddisTypeSize.caption)
