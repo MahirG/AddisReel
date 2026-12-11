@@ -1,5 +1,6 @@
 import {resolveAccountViewer} from "./viewer-accounts.js";
 import {handleHyperUpload,HYPER_MAX} from "./creator-hyperupload.js";
+import {handleCreatorCommand} from "./creator-command.js";
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const idOk=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const text=(v,min,max)=>typeof v==="string"&&v.trim().length>=min&&v.trim().length<=max;
@@ -20,6 +21,7 @@ export async function handleCreatorStudio(request,env,url){
   const creator=await env.DB.prepare("SELECT c.id,c.display_name FROM creator_viewer_applications a JOIN creator_profiles c ON c.id=a.creator_id JOIN viewer_supabase_identities i ON i.viewer_id=a.viewer_id WHERE a.viewer_id=? AND c.status='verified' AND c.identity_confirmed=1 AND c.authority_confirmed=1").bind(uid).first();
   if(!creator)return deny();
   const cid=creator.id,root="/v1/creator/studio",path=url.pathname,method=request.method;
+  if(path===root+"/command"||path.startsWith(root+"/command/"))return await handleCreatorCommand(request,env,url,cid);
   if(path===root&&method==="GET"){
    const projects=await env.DB.prepare("SELECT id,title,genre,synopsis,created_at FROM creator_studio_projects WHERE creator_id=? ORDER BY created_at DESC LIMIT 100").bind(cid).all();
    const episodes=await env.DB.prepare("SELECT e.id,e.project_id,e.number,e.title,e.status,e.source_bytes,e.submitted_at FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id WHERE p.creator_id=? ORDER BY e.created_at DESC LIMIT 500").bind(cid).all();
@@ -77,7 +79,7 @@ export async function handleCreatorInbox(request,env,url){
  try{
   if(request.method!=="GET")return json({error:"Method not allowed"},405);
   if(url.pathname==="/v1/admin/creator-inbox"){
-   const rows=await env.DB.prepare("SELECT e.id,e.number,e.title,e.source_bytes,e.submitted_at,p.id AS project_id,p.title AS project_title,p.genre,p.synopsis,c.id AS creator_id,c.display_name FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id JOIN creator_profiles c ON c.id=p.creator_id WHERE e.status='submitted' ORDER BY e.submitted_at DESC LIMIT 200").all();
+   const rows=await env.DB.prepare("SELECT e.id,e.number,e.title,e.source_bytes,e.submitted_at,p.id AS project_id,p.title AS project_title,p.genre,p.synopsis,c.id AS creator_id,c.display_name,COALESCE((SELECT state FROM creator_content_events WHERE episode_id=e.id ORDER BY seq DESC LIMIT 1),'submitted') AS review_state,(SELECT note FROM creator_content_events WHERE episode_id=e.id ORDER BY seq DESC LIMIT 1) AS review_note,(SELECT release_at FROM creator_premiere_requests WHERE episode_id=e.id ORDER BY seq DESC LIMIT 1) AS requested_at FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id JOIN creator_profiles c ON c.id=p.creator_id WHERE e.status='submitted' ORDER BY e.submitted_at DESC LIMIT 200").all();
    return json({submissions:rows.results});
   }
   const match=/^\/v1\/admin\/creator-inbox\/([a-f0-9-]{36})\/source$/.exec(url.pathname);

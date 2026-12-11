@@ -4,12 +4,13 @@ import {createHash} from "node:crypto";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {handleCreatorStudio} from "../creator-platinum.js";
+import {allowedReview} from "../creator-command.js";
 const project="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const episode="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 function fixture(){
  const db=new DatabaseSync(":memory:");
  db.exec("PRAGMA foreign_keys=ON");
- for(const file of ["viewer-account-schema.sql","viewer-supabase-schema.sql","migrations/002_creator_onboarding.sql","migrations/008_creator_gateway.sql","migrations/009_creator_platinum.sql","schema.sql","migrations/001_video_processing_jobs.sql","migrations/010_creator_hyperupload.sql"])db.exec(readFileSync(new URL("../"+file,import.meta.url),"utf8"));
+ for(const file of ["viewer-account-schema.sql","viewer-supabase-schema.sql","migrations/002_creator_onboarding.sql","migrations/008_creator_gateway.sql","migrations/009_creator_platinum.sql","schema.sql","migrations/001_video_processing_jobs.sql","migrations/010_creator_hyperupload.sql","migrations/003_exclusive_rights.sql","migrations/004_premiere_scheduling.sql","migrations/011_creator_command.sql"])db.exec(readFileSync(new URL("../"+file,import.meta.url),"utf8"));
  const tokens=["a","b","c"].map(x=>x.repeat(64));
  for(let i=0;i<3;i++){
   const uid=["d","e","f"][i].repeat(64),cid="00000000-0000-4000-8000-00000000000"+i;
@@ -81,3 +82,6 @@ test("multipart resume validates checksums and keeps completed uploads private",
  assert.equal((await call(root,"GET",undefined,1)).status,404);
  assert.equal((await call("/episodes/"+episode+"/submit","POST",{rightsConfirmed:true})).status,200);
 });
+
+test("review transitions cannot skip owner review",()=>{assert.equal(allowedReview("submitted","approved"),false);assert.equal(allowedReview("submitted","under_review"),true);assert.equal(allowedReview("under_review","approved"),true);assert.equal(allowedReview("rejected","approved"),false);assert.equal(allowedReview("approved","changes_required"),false);});
+test("command is scoped to verified creator and does not leak other productions",async()=>{const {call}=fixture();await call("/projects","POST",{id:project,title:"A film",genre:"Drama",synopsis:"A story"});await call("/projects/"+project+"/episodes","POST",{id:episode,number:1,title:"First"});assert.equal((await call("/command")).body.episodes.length,1);assert.equal((await call("/command","GET",undefined,1)).body.episodes.length,0);assert.equal((await call("/command","GET",undefined,2)).status,403);assert.equal((await call("/command/"+episode+"/premiere","POST",{releaseAt:"2027-01-01T12:00:00Z"},1)).status,404);});

@@ -25,6 +25,8 @@ import { handleCreatorAdmin } from "./creators.js";
 import { handleCreatorGateway } from "./creator-gateway.js";
 import { handleCreatorStudio, handleCreatorInbox } from "./creator-platinum.js";
 import { queueCreatorSource } from "./creator-hyperupload.js";
+import { handleOwnerReview } from "./creator-command.js";
+import { commandHtml,commandClient } from "./creator-command-page.js";
 import { handleRightsAdmin, hasValidRights, rightsPredicate } from "./rights.js";
 import { rightsHtml } from "./rights-page.js";
 import { rightsClient } from "./rights-client.js";
@@ -227,6 +229,11 @@ export default {
         return new Response(publicPremiereHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
       if (request.method === "GET" && path === "/premiere-countdown.js")
         return new Response(publicPremiereClient,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+      if(request.method==="GET"&&path==="/admin/creator-command.js")return new Response(commandClient,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+      if(request.method==="GET"&&path==="/admin/creator-command"){
+        const access=await requireAdmin(request,env,url);if(access.error)return Response.redirect(url.origin+"/admin",302);
+        return new Response(commandHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+      }
       if (request.method === "GET" && path === "/admin/premieres.js")
         return new Response(premiereClient,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
       if (request.method === "GET" && path === "/admin/premieres") {
@@ -486,6 +493,7 @@ export default {
       if (path.startsWith("/v1/admin/")) {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
+        if(/^\/v1\/admin\/creator-inbox\/[a-f0-9-]{36}\/review$/.test(path))return await handleOwnerReview(request,env,url);
         const creatorImport=/^\/v1\/admin\/creator-inbox\/([a-f0-9-]{36})\/process$/.exec(path);
         if(creatorImport&&request.method==="POST"){
           const d=await inputJSON(request);
