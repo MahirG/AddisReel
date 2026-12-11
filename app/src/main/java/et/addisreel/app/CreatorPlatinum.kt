@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +78,6 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     val scope=rememberCoroutineScope()
     val palette=AddisColors.current
     val red=Color(0xFFC91D2B)
-    val keyboardOpen=WindowInsets.ime.getBottom(LocalDensity.current)>0
     val focus=LocalFocusManager.current
     var data by remember{mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(false)}
@@ -124,8 +126,15 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     fun back(){if(!busy){focus.clearFocus();when(section){"home"->onClose();"new","project"->section="content";"episode"->section="project";else->section="home"}}}
     fun newProduction(){if(!busy){title="";genre="";synopsis="";requestId=UUID.randomUUID().toString();section="new"}}
     Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOn)){
+        // Read insets in the Studio dialog, not the parent viewer window.
+        val density=LocalDensity.current
+        val keyboardOpen=WindowInsets.ime.getBottom(density)>0
         Surface(Modifier.fillMaxSize(),color=palette.background){
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures)).imePadding()){
+            Column(Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures))
+                .imePadding()
+                // Independent fallback clearance for OEMs reporting zero bottom insets.
+                .padding(bottom=if(keyboardOpen)8.dp else 36.dp)){
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=18.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={back()},enabled=!busy){Icon(Icons.Outlined.ArrowBack,"Back")}
@@ -316,16 +325,13 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                         }
                     }
                 }
-                // Dialog owns system insets; don't let the dock consume them again.
-                HorizontalDivider(color=palette.border.copy(alpha=.18f))
-                if(!keyboardOpen)NavigationBar(containerColor=palette.navigation,tonalElevation=0.dp,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.height(64.dp)){
-
-                    NavigationBarItem(selected=section=="home",onClick={if(!busy)section="home"},icon={Icon(Icons.Outlined.Home,"Studio",modifier=Modifier.size(22.dp))},label={Text("Studio",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
-                    NavigationBarItem(selected=section in listOf("content","project","episode","new"),onClick={if(!busy&&data!=null)section="content"},icon={Icon(Icons.Outlined.Movie,"Content",modifier=Modifier.size(22.dp))},label={Text("Content",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
-                    NavigationBarItem(selected=section=="processing",onClick={if(!busy&&data!=null)section="processing"},icon={Icon(Icons.Outlined.Memory,"Process",modifier=Modifier.size(22.dp))},label={Text("Process",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
-                    NavigationBarItem(selected=section=="premieres",onClick={if(!busy&&data!=null)section="premieres"},icon={Icon(Icons.Outlined.DateRange,"Premiere",modifier=Modifier.size(22.dp))},label={Text("Premiere",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
-                    NavigationBarItem(selected=section=="account",onClick={if(!busy&&data!=null)section="account"},icon={Icon(Icons.Outlined.PersonOutline,"Account",modifier=Modifier.size(22.dp))},label={Text("Account",style=AddisType.caption,maxLines=1)},alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(selectedIconColor=if(palette.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B),selectedTextColor=palette.textPrimary,indicatorColor=Color(0xFFC91D2B).copy(alpha=.13f),unselectedIconColor=palette.textMuted,unselectedTextColor=palette.textMuted))
+                // Separate custom dock: icons and labels have their own measurable row,
+                // never depend on Material NavigationBar defaults or a 64dp clipped slot.
+                StudioSignatureDock(section,busy,data!=null){destination->
+                    focus.clearFocus()
+                    section=destination
                 }
+
             }
         }
     }
@@ -333,6 +339,44 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     if(feedbackEpisode.isNotBlank())AlertDialog(onDismissRequest={feedbackEpisode=""},title={Text("Respond to requested changes")},text={Column{Text("Explain corrections. If a new video is required, coordinate a new draft with the reviewer.");OutlinedTextField(feedback,{feedback=it.take(1000)},label={Text("Correction notes")})}},confirmButton={TextButton(onClick={val id=feedbackEpisode;feedbackEpisode="";act("/command/"+id+"/resubmit","POST",JSONObject().put("note",feedback))},enabled=feedback.trim().length>=5){Text("Resubmit for review")}},dismissButton={TextButton(onClick={feedbackEpisode=""}){Text("Cancel")}})
     if(restartTarget.isNotBlank())AlertDialog(onDismissRequest={restartTarget=""},title={Text("Reset upload?")},text={Text("This discards confirmed parts of an interrupted upload. It will not delete a completed episode.")},confirmButton={TextButton(onClick={val id=restartTarget;restartTarget="";act("/episodes/"+id+"/upload?action=abort","DELETE")}){Text("Reset")}},dismissButton={TextButton(onClick={restartTarget=""}){Text("Cancel")}})
     if(confirm.isNotBlank())AlertDialog(onDismissRequest={confirm=""},title={Text("Confirm production rights")},text={Text("I own or am authorized to submit this episode for review. Submission does not publish it or grant distribution rights.")},confirmButton={TextButton(onClick={val id=confirm;confirm="";act("/episodes/"+id+"/submit","POST",JSONObject().put("rightsConfirmed",true))}){Text("Confirm & submit")}},dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
+}
+@Composable private fun StudioSignatureDock(section:String,busy:Boolean,hasData:Boolean,onNavigate:(String)->Unit){
+    val p=AddisColors.current
+    val selectedColor=if(p.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B)
+    val destinations=listOf(
+        Triple("home","Studio",Icons.Outlined.Home),
+        Triple("content","Content",Icons.Outlined.Movie),
+        Triple("processing","Process",Icons.Outlined.Memory),
+        Triple("premieres","Premiere",Icons.Outlined.DateRange),
+        Triple("account","Account",Icons.Outlined.PersonOutline)
+    )
+    val active=if(section in listOf("new","project","episode"))"content" else section
+    Surface(
+        modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
+        shape=RoundedCornerShape(18.dp),color=p.navigation,
+        border=BorderStroke(1.dp,p.border.copy(alpha=.20f))
+    ){
+        Row(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=6.dp).selectableGroup(),
+            verticalAlignment=Alignment.CenterVertically){
+            destinations.forEach{(key,label,icon)->
+                val selected=key==active
+                val enabled=!busy&&(key=="home"||hasData)
+                val tint=if(selected)selectedColor else p.textPrimary
+                Column(
+                    Modifier.weight(1f).heightIn(min=62.dp)
+                        .selectable(selected=selected,enabled=enabled,role=Role.Tab,onClick={onNavigate(key)})
+                        .padding(horizontal=2.dp,vertical=5.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)
+                ){
+                    Box(Modifier.size(width=42.dp,height=30.dp).background(if(selected)selectedColor.copy(alpha=.13f)else Color.Transparent,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
+                        Icon(icon,contentDescription=null,tint=if(enabled)tint else p.textMuted,modifier=Modifier.size(23.dp))
+                    }
+                    Text(label,style=AddisType.caption,color=if(selected)tint else p.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 @Composable private fun StudioCreatorAccount(name:String,productions:Int,submissions:Int,approved:Int,busy:Boolean,onNavigate:(String)->Unit,onClose:()->Unit){
     val p=AddisColors.current
