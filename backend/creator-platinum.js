@@ -1,4 +1,5 @@
 import {resolveAccountViewer} from "./viewer-accounts.js";
+import {handleHyperUpload,HYPER_MAX} from "./creator-hyperupload.js";
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const idOk=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const text=(v,min,max)=>typeof v==="string"&&v.trim().length>=min&&v.trim().length<=max;
@@ -22,7 +23,7 @@ export async function handleCreatorStudio(request,env,url){
   if(path===root&&method==="GET"){
    const projects=await env.DB.prepare("SELECT id,title,genre,synopsis,created_at FROM creator_studio_projects WHERE creator_id=? ORDER BY created_at DESC LIMIT 100").bind(cid).all();
    const episodes=await env.DB.prepare("SELECT e.id,e.project_id,e.number,e.title,e.status,e.source_bytes,e.submitted_at FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id WHERE p.creator_id=? ORDER BY e.created_at DESC LIMIT 500").bind(cid).all();
-   return json({displayName:creator.display_name,projects:projects.results,episodes:episodes.results,maxUploadBytes:MAX});
+   return json({displayName:creator.display_name,projects:projects.results,episodes:episodes.results,maxUploadBytes:HYPER_MAX});
   }
   if(path===root+"/projects"&&method==="POST"){
    let d;try{d=await body(request)}catch{return json({error:"Invalid project"},400)}
@@ -41,6 +42,8 @@ export async function handleCreatorStudio(request,env,url){
    const row=await env.DB.prepare("INSERT INTO creator_studio_episodes(id,project_id,number,title) SELECT ?,?,?,? WHERE "+active+" AND (SELECT COUNT(*) FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id WHERE p.creator_id=?)<500 ON CONFLICT DO NOTHING RETURNING id").bind(d.id,owned.id,d.number,d.title.trim(),cid,cid).first();
    return row?json(row,201):json({error:"Episode already exists or limit reached"},409);
   }
+  const hyper=/^\/v1\/creator\/studio\/episodes\/([a-f0-9-]{36})\/upload$/.exec(path);
+  if(hyper)return await handleHyperUpload(request,env,url,cid,hyper[1]);
   const ep=/^\/v1\/creator\/studio\/episodes\/([a-f0-9-]{36})\/(source|submit)$/.exec(path);
   if(ep){
    const row=await env.DB.prepare("SELECT e.id,e.status,e.source_key FROM creator_studio_episodes e JOIN creator_studio_projects p ON p.id=e.project_id WHERE e.id=? AND p.creator_id=?").bind(ep[1],cid).first();

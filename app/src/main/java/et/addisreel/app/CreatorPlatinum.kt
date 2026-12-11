@@ -67,6 +67,9 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     var requestId by remember{mutableStateOf(UUID.randomUUID().toString())}
     var target by remember{mutableStateOf("")}
     var confirm by remember{mutableStateOf("")}
+    var transfer by remember{mutableStateOf<HyperTransfer?>(null)}
+    var uploadJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
+    var restartTarget by remember{mutableStateOf("")}
     fun load(){if(busy)return;busy=true;message="";scope.launch{try{data=studioRequest(context)}catch(e:CancellationException){throw e}catch(e:Exception){data=null;message=e.message?:"Studio unavailable."}finally{busy=false}}}
     fun act(path:String,method:String,payload:JSONObject?=null,uri:Uri?=null,done:()->Unit={}){
         if(busy)return;busy=true;message=""
@@ -74,7 +77,17 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
             catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"Could not complete request."}
             finally{busy=false}}
     }
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null&&target.isNotBlank())act("/episodes/"+target+"/source","PUT",uri=uri)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null&&target.isNotBlank()&&!busy){
+            val episode=target;busy=true;message=""
+            uploadJob=scope.launch{
+                try{hyperUpload(context,episode,uri){transfer=it};data=studioRequest(context);message="Source uploaded. Submit for review when ready."}
+                catch(e:CancellationException){message="Upload paused. Select the same file to resume.";throw e}
+                catch(e:Exception){message=e.message?:"Upload interrupted. Select the same file to resume."}
+                finally{busy=false;uploadJob=null}
+            }
+        }
+    }
     LaunchedEffect(Unit){load()}
     val projects=data?.let{studioRows(it,"projects")}.orEmpty()
     val episodes=data?.let{studioRows(it,"episodes")}.orEmpty()
@@ -87,7 +100,17 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                     Text("Creator Studio",style=AddisType.subtitle,modifier=Modifier.weight(1f))
                     IconButton(onClick={load()},enabled=!busy){Icon(Icons.Outlined.Refresh,"Refresh")}
                 }
-                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=red)
+                if(busy&&transfer==null)LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=red)
+                transfer?.let{t->
+                    Surface(shape=RoundedCornerShape(16.dp),color=palette.surface,modifier=Modifier.fillMaxWidth()){
+                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.CloudUpload,null,tint=red);Spacer(Modifier.width(8.dp));Text(t.label,style=AddisType.action,modifier=Modifier.weight(1f));if(t.total>0)Text("${(100*t.done/t.total).coerceIn(0,100)}%",style=AddisType.metadata)}
+                            if(t.total>0)LinearProgressIndicator(progress=(t.done.toFloat()/t.total).coerceIn(0f,1f),modifier=Modifier.fillMaxWidth().height(4.dp),color=red)
+                            if(t.total>0)Text(String.format(java.util.Locale.US,"%.1f / %.1f MiB",t.done/1048576.0,t.total/1048576.0),style=AddisType.caption,color=palette.textMuted)
+                            if(uploadJob!=null)TextButton(onClick={uploadJob?.cancel()}){Text("Pause")}else TextButton(onClick={transfer=null}){Text("Dismiss")}
+                        }
+                    }
+                }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     if(data==null){
                         Text(if(busy)"Opening your workspace…" else "Studio access unavailable",style=AddisType.headline)
@@ -125,12 +148,13 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                                         val sent=e.optString("status")=="submitted"
                                         val uploaded=e.optLong("source_bytes",0)>0
                                         Text(if(sent)"Submitted for review" else if(uploaded)"Source uploaded" else "Private draft",style=AddisType.caption,color=palette.textMuted)
-                                        if(!sent&&!uploaded)OutlinedButton(onClick={target=e.optString("id");picker.launch(arrayOf("video/mp4"))},enabled=!busy){Icon(Icons.Outlined.CloudUpload,null);Spacer(Modifier.width(8.dp));Text("Upload MP4")}
+                                        if(!sent&&!uploaded)OutlinedButton(onClick={target=e.optString("id");picker.launch(arrayOf("video/mp4"))},enabled=!busy){Icon(Icons.Outlined.CloudUpload,null);Spacer(Modifier.width(8.dp));Text("Upload / resume MP4")}
+                                        if(!sent&&!uploaded)TextButton(onClick={restartTarget=e.optString("id")},enabled=!busy){Text("Reset interrupted upload")}
                                         if(!sent&&uploaded)Button(onClick={confirm=e.optString("id")},enabled=!busy){Text("Submit for review")}
                                     }
                                 }
                             }
-                            Text("Initial uploads: MP4, up to 25 MiB. Larger resumable uploads are not enabled yet.",style=AddisType.caption,color=palette.textMuted)
+                            Text("MP4 up to 512 MiB. Reselect the same file to resume confirmed parts. Compression runs after owner rights review.",style=AddisType.caption,color=palette.textMuted)
                         }
                         "episode"->{Text("New episode",style=AddisType.headline);StudioInput("Episode number",number,{number=it.filter(Char::isDigit)},5);StudioInput("Episode title",title,{title=it},150);Button(onClick={act("/projects/"+project+"/episodes","POST",JSONObject().put("id",requestId).put("number",number.toInt()).put("title",title)){section="project"}},enabled=!busy&&(number.toIntOrNull()?:0) in 1..10000&&title.isNotBlank()){Text("Save episode draft")}}
                         "review"->{Text("Review queue",style=AddisType.headline);val sent=episodes.filter{it.optString("status")=="submitted"};if(sent.isEmpty())Text("No submissions yet.",color=palette.textMuted);sent.forEach{Text("Episode "+it.optInt("number")+" · "+it.optString("title"),style=AddisType.subtitle);Text("Submitted · awaiting manual review",style=AddisType.caption,color=palette.textMuted)}}
@@ -147,6 +171,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
             }
         }
     }
+    if(restartTarget.isNotBlank())AlertDialog(onDismissRequest={restartTarget=""},title={Text("Reset upload?")},text={Text("This discards confirmed parts of an interrupted upload. It will not delete a completed episode.")},confirmButton={TextButton(onClick={val id=restartTarget;restartTarget="";act("/episodes/"+id+"/upload?action=abort","DELETE")}){Text("Reset")}},dismissButton={TextButton(onClick={restartTarget=""}){Text("Cancel")}})
     if(confirm.isNotBlank())AlertDialog(onDismissRequest={confirm=""},title={Text("Confirm production rights")},text={Text("I own or am authorized to submit this episode for review. Submission does not publish it or grant distribution rights.")},confirmButton={TextButton(onClick={val id=confirm;confirm="";act("/episodes/"+id+"/submit","POST",JSONObject().put("rightsConfirmed",true))}){Text("Confirm & submit")}},dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
 }
 @Composable private fun StudioTile(label:String,detail:String,icon:androidx.compose.ui.graphics.vector.ImageVector,modifier:Modifier,onClick:()->Unit){

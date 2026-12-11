@@ -24,6 +24,7 @@ import { parseMovieFields } from "./importer.js";
 import { handleCreatorAdmin } from "./creators.js";
 import { handleCreatorGateway } from "./creator-gateway.js";
 import { handleCreatorStudio, handleCreatorInbox } from "./creator-platinum.js";
+import { queueCreatorSource } from "./creator-hyperupload.js";
 import { handleRightsAdmin, hasValidRights, rightsPredicate } from "./rights.js";
 import { rightsHtml } from "./rights-page.js";
 import { rightsClient } from "./rights-client.js";
@@ -485,6 +486,14 @@ export default {
       if (path.startsWith("/v1/admin/")) {
         const access=await requireAdmin(request,env,url);
         if(access.error) return access.error;
+        const creatorImport=/^\/v1\/admin\/creator-inbox\/([a-f0-9-]{36})\/process$/.exec(path);
+        if(creatorImport&&request.method==="POST"){
+          const d=await inputJSON(request);
+          if(!idOK(d.seriesId)||!Number.isInteger(d.episode)||d.episode<1||d.episode>10000||d.confirm!=="REVIEWED_AND_PROCESS")return fail("Explicit owner review and destination required",400,false);
+          if(!await lockEpisode(d.seriesId,d.episode))return fail("Episode is busy; retry shortly",409,false);
+          if(await approvedPublicationExists(env,d.seriesId,d.episode))return fail("Cancel publication approval first",409,false);
+          return await queueCreatorSource(env,creatorImport[1],d.seriesId,d.episode);
+        }
         if(path==="/v1/admin/creator-inbox"||path.startsWith("/v1/admin/creator-inbox/")) return await handleCreatorInbox(request,env,url);
         if (path==="/v1/admin/access" || path==="/v1/admin/access/episodes") return handleAccessAdmin(request,env,url);
         if (path==="/v1/admin/revenue"||path.startsWith("/v1/admin/revenue/")) return handleRevenueAdmin(request,env,url);
