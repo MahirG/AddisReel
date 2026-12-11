@@ -136,7 +136,7 @@ internal object CinemaSocialApi {
     }
     fun seriesLink(series:String):String {path(series,1);return "$origin/watch/$series"}
     suspend fun request(context:Context,path:String,method:String="GET",payload:JSONObject?=null):JSONObject=withContext(Dispatchers.IO){
-        require(path.startsWith("/v1/social/"))
+        require(path.startsWith("/v1/social/")||path=="/v1/viewer/profile")
         val connection=URL(origin+path).openConnection() as HttpURLConnection
         try{
             connection.instanceFollowRedirects=false
@@ -479,8 +479,8 @@ internal fun cinemaCommentSheetHeight(availableHeight:Float):Float=availableHeig
 /** Share content stays within 35% of the modal’s available inset-aware height. */
 internal fun cinemaShareSheetHeight(availableHeight:Float):Float=availableHeight.coerceAtLeast(0f)*0.35f
 
-private data class SocialComment(val id:String,val parent:String,val author:String,val body:String,val status:String,val own:Boolean,val likes:Int,val liked:Boolean,val createdAt:Long,val avatarId:String){
-    companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1,j.optLong("created_at",0),j.optString("avatar_id","").take(24))}
+private data class SocialComment(val id:String,val parent:String,val author:String,val body:String,val status:String,val own:Boolean,val likes:Int,val liked:Boolean,val createdAt:Long,val avatarId:String,val photoToken:String){
+    companion object{fun from(j:JSONObject)=SocialComment(j.getString("id"),j.optString("parent_id","").takeUnless{it=="null"}?:"",j.optString("author"),j.getString("body"),j.getString("status"),j.optInt("own")==1,j.optInt("likes"),j.optInt("liked")==1,j.optLong("created_at",0),j.optString("avatar_id","").take(24),j.optString("photo_token","").takeIf{it.matches(Regex("[a-f0-9-]{36}"))}.orEmpty())}
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CinemaCommentsSheet(state:CinemaSocialState,series:String,episode:Int,registered:Boolean,onRequireAccount:()->Unit){
@@ -494,6 +494,9 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     val localAvatar=remember(localProfile){localProfile?.getString("avatar","").orEmpty()}
     val localPhoto=remember(context,localProfile){localProfile?.let{runCatching{CinemaProfileStore.photo(context,it)}.getOrNull()}}
     val displayName:(SocialComment)->String={c->if(c.own&&localName.isNotBlank())localName else c.author.ifBlank{if(c.own)"You" else "Cinema viewer"}}
+    var publicIdentity by remember(identity){mutableStateOf<JSONObject?>(null)}
+    var sharingProfile by remember{mutableStateOf(false)}
+    var confirmProfile by remember{mutableStateOf(false)}
     var rows by remember(series,episode){mutableStateOf<List<SocialComment>>(emptyList())}
     var sort by remember(series,episode){mutableStateOf("new")}
     var next by remember{mutableIntStateOf(-1)}
@@ -530,6 +533,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
         catch(e:CancellationException){throw e}catch(_:Exception){notice="Comments unavailable. Try again."}
         finally{loading=false}
     }
+    LaunchedEffect(identity){if(registered){try{publicIdentity=CinemaSocialApi.request(context,"/v1/viewer/profile").optJSONObject("profile")}catch(e:CancellationException){throw e}catch(_:Exception){}}}
     fun mutate(path:String,method:String,payload:JSONObject?=null,onSuccess:()->Unit={}){
         if(!registered){state.commentsOpen=false;onRequireAccount();return}
         if(sending)return
@@ -574,6 +578,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                 DropdownMenuItem(text={Text(if(sort=="new")"✓ Newest" else "Newest")},onClick={sortMenu=false;sort="new"})
                                 DropdownMenuItem(text={Text(if(sort=="top")"✓ Top comments" else "Top comments")},onClick={sortMenu=false;sort="top"})
                                 DropdownMenuItem(text={Text("Refresh comments")},enabled=!loading,onClick={sortMenu=false;refresh++})
+                                if(registered&&localName.isNotBlank())DropdownMenuItem(text={Text("Share cinema profile")},enabled=!sharingProfile,onClick={sortMenu=false;confirmProfile=true})
                             }
                         }
                         IconButton(onClick={closeSheet()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Close comments")}
@@ -643,7 +648,12 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                             }
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 if(tiny&&(reply!=null||edit!=null))IconButton(onClick={reply=null;edit=null;draft="";pendingId=UUID.randomUUID().toString()},modifier=Modifier.size(48.dp)){Icon(Icons.Filled.Close,"Cancel edit or reply",modifier=Modifier.size(18.dp))}
-                                if(!compact)CinemaAvatar(localAvatar,localPhoto,0,localName,Modifier.size(36.dp))
+                                if(!compact)Box(Modifier.size(36.dp).clip(CircleShape)){
+                                    val sharedAvatar=publicIdentity?.optString("avatar_id").orEmpty()
+                                    val sharedToken=publicIdentity?.optString("photo_token").orEmpty()
+                                    CinemaAvatar(localAvatar.ifBlank{sharedAvatar},localPhoto,0,localName.ifBlank{publicIdentity?.optString("display_name").orEmpty()},Modifier.matchParentSize())
+                                    if(localAvatar.isBlank()&&sharedToken.matches(Regex("[a-f0-9-]{36}")))AsyncImage(model="https://addisreel-catalog.eddieaman475.workers.dev/v1/viewer/profile-photo/"+sharedToken,contentDescription="Your profile picture",contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
+                                }
                                 if(!registered)TextButton(onClick={state.commentsOpen=false;onRequireAccount()},modifier=Modifier.weight(1f)){Text("Sign in to comment")} else BasicTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f).focusRequester(composerFocus),enabled=!sending,textStyle=AddisScript.style(draft,AddisType.description).copy(color=AddisCinema.text),cursorBrush=SolidColor(OriginCinemaAccent),maxLines=if(compact)1 else 2,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}),decorationBox={inner->
                                     Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Color(0xFF232933),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.CenterStart){
                                         if(draft.isEmpty())Text(if(edit!=null)"Edit comment…" else if(reply!=null)"Reply to "+reply?.let(displayName).orEmpty()+"…" else "Add a comment…",style=AddisType.description,color=AddisCinema.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -665,6 +675,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
             }
         }
     }
+    if(confirmProfile)AlertDialog(onDismissRequest={confirmProfile=false},title={Text("Share your cinema identity?")},text={Text("Your cinema name and selected avatar or optimized picture will appear publicly on your comments. Your email is not shared.")},confirmButton={TextButton(onClick={confirmProfile=false;sharingProfile=true;scope.launch{try{val payload=withContext(Dispatchers.IO){JSONObject().put("display_name",localName).put("avatar_id",localAvatar.takeUnless{it=="photo"&&localPhoto?.isFile!=true}.orEmpty()).apply{if(localAvatar=="photo"&&localPhoto?.isFile==true){require(localPhoto.length() in 1..131072);put("photo_base64",Base64.encodeToString(localPhoto.readBytes(),Base64.NO_WRAP))}}};publicIdentity=CinemaSocialApi.request(context,"/v1/viewer/profile","PUT",payload).optJSONObject("profile");refresh++}catch(e:CancellationException){throw e}catch(_:Exception){notice="Could not share profile. Try again."}finally{sharingProfile=false}}}){Text("Share profile")}},dismissButton={TextButton(onClick={confirmProfile=false}){Text("Cancel")}})
     report?.let{c->AlertDialog(onDismissRequest={report=null},title={Text("Report comment?")},text={Text("Report this public comment for review. You can continue watching.")},confirmButton={TextButton(onClick={report=null;mutate("/comments/${c.id}/report","POST",JSONObject().put("reason","Inappropriate content"))}){Text("Report")}},dismissButton={TextButton(onClick={report=null}){Text("Cancel")}})}
     delete?.let{c->AlertDialog(onDismissRequest={delete=null},title={Text("Delete your comment?")},confirmButton={TextButton(onClick={delete=null;mutate("/comments/${c.id}","DELETE")}){Text("Delete")}},dismissButton={TextButton(onClick={delete=null}){Text("Cancel")}})}
 }
@@ -677,7 +688,10 @@ private fun commentAge(seconds:Long):String{
 @Composable private fun PrestigeCommentRow(c:SocialComment,nested:Boolean,busy:Boolean,authorName:String,avatarChoice:String,photo:File?,onLike:()->Unit,onReply:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onReport:()->Unit){
     var menu by remember(c.id){mutableStateOf(false)}
     Row(Modifier.fillMaxWidth().padding(start=if(nested)22.dp else 0.dp,top=10.dp,bottom=8.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        CinemaAvatar(avatarChoice,photo,0,authorName,Modifier.size(if(nested)30.dp else 40.dp))
+        Box(Modifier.size(if(nested)30.dp else 40.dp).clip(CircleShape)){
+            CinemaAvatar(avatarChoice,photo,0,authorName,Modifier.matchParentSize())
+            if(c.photoToken.isNotBlank()&&(photo?.isFile!=true||avatarChoice!="photo"))AsyncImage(model="https://addisreel-catalog.eddieaman475.workers.dev/v1/viewer/profile-photo/"+c.photoToken,contentDescription="Profile picture",contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
+        }
         Column(Modifier.weight(1f)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(authorName,style=AddisScript.style(authorName,AddisType.metadata).copy(fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),color=AddisCinema.text,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))

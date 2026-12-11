@@ -1,6 +1,7 @@
 import { handleSocial, sharePage, moderationHtml, moderationClient } from "./social.js";
 import { accessEnabled, episodeAccess, unlockPayload } from "./access-gate.js";
 import { handleViewerAccount } from "./viewer-accounts.js";
+import { handlePublicProfile } from "./public-profile.js";
 import { handleRevenueQuote } from "./revenue-quote.js";
 import { handlePurchaseHistory } from "./purchase-history.js";
 import { autoPublicationEnabled, approveAutoPublication, cancelAutoPublication, reconcileAutoPublication } from "./auto-publication.js";
@@ -195,6 +196,7 @@ export default {
       if(path.startsWith("/v1/viewer/email/")) return fail("Email service replaced",503);
       if(path==="/v1/viewer/library"||path.startsWith("/v1/viewer/library/")) return await handleViewerLibrary(request,env,url,playableEpisode);
       if(path==="/v1/viewer/wallet") return await handleViewerWallet(request,env,url);
+      if(path==="/v1/viewer/profile"||path.startsWith("/v1/viewer/profile-photo/")) return await handlePublicProfile(request,env,url);
       if(path.startsWith("/v1/viewer/")) return await handleViewerAccount(request,env,url);
       if(path.startsWith("/v1/social/") || path.startsWith("/v1/admin/social/")) return await handleSocial(request,env,url,playableEpisode,requireAdmin);
       const watchMatch=/^\/watch\/([a-z0-9][a-z0-9-]{0,63})\/(\d{1,6})$/.exec(path);
