@@ -32,11 +32,11 @@ internal fun SettingsSignature(
     val context=LocalContext.current
     val version=remember(context){context.packageManager.getPackageInfo(context.packageName,0).versionName.orEmpty()}
     BackHandler(page!="home"){page="home"}
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(page!="home"){
             Row(verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={page="home"}){Icon(Icons.Outlined.ArrowBack,"Back to settings",tint=AddisColors.textPrimary)}
-                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";"privacy"->"Privacy & security";"notifications"->"Notifications";"about"->"About AddisReel";else->"Settings"},style=MaterialTheme.typography.titleLarge,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
+                Text(when(page){"account"->"Account";"wallet"->"My wallet";"payment"->"Payment methods";"receipts"->"Purchase history";"appearance"->"Appearance";"update"->"App updates";"privacy"->"Privacy & security";"notifications"->"Notifications";"about"->"About AddisReel";else->"Settings"},style=AddisType.title,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
             }
             when(page){
                 "account"->{LaunchedEffect(Unit){page="home";onOpenAccount()}}
@@ -111,20 +111,20 @@ internal fun SettingsSignature(
 }
 
 @Composable private fun SettingsLabel(label:String){
-    Text(label.uppercase(java.util.Locale.ROOT),style=AddisType.metadata,color=originAccent(),modifier=Modifier.padding(start=8.dp,top=6.dp))
+    Text(label.uppercase(java.util.Locale.ROOT),style=AddisType.metadata,color=originAccent(),modifier=Modifier.padding(start=4.dp,top=4.dp))
 }
 @Composable private fun SettingGroup(content:@Composable ColumnScope.()->Unit){
-    Surface(color=AddisColors.surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,AddisColors.border.copy(alpha=.17f))){
+    Surface(color=AddisColors.surface,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()){
         Column(content=content)
     }
 }
 @Composable private fun SettingDivider(){
-    HorizontalDivider(Modifier.padding(start=48.dp,end=12.dp),color=AddisColors.border.copy(alpha=.55f))
+    HorizontalDivider(Modifier.padding(start=54.dp,end=14.dp),color=AddisColors.border.copy(alpha=.25f))
 }
 @Composable private fun SettingLink(icon:ImageVector,title:String,onClick:()->Unit,detail:String?=null){
-    Surface(onClick=onClick,color=AddisColors.surface,modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){
-        Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Box(Modifier.size(34.dp).background(originAccent().copy(alpha=.10f),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(20.dp))}
+    Surface(onClick=onClick,color=AddisColors.surface,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)){
+        Row(Modifier.padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.size(30.dp).background(originAccent().copy(alpha=.08f),RoundedCornerShape(9.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(18.dp))}
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 Text(title,style=AddisType.action,color=AddisColors.textPrimary)
                 if(detail!=null)Text(detail,style=AddisType.caption,color=AddisColors.textSecondary)
@@ -134,8 +134,8 @@ internal fun SettingsSignature(
     }
 }
 @Composable private fun SettingToggle(icon:ImageVector,title:String,checked:Boolean,onChecked:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=12.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        Box(Modifier.size(34.dp).background(originAccent().copy(alpha=.10f),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(20.dp))}
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=14.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Box(Modifier.size(30.dp).background(originAccent().copy(alpha=.08f),RoundedCornerShape(9.dp)),contentAlignment=Alignment.Center){Icon(icon,null,tint=originAccent(),modifier=Modifier.size(18.dp))}
         Text(title,style=AddisType.action,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
         Switch(checked=checked,onCheckedChange=onChecked,colors=originSwitchColors())
     }

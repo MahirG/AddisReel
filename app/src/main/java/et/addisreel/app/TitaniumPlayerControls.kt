@@ -518,52 +518,54 @@ private fun timeLabel(ms:Long):String {
         }
     }
     if(settings){
-        MaterialTheme(colorScheme=darkColorScheme(primary=OriginCinemaAccent,onPrimary=Color(0xFF101318),secondaryContainer=OriginActionRed,onSecondaryContainer=Color.White,surface=Color(0xFF201D29),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-        ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF201D29),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                CinemaSheetHeading("Playback","Make the cinema yours",onClose={settings=false;interact()})
-                Text(if(resolution>0)"Quality · ${resolution}p" else "Quality",color=AddisCinema.muted)
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Auto","Data saver","High").forEach{mode->FilterChip(selected=quality==mode,onClick={onQuality(mode)},label={Text(mode)},colors=originChipColors())}}
-                HorizontalDivider(color=Color(0xFF394555));Text("Speed",style=AddisType.metadata,color=AddisCinema.muted)
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(.75f,1f,1.25f,1.5f).forEach{rate->FilterChip(selected=speed==rate,onClick={onSpeed(rate)},label={Text("${rate}×")},colors=originChipColors())}}
-                HorizontalDivider(color=Color(0xFF394555))
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Subtitles",Modifier.weight(1f));Switch(checked=subtitles,onCheckedChange={onSubtitles()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
-                if(subtitles){
-                    Text(if(textTracks.isEmpty())"Subtitle languages depend on available movie tracks." else "Available tracks: "+textTracks.joinToString(", "),style=AddisType.caption,color=AddisCinema.muted)
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("" to "Auto","am" to "አማርኛ","om" to "Afaan Oromoo","en" to "English").forEach{(code,label)->
-                            FilterChip(selected=captionLanguage==code,onClick={captionLanguage=code;cinemaPrefs.edit().putString("cinema_caption_language",code).apply()},label={Text(label)},colors=originChipColors())
+        MaterialTheme(colorScheme=darkColorScheme(primary=OriginActionRed,onPrimary=Color.White,surface=Color(0xFF14151B),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
+            ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF14151B),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+                Column(Modifier.fillMaxWidth().fillMaxHeight(.91f).padding(horizontal=16.dp)){
+                    CinemaSheetHeading("Playback","Personalize your cinema",onClose={settings=false;interact()})
+                    HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top=14.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                        CinemaPreferenceGroup("Video & playback"){
+                            CinemaPreferenceLabel("Streaming quality",if(resolution>0)"Now playing · ${resolution}p" else null)
+                            CinemaPreferenceChoices(listOf("Auto","Data saver","High"),quality,3,onQuality)
+                            CinemaPreferenceLabel("Playback speed")
+                            CinemaPreferenceChoices(listOf("0.75×","1×","1.25×","1.5×"),when(speed){.75f->"0.75×";1f->"1×";1.25f->"1.25×";1.5f->"1.5×";else->""},4){label->onSpeed(label.removeSuffix("×").toFloat())}
+                            CinemaPreferenceToggle("Fill screen",fill,{onFill()})
+                            CinemaPreferenceToggle("Autoplay next episode",autoNext,{onAutoNext()})
+                        }
+                        CinemaPreferenceGroup("Subtitles"){
+                            CinemaPreferenceToggle("Show subtitles",subtitles,{onSubtitles()})
+                            if(subtitles){
+                                Text(if(textTracks.isEmpty())"Subtitle languages depend on available movie tracks." else "Available tracks: "+textTracks.joinToString(", "),style=AddisType.caption,color=AddisCinema.muted)
+                                CinemaPreferenceLabel("Language preference")
+                                val languages=listOf("" to "Auto","am" to "አማርኛ","om" to "Afaan Oromoo","en" to "English")
+                                CinemaPreferenceChoices(languages.map{it.second},languages.firstOrNull{it.first==captionLanguage}?.second.orEmpty(),2){label->
+                                    captionLanguage=languages.first{it.second==label}.first
+                                    cinemaPrefs.edit().putString("cinema_caption_language",captionLanguage).apply()
+                                }
+                                CinemaPreferenceLabel("Caption size")
+                                CinemaPreferenceChoices(listOf("Small","Standard","Large"),captionSize,3){mode->captionSize=mode;cinemaPrefs.edit().putString("cinema_caption_size",mode).apply()}
+                                CinemaPreferenceLabel("Caption background")
+                                CinemaPreferenceChoices(listOf("Clear","Soft","Solid"),captionBackground,3){mode->captionBackground=mode;cinemaPrefs.edit().putString("cinema_caption_background",mode).apply()}
+                            }
+                        }
+                        CinemaPreferenceGroup("Listening & comfort"){
+                            CinemaPreferenceToggle("Background audio",backgroundAudio,{backgroundAudio=it;cinemaPrefs.edit().putBoolean("cinema_background_audio",it).apply()},"For eligible movies only. Playback stops when you close the player.")
+                            CinemaPreferenceLabel("Sleep timer",if(sleepDeadline>0L)timeLabel(timerRemaining)+" remaining" else "Off")
+                            CinemaPreferenceChoices(listOf("Off","15 min","30 min","60 min","90 min"),if(sleepDeadline==0L)"Off" else "",3){label->onSleepTimer(if(label=="Off")0 else label.substringBefore(" ").toInt())}
+                            CinemaPreferenceToggle("Dim locked screen",dimLocked,{dimLocked=it})
+                            TextButton(onClick={settings=false;touchLocked=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Lock,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Lock playback controls",color=Color(0xFFFF9398))}
+                        }
+                        CinemaPreferenceGroup("Episode navigation"){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                OutlinedButton(onClick={settings=false;onPrevious()},enabled=previousNumber!=null,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){Text("Previous",style=AddisType.action)}
+                                OutlinedButton(onClick={settings=false;onNext()},enabled=nextNumber!=null,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){Text("Next",style=AddisType.action)}
+                            }
                         }
                     }
-                    Text("Caption size",style=AddisType.caption,color=AddisCinema.muted)
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("Small","Standard","Large").forEach{mode->FilterChip(selected=captionSize==mode,onClick={captionSize=mode;cinemaPrefs.edit().putString("cinema_caption_size",mode).apply()},label={Text(mode)},colors=originChipColors())}
-                    }
-                    Text("Caption background",style=AddisType.caption,color=AddisCinema.muted)
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("Clear","Soft","Solid").forEach{mode->FilterChip(selected=captionBackground==mode,onClick={captionBackground=mode;cinemaPrefs.edit().putString("cinema_caption_background",mode).apply()},label={Text(mode)},colors=originChipColors())}
-                    }
-                }
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Background audio",Modifier.weight(1f));Switch(checked=backgroundAudio,onCheckedChange={backgroundAudio=it;cinemaPrefs.edit().putBoolean("cinema_background_audio",it).apply()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
-                Text("For eligible movies only. Playback stops when you close the player.",style=AddisType.caption,color=AddisCinema.muted)
-                HorizontalDivider(color=Color(0xFF394555))
-                Text(if(sleepDeadline>0L)"Sleep timer · "+timeLabel(timerRemaining)+" left" else "Sleep timer",style=AddisType.caption,color=AddisCinema.muted)
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    listOf(0,15,30,60,90).forEach{minutes->
-                        FilterChip(selected=minutes==0&&sleepDeadline==0L,onClick={onSleepTimer(minutes)},label={Text(if(minutes==0)"Off" else "$minutes min")},colors=originChipColors())
-                    }
-                }
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Dim locked screen",Modifier.weight(1f));Switch(checked=dimLocked,onCheckedChange={dimLocked=it})}
-                TextButton(onClick={settings=false;touchLocked=true}){Text("Lock playback controls")}
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Fill screen",Modifier.weight(1f));Switch(checked=fill,onCheckedChange={onFill()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Autoplay",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={onAutoNext()},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=OriginActionRed))}
-                HorizontalDivider(color=Color(0xFF394555))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceBetween){
-                    TextButton(onClick={settings=false;onPrevious()},enabled=previousNumber!=null){Text("Previous episode")}
-                    TextButton(onClick={settings=false;onNext()},enabled=nextNumber!=null){Text("Next episode")}
+                    HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                    TextButton(onClick={settings=false;interact()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Done",color=AddisCinema.text,style=AddisType.action)}
                 }
             }
-        }
         }
     }
     CinemaCommentsSheet(social,seriesId,episode,registered,onRequireAccount)
