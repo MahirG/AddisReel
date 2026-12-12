@@ -43,8 +43,13 @@ def wait_node(label):
     raise AssertionError("Navigation accessibility node missing: " + label)
 
 def capture(label):
-    raw, root = tree()
-    assert any(n.get("package") == PKG for n in root.iter("node")), label
+    for attempt in range(8):
+        raw, root = tree()
+        if any(n.get("package") == PKG for n in root.iter("node")):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("App window missing at " + label)
     (OUT / (label + ".xml")).write_text(raw)
     png = adb("exec-out", "screencap", "-p", binary=True)
     assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 1024
@@ -61,18 +66,21 @@ def tap(label):
 def seed_pref(name, xml):
     seed = OUT / (name+".xml")
     seed.write_text(xml)
-    remote="/data/local/tmp/"+name+".xml"
-    adb("push",str(seed),remote)
-    adb("shell","chmod","644",remote)
     adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
-    adb("shell","run-as",PKG,"cp",remote,"shared_prefs/"+name+".xml")
+    subprocess.run(["adb","exec-in","run-as",PKG,"tee","shared_prefs/"+name+".xml"],input=xml.encode(),
+                   stdout=subprocess.DEVNULL,timeout=15,check=True)
+    assert adb("shell","run-as",PKG,"cat","shared_prefs/"+name+".xml").strip()==xml.strip()
 
 try:
     adb("install", "-r", APK)
     adb("shell", "pm", "clear", PKG)
     adb("logcat", "-c")
+    # Avoid Android's first-use, full-screen gesture lesson obscuring our immersive intro.
+    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
+    adb("shell","settings","put","global","heads_up_notifications_enabled","0")
+    adb("shell","wm","dismiss-keyguard")
     launch("fresh")
-    time.sleep(3)
+    wait_node("Create account")
     capture("fresh-onboarding")
     tap("Create account")
     wait_node("Send verification code")
@@ -135,6 +143,15 @@ try:
     crash = adb("logcat", "-d", "-b", "crash")
     (OUT / "crash-log.txt").write_text(crash)
     assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
+except Exception:
+    try:
+        (OUT/"failure.xml").write_text(tree()[0])
+        (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p",binary=True))
+    except Exception:
+        pass
+    print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
+    print(adb("logcat","-d","-b","crash")[-3600:])
+    raise
 finally:
     (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
     for args in [("shell","svc","wifi","enable"),("shell","svc","data","enable"),("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
