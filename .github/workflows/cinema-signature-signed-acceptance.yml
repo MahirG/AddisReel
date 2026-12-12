@@ -1,0 +1,133 @@
+name: Cinema Signature signed upgrade acceptance
+on:
+  push:
+    branches: ['qa/addisreel-12-signed-upgrade']
+    paths: ['.github/workflows/cinema-signature-signed-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  signed-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48967070705
+          name: AddisReel-signed-release-apk
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48973101542
+          name: AddisReel-signed-release-apk
+          path: candidate
+      - name: Verify identity, version, certificates and individual APK hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p signed-evidence
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$SDK/apksigner" ]; then sdkmanager 'build-tools;35.0.0'; fi
+          for role in baseline candidate; do
+            mapfile -t apks < <(find "$role" -type f -name '*.apk')
+            test "${#apks[@]}" -eq 1
+            cp "${apks[0]}" "$role.apk"
+            "$SDK/apksigner" verify --verbose --print-certs "$role.apk" > "signed-evidence/$role-signature.txt"
+            "$SDK/aapt" dump badging "$role.apk" > "signed-evidence/$role-package.txt"
+            sha256sum "$role.apk" | tee "signed-evidence/$role-sha256.txt"
+            grep -E 'Signer #[0-9]+ certificate SHA-256 digest:' "signed-evidence/$role-signature.txt" | sort > "signed-evidence/$role-certificates.txt"
+            test -s "signed-evidence/$role-certificates.txt"
+          done
+          diff -u signed-evidence/baseline-certificates.txt signed-evidence/candidate-certificates.txt
+          grep -F "package: name='et.addisreel.app' versionCode='154' versionName='11.1.0'" signed-evidence/baseline-package.txt
+          grep -F "package: name='et.addisreel.app' versionCode='155' versionName='12.0.0'" signed-evidence/candidate-package.txt
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Write signed upgrade smoke test
+        run: |
+          cat > signed-upgrade.py <<'PY'
+          import pathlib, subprocess, time, re, xml.etree.ElementTree as ET
+          pkg = "et.addisreel.app"
+          out = pathlib.Path("signed-evidence")
+          def adb(*args):
+              return subprocess.check_output(["adb", *args], text=True, timeout=60)
+          def launch(label):
+              result = adb("shell","am","start","-W","-n",pkg+"/.MainActivity")
+              (out/(label+"-launch.txt")).write_text(result)
+              assert "Status: ok" in result, result
+          def node(label):
+              for _ in range(18):
+                  try:
+                      adb("shell","uiautomator","dump","/sdcard/signed.xml")
+                      raw = adb("shell","cat","/sdcard/signed.xml")
+                      for n in ET.fromstring(raw).iter("node"):
+                          if n.get("package")==pkg and label in (n.get("text"),n.get("content-desc")):
+                              return n
+                  except (subprocess.SubprocessError, ET.ParseError):
+                      pass
+                  time.sleep(1)
+              raise AssertionError("Missing UI node: "+label)
+          def tap(label):
+              n=node(label)
+              a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds","")))
+              adb("shell","input","tap",str((a+c)//2),str((b+d)//2))
+          def snapshot(label):
+              adb("shell","uiautomator","dump","/sdcard/signed.xml")
+              (out/(label+".xml")).write_text(adb("shell","cat","/sdcard/signed.xml"))
+              (out/(label+".png")).write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"],timeout=30))
+          try:
+              adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
+              adb("shell","settings","put","global","heads_up_notifications_enabled","0")
+              adb("shell","wm","dismiss-keyguard")
+              adb("shell","wm","size","720x1440")
+              adb("shell","wm","density","320")
+              adb("logcat","-c")
+              assert "Success" in adb("install","baseline.apk")
+              launch("baseline")
+              tap("Continue as guest")
+              node("Home")
+              snapshot("baseline-guest")
+              adb("shell","am","force-stop",pkg)
+              assert "Success" in adb("install","-r","candidate.apk")
+              launch("upgraded")
+              node("Home")
+              snapshot("upgraded-guest")
+              info=adb("shell","dumpsys","package",pkg)
+              assert re.search(r"versionCode=155\b",info)
+              assert "versionName=12.0.0" in info
+              for tab in ("Discover","My List","Profile","Home"):
+                  tap(tab)
+                  time.sleep(1)
+              snapshot("upgrade-navigation")
+              print("PASS: production-signed APKs install and upgrade in place; guest entry and navigation retained.")
+          finally:
+              crash=adb("logcat","-d","-b","crash")
+              (out/"crash-log.txt").write_text(crash)
+              assert not re.search(r"Process:\s*"+re.escape(pkg)+r"[, ]",crash), "AddisReel crashed"
+          PY
+      - name: Test signed in-place upgrade on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 signed-upgrade.py
+      - name: Preserve verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinema-signature-signed-evidence
+          path: signed-evidence/
+          if-no-files-found: warn
+          retention-days: 14
