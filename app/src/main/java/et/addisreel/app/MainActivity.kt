@@ -1862,8 +1862,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 scaleX=scale;scaleY=scale
             }.clip(RoundedCornerShape(AddisRadius.card)).background(Color(0xFF15171C))
                 .clickable(interactionSource=buttonSources[3],indication=null,onClickLabel="View ${drama.title} details"){onDetails(drama)}){
-                val compactHeight=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<690
-                val artHeight=(maxWidth*(if(compactHeight)1.02f else 1.22f)).coerceIn(276.dp,492.dp)
+                // Leave the upper portrait area free even when a title wraps or text is enlarged.
+                val clearArt=(maxWidth*.75f).coerceIn(180.dp,344.dp)
+                val artHeight=(maxWidth*1.27f).coerceIn(312.dp,520.dp)
                 Box(Modifier.matchParentSize()){
                     if(drama.posterUrl!=null)AsyncImage(model=posterModel(drama.posterUrl,640,960,samplePalette=true),contentDescription=null,
                         onSuccess={palette=posterPalette(it.result.drawable)},
@@ -1875,16 +1876,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     ChromaticPosterOverlay(palette,Modifier.matchParentSize(),hero=true)
                 }
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to Color.Transparent,.32f to Color.Transparent,.67f to Color.Black.copy(alpha=.35f),1f to Color(0xC9090A0D))))
-                Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(start=16.dp,end=16.dp,bottom=16.dp,top=128.dp),
+                    0f to Color.Transparent,.36f to Color.Transparent,.61f to Color.Black.copy(alpha=.46f),1f to Color(0xC9090A0D))))
+                Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(start=16.dp,end=16.dp,bottom=16.dp,top=clearArt),
                     verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally){
                     Column(Modifier.fillMaxWidth().graphicsLayer{translationX=size.width*LiquidCinemaPolicy.textShift(motionOffset())},
                         horizontalAlignment=Alignment.CenterHorizontally){
-                        Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.display),color=Color.White,
-                            textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        PosterHeading(drama.title,centered=true)
                         Spacer(Modifier.height(6.dp))
                         Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString("   ·   "),
-                            style=AddisType.action,color=Color.White,textAlign=TextAlign.Center)
+                            style=AddisType.action,color=Color.White.copy(alpha=.86f),textAlign=TextAlign.Center)
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth().widthIn(max=460.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){

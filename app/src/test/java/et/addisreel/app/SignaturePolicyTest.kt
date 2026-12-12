@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SignaturePolicyTest {
+    @Test fun bilingualPostersKeepTheOriginalAndTranslationTogether(){
+        assertEquals("የመጨረሻው ቃል" to "The Last Word",SignaturePolicy.posterTitle("የመጨረሻው ቃል (The Last Word)"))
+        listOf("የመጨረሻው ቃል (2026)","(The Last Word)","A film (Part 1)","አብረን እናርጅ","ምሽት ()").forEach{
+            assertEquals(it to null,SignaturePolicy.posterTitle(it))
+        }
+    }
+
     @Test fun chapterListDoesNotInventUnpublishedNumbers(){
         val original=SignatureEpisode(7,"አብረን እናርጅ",91)
         val rows=listOf(original,original.copy(number=2),original.copy(number=0),

@@ -83,6 +83,8 @@ try:
     adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
     adb("shell","settings","put","global","heads_up_notifications_enabled","0")
     adb("shell","wm","dismiss-keyguard")
+    adb("shell","wm","size","720x1440")
+    adb("shell","wm","density","320")
     launch("fresh")
     wait_node("Create account")
     capture("fresh-onboarding")
@@ -90,8 +92,8 @@ try:
     wait_node("Send verification code")
     capture("signup")
     adb("shell","am","force-stop",PKG)
-    adb("uninstall",PKG)
-    adb("install","-r","baseline-11/"+APK)
+    # A signed upgrade is tested separately. Isolate the local migration with a 11.1.0 snapshot.
+    adb("shell","pm","clear",PKG)
     adb("shell","svc","wifi","disable")
     adb("shell","svc","data","disable")
     # Synthetic guest-only cache, never written into the app or any remote service.
@@ -101,12 +103,7 @@ try:
     rows=json.dumps([dict(id="fixture-one",title=title,genre="Drama",description="Offline QA",episodes=7)],ensure_ascii=False)
     seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">{title}</string><int name="episode_{title}" value="3"/></map>')
     seed_pref("addisreel_playback",'<map><long name="position_fixture-one_episode_3" value="16000"/><long name="duration_fixture-one_episode_3" value="61000"/></map>')
-    for i in range(3):
-        launch("baseline-"+str(i))
-        wait_node("Home")
-    adb("shell","am","force-stop",PKG)
-    adb("install","-r",APK)
-    launch("upgraded")
+    launch("legacy-snapshot")
     wait_node("Home")
     capture("offline-upgrade")
     prior=adb("shell","run-as",PKG,"cat","shared_prefs/cinema_profile_guest.xml")

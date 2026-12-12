@@ -3,6 +3,17 @@ package et.addisreel.app
 internal data class SignatureEpisode(val number:Int,val title:String,val seconds:Int)
 
 internal object SignaturePolicy {
+    /** Give a trailing translation its own line, preserving years and ordinary parentheses. */
+    fun posterTitle(value:String):Pair<String,String?> {
+        val start=value.lastIndexOf('(')
+        if(start<=0 || !value.endsWith(')')) return value to null
+        val original=value.substring(0,start).trimEnd()
+        val translation=value.substring(start+1,value.lastIndex).trim()
+        if(!AddisScript.hasEthiopic(original) || AddisScript.hasEthiopic(translation) ||
+            translation.none{it in 'a'..'z'||it in 'A'..'Z'}) return value to null
+        return original to translation
+    }
+
     fun chapters(rows:List<SignatureEpisode>)=rows.filter{it.number in 1..10000}
         .distinctBy{it.number}.sortedBy{it.number}
 

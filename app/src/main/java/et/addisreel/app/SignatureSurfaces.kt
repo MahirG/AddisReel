@@ -36,24 +36,35 @@ import coil.compose.AsyncImage
     return active
 }
 
+@Composable internal fun PosterHeading(title:String,centered:Boolean){
+    val (primary,translation)=remember(title){SignaturePolicy.posterTitle(title)}
+    val align=if(centered)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start
+    Text(primary,style=AddisScript.titleStyle(primary,AddisType.display),color=Color.White,
+        modifier=Modifier.fillMaxWidth(),textAlign=align,maxLines=if(centered)2 else Int.MAX_VALUE,overflow=TextOverflow.Ellipsis)
+    if(translation!=null){
+        Text(translation,style=AddisType.subtitle,color=Color.White,modifier=Modifier.fillMaxWidth(),
+            textAlign=align,maxLines=if(centered)2 else Int.MAX_VALUE,overflow=TextOverflow.Ellipsis)
+    }
+}
+
 @Composable internal fun SignatureDetailArt(title:String,genre:String,poster:String?,count:Int,onClose:()->Unit){
     var palette by remember(poster){mutableStateOf(PosterGradientPolicy.fallback)}
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(AddisRadius.card)).background(Color(palette.first))){
-        val height=(maxWidth*0.95f).coerceIn(250.dp,390.dp)
+        val clearArt=(maxWidth*.74f).coerceIn(172.dp,328.dp)
         if(poster!=null)AsyncImage(model=posterModel(poster,720,1080,samplePalette=true),contentDescription=null,
             onSuccess={palette=posterPalette(it.result.drawable)},contentScale=ContentScale.Crop,
             alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha=.12f),.34f to Color.Transparent,
-            .74f to Color(palette.first).copy(alpha=.85f),1f to Color(palette.second))))
-        Column(Modifier.fillMaxWidth().heightIn(min=height).padding(start=16.dp,end=16.dp,top=64.dp,bottom=18.dp),
+            0f to Color.Black.copy(alpha=.12f),.40f to Color.Transparent,
+            .72f to Color(palette.first).copy(alpha=.90f),1f to Color(palette.second))))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            .38f to Color.Transparent,.74f to Color.Black.copy(alpha=.37f),1f to Color.Black.copy(alpha=.56f))))
+        Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=clearArt,bottom=18.dp),
             verticalArrangement=Arrangement.Bottom){
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.18f))))) {
-                Text(title,style=AddisScript.titleStyle(title,AddisType.display),color=Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(listOf(genre,DiscoveryLayout.episodeCount(count)).filter{it.isNotBlank()}.joinToString("  ·  "),
-                    style=AddisType.action,color=Color.White)
-            }
+            PosterHeading(title,centered=false)
+            Spacer(Modifier.height(6.dp))
+            Text(listOf(genre,DiscoveryLayout.episodeCount(count)).filter{it.isNotBlank()}.joinToString("  ·  "),
+                style=AddisType.action,color=Color.White.copy(alpha=.86f))
         }
         IconButton(onClick=onClose,modifier=Modifier.align(Alignment.TopEnd).padding(8.dp),
             colors=IconButtonDefaults.iconButtonColors(containerColor=Color.Black.copy(alpha=.56f),contentColor=Color.White)){
