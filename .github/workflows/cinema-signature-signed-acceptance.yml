@@ -90,7 +90,8 @@ jobs:
               adb("logcat","-c")
               assert "Success" in adb("install","baseline.apk")
               launch("baseline")
-              tap("Continue as guest")
+              # 11.1.0 exposes Skip on its first onboarding chapter; it enters guest mode.
+              tap("Skip")
               node("Home")
               snapshot("baseline-guest")
               adb("shell","am","force-stop",pkg)
@@ -106,6 +107,12 @@ jobs:
                   time.sleep(1)
               snapshot("upgrade-navigation")
               print("PASS: production-signed APKs install and upgrade in place; guest entry and navigation retained.")
+          except Exception:
+              try:
+                  snapshot("failure")
+              except Exception:
+                  pass
+              raise
           finally:
               crash=adb("logcat","-d","-b","crash")
               (out/"crash-log.txt").write_text(crash)
