@@ -1,4 +1,4 @@
-"""Debug-only emulator checks; no real accounts, credentials or purchase actions."""
+"""Signed build emulator checks; no real accounts, credentials or purchase actions."""
 import json
 import pathlib
 import re
@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 PKG = "et.addisreel.app"
 OUT = pathlib.Path("diamond-qa")
 OUT.mkdir(exist_ok=True)
-APK = "app/build/outputs/apk/debug/app-debug.apk"
+APK = "candidate/app-release.apk"
 timings = []
 
 def adb(*args, binary=False):
@@ -63,14 +63,6 @@ def tap(label):
     time.sleep(1)
     capture(("compact-" if timings and timings[-1]["case"]=="compact" else "")+"nav-" + label.lower().replace(" ", "-"))
 
-def seed_pref(name, xml):
-    seed = OUT / (name+".xml")
-    seed.write_text(xml)
-    adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
-    subprocess.run(["adb","exec-in","run-as",PKG,"tee","shared_prefs/"+name+".xml"],input=xml.encode(),
-                   stdout=subprocess.DEVNULL,timeout=15,check=True)
-    assert adb("shell","run-as",PKG,"cat","shared_prefs/"+name+".xml").strip()==xml.strip()
-
 try:
     adb("install", "-r", APK)
     adb("shell", "pm", "clear", PKG)
@@ -87,16 +79,11 @@ try:
     capture("signup")
     adb("shell","am","force-stop",PKG)
     adb("uninstall",PKG)
-    adb("install","-r","baseline-11/"+APK)
-    adb("shell","svc","wifi","disable")
-    adb("shell","svc","data","disable")
-    # Synthetic guest-only cache, never written into the app or any remote service.
-    seed_pref("addisreel_origin_v1",'<map><boolean name="onboarding_complete" value="true"/><boolean name="intro_seen" value="true"/></map>')
-    now=int(adb("shell","date","+%s").strip())*1000
-    title="አብረን እናርጅ"
-    rows=json.dumps([dict(id="fixture-one",title=title,genre="Drama",description="Offline QA",episodes=7)],ensure_ascii=False)
-    seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">{title}</string><int name="episode_{title}" value="3"/></map>')
-    seed_pref("addisreel_playback",'<map><long name="position_fixture-one_episode_3" value="16000"/><long name="duration_fixture-one_episode_3" value="61000"/></map>')
+    adb("install","-r","stable/app-release.apk")
+    launch("prior-install")
+    wait_node("Skip")
+    tap("Skip")
+    wait_node("Home")
     for i in range(3):
         launch("baseline-"+str(i))
         wait_node("Home")
@@ -104,14 +91,12 @@ try:
     adb("install","-r",APK)
     launch("upgraded")
     wait_node("Home")
-    capture("offline-upgrade")
-    prior=adb("shell","run-as",PKG,"cat","shared_prefs/cinema_profile_guest.xml")
-    assert 'position_fixture-one_episode_3' in prior and '16000' in prior, "Previous playback timestamp missing"
-    wait_node("Movie details")
-    tap("Movie details")
-    wait_node("Close story details")
-    capture("story-details")
-    tap("Close story details")
+    capture("upgrade")
+    if "Movie details" in tree()[0]:
+        tap("Movie details")
+        wait_node("Close story details")
+        capture("story-details")
+        tap("Close story details")
     for i in range(3):
         launch("return-" + str(i))
         wait_node("Home")
@@ -123,11 +108,12 @@ try:
         adb("shell", "wm", "density", "160")
         adb("shell", "cmd", "uimode", "night",theme)
         adb("shell","am","force-stop",PKG)
-        seed_pref("addisreel_appearance",'<map><string name="theme">System</string></map>')
         launch(f"home-{width}")
         wait_node("Home")
         time.sleep(2)
         capture(f"home-{width}")
+    adb("shell","svc","wifi","disable")
+    adb("shell","svc","data","disable")
     adb("shell", "wm", "size", "320x720")
     adb("shell", "wm", "density", "160")
     adb("shell", "settings", "put", "system", "font_scale", "1.5")

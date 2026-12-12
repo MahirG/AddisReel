@@ -1,35 +1,37 @@
-name: Cinema Signature device QA
+name: AddisReel 12 release upgrade test
 on:
   push:
-    branches: ['feature/addisreel-v980-cinema-diamond', 'feature/addisreel-v1200-cinema-signature']
-    paths: ['app/**', '.github/workflows/diamond-device-qa.yml', '.github/scripts/diamond-device-qa.py']
+    branches: ['qa/addisreel-12-signed-upgrade']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   device-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Assemble isolated debug APK
-        run: gradle :app:assembleDebug --no-daemon --console=plain
-      - name: Check out 11.1.0 for an in-place upgrade test
-        uses: actions/checkout@v4
-        with:
-          ref: 21bdcd4311daae90e407b064faa601e706e6db8f
-          path: baseline-11
           persist-credentials: false
-      - name: Build previous version using the same ephemeral debug signing key
-        working-directory: baseline-11
-        run: gradle :app:assembleDebug --no-daemon --console=plain
+      - name: Download signed 11.1.0
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48768089080
+          name: AddisReel-signed-release-apk
+          path: stable
+      - name: Download signed 12.0.0
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48971083883
+          name: AddisReel-signed-release-apk
+          path: candidate
+      - name: Verify both builds against independently downloaded APK hashes
+        run: |
+          echo 'b0be520f5a7dcc8095bb81a90e5b90f7dc87bc1c15d47c9b5607167999dd0140  stable/app-release.apk' | sha256sum -c -
+          echo '6884228deef09395d2125064d5517901b5629bc7051b2d8c0a0700f1c0e738ec  candidate/app-release.apk' | sha256sum -c -
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
