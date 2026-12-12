@@ -150,12 +150,8 @@ private val Gold: Color
     @Composable get() = AddisColors.accent
 private data class Drama(val title:String, val genre:String, val episodes:Int, val description:String, val url:String? = null, val id:String = "", val posterUrl:String? = null)
 private const val CATALOG_API = "https://addisreel-catalog.eddieaman475.workers.dev"
-private val previewCatalog = listOf(
-    Drama("Addis Love", "Romance", 12, "A story of love, family and difficult choices in Addis Ababa."),
-    Drama("The Last Promise", "Drama", 8, "An Ethiopian family faces a life-changing secret."),
-    Drama("Jimma Nights", "Mystery", 10, "A mystery unfolds over one unforgettable night."),
-    Drama("Our Tomorrow", "Family", 6, "Two generations discover what truly matters.")
-)
+private val noSelection = Drama("", "", 1, "")
+
 private fun catalogResponse(path: String): JSONObject {
     val connection = (URL(CATALOG_API + path).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
@@ -263,7 +259,9 @@ private fun fetchPublishedCatalog(knownEtag: String?): CatalogResult {
             }
             payload.toString()
         }
-        val titles = parsePublicTitles(JSONObject(text).getJSONArray("series"))
+        val series=JSONObject(text).getJSONArray("series")
+        val titles=parsePublicTitles(series)
+        check(DiscoveryLayout.validSnapshot(series.length(),titles.size))
         val newEtag = connection.getHeaderField("ETag")
         return CatalogResult(titles, newEtag.takeIf { CatalogCachePolicy.validEtag(it) }, unchanged = false)
     } finally {
@@ -377,7 +375,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     // Display only validated, public licensed metadata from a bounded device snapshot.
     // Playback still checks the server for the current publication/license state.
     val cachedTitles = remember(preferences) { cachedPublicTitles(preferences) }
-    var catalog by remember { mutableStateOf(cachedTitles.ifEmpty { previewCatalog }) }
+    var catalog by remember { mutableStateOf(cachedTitles) }
     var catalogStatus by remember { mutableStateOf(if (cachedTitles.isNotEmpty()) "cached" else "loading") }
     var catalogRefreshRequest by remember { mutableIntStateOf(0) }
     var remoteCatalogAvailable by remember { mutableStateOf(false) }
@@ -530,8 +528,27 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var publishedEpisodeMap by remember { mutableStateOf<Map<String,List<Int>>>(emptyMap()) }
     val episodeListFetchedAt=remember{mutableMapOf<String,Long>()}
     fun refreshCatalog(){episodeListFetchedAt.clear();catalogRefreshRequest++}
+    // Retry once on a validated network transition, never loop on a service error.
+    val networkService=remember(context){context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager}
+    var connected by remember { mutableStateOf(networkService.getNetworkCapabilities(networkService.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true) }
+    DisposableEffect(networkService){
+        val callback=object:ConnectivityManager.NetworkCallback(){
+            override fun onCapabilitiesChanged(network:Network,capabilities:NetworkCapabilities){
+                connected=capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+            override fun onLost(network:Network){connected=false}
+        }
+        val subscribed=runCatching{networkService.registerDefaultNetworkCallback(callback)}.isSuccess
+        onDispose{if(subscribed)runCatching{networkService.unregisterNetworkCallback(callback)}}
+    }
+    LaunchedEffect(connected,accountForeground){
+        if(connected && accountForeground && catalogStatus in setOf("offline","unavailable")){
+            catalogStatus="loading"
+            refreshCatalog()
+        }
+    }
     val homeListState=rememberLazyListState()
-    LaunchedEffect(discoverSort,discoverGenre,categoryOpen){homeListState.scrollToItem(0)}
+    LaunchedEffect(discoverSort,discoverGenre,categoryOpen,discoverQuery,discoverMood,discoverOnlySaved,discoverOnlyUnwatched,discoverBrowse){homeListState.scrollToItem(0)}
     fun numbersFor(drama:Drama):List<Int> = publishedEpisodeMap[drama.id] ?: (1..drama.episodes).toList()
     var recentlyWatched by remember { mutableStateOf(preferences.getString("recently_watched", "") ?: "") }
     // Keep a small, ordered local viewing history without requiring an account.
@@ -550,7 +567,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         publishedEpisodeMap[drama.id] ?: if (drama.id.isBlank()) (1..drama.episodes).toList() else emptyList(),
         preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
     )
-    var selected by remember { mutableStateOf(cachedRoute ?: catalog.find { it.title == recentlyWatched } ?: catalog.first()) }
+    var selected by remember { mutableStateOf(cachedRoute ?: catalog.find { it.title == recentlyWatched } ?: catalog.firstOrNull() ?: noSelection) }
     var episode by remember { mutableIntStateOf(if(tab==0&&cachedRoute!=null)lastRouteEpisode.coerceIn(1,10000) else savedResumeEpisode(selected)) }
     LaunchedEffect(tab,selected.id,episode,cinemaMode,awaitingRoute){
         if(!awaitingRoute){
@@ -625,7 +642,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             withContext(Dispatchers.IO) { fetchPublishedCatalog(knownEtag) }
         }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}
         if (response == null) {
-            catalogStatus = if (localTitles.isNotEmpty()) "offline" else "unavailable"
+            remoteCatalogAvailable=false
+            catalogStatus = if (catalog.isNotEmpty()) "offline" else "unavailable"
         } else {
             val published = if (response.unchanged) localTitles else response.titles.orEmpty()
             if(!response.unchanged){
@@ -639,6 +657,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             CinemaNotifications.onCatalogRefresh(context,previousInbox,inbox,published.associate{it.id to it.title},published.filter{it.title in preferences.getStringSet("saved_titles",emptySet()).orEmpty()}.map{it.id}.toSet(),published.filter{personalizedDiscovery&&it.title in viewingHistory}.map{it.id}.toSet())
             if (published.isNotEmpty()) {
                 catalog = published
+                detailDrama=detailDrama?.let { prior -> published.find { it.id==prior.id } }
+                if(miniPlayback && published.none { it.id==selected.id }) closeMini()
                 remoteCatalogAvailable = true
                 catalogStatus = "live"
                 val requested=if(awaitingRoute&&tab==1&&watchTarget==null)published.find{it.id==lastRouteId} else null
@@ -657,13 +677,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
             } else {
                 // A successful empty response revokes the old catalog snapshot.
-                // Never preserve offline entries when the server has withdrawn them.
-                catalog = previewCatalog
+                catalog = emptyList()
+                detailDrama=null
+                closeMini()
+
                 remoteCatalogAvailable = false
                 catalogStatus = "empty"
                 awaitingRoute=false
                 if(tab==0){tab=1;cinemaMode=false}
-                selected = previewCatalog.first()
+                selected = noSelection
                 episode = 1
                 withContext(Dispatchers.IO) { clearCachedPublicTitles(preferences) }
             }
@@ -1160,7 +1182,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     when(route){
                         0->{tab=1;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
                         1->{tab=1;clearDiscovery();discoverBrowse=true;discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
-                        2->{expandMini()}
+                        2->{if(selected.id.isNotBlank())expandMini() else {tab=1;clearDiscovery();if(catalogStatus!="loading")refreshCatalog()}}
                         3->navigateLibrary("Saved")
                         4->{tab=4;showProfile=false}
                     }
@@ -1180,35 +1202,22 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     when(tab) {
                     0 -> Unit
                     1 -> {
-                        if (!remoteCatalogAvailable) Row(
-                            Modifier.fillMaxWidth().padding(horizontal=AddisSpacing.compact, vertical=2.dp),
-                            verticalAlignment=Alignment.CenterVertically
-                        ) {
-                            Text(
-                                when (catalogStatus) {
-                                    "cached" -> "Saved titles · checking for new episodes…"
-                                    "offline" -> "Offline · reconnect to stream saved titles"
-                                    "empty" -> "No published episodes yet · previews only"
-                                    "unavailable" -> "Unable to load stories · check internet"
-                                    else -> "Loading published episodes…"
-                                }, modifier=Modifier.weight(1f), fontSize = AddisTypeSize.micro, color=Gold
-                            )
-                            if (catalogStatus != "cached" && catalogStatus != "loading") {
-                                AddisTextButton(onClick={ catalogStatus = "loading"; refreshCatalog() }) {
-                                    Icon(Icons.Default.Refresh, contentDescription=null, modifier=Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Retry", fontSize = AddisTypeSize.caption)
-                                }
-                            }
+                        if(catalog.isEmpty()){
+                            CatalogSurface(catalogStatus){catalogStatus="loading";refreshCatalog()}
+                        }else{
+                        if(!remoteCatalogAvailable)Row(Modifier.fillMaxWidth().background(AddisColors.surface).padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text(if(catalogStatus=="offline")"Showing the last available catalog" else "Checking for new episodes…",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.weight(1f).padding(vertical=10.dp))
+                            if(catalogStatus=="offline")TextButton(onClick={catalogStatus="loading";refreshCatalog()}){Text("Retry",color=originAccent())}
                         }
+
                         val genres = remember(catalog) { listOf("All") + catalog.map { it.genre }.distinct() }
                         val moods=remember(catalog){CinemaIntelligence.availableMoods(catalog.map{it.genre to it.description})}
                         LaunchedEffect(genres,moods) { if (discoverGenre !in genres) discoverGenre = "All";if(discoverMood!="All"&&discoverMood !in moods)discoverMood="All" }
                         val catalogByTitle=remember(catalog){catalog.distinctBy{it.title}.associateBy{it.title}}
                         val historyIndices=remember(viewingHistory){viewingHistory.withIndex().associate{it.value to it.index}}
-                        val matches = remember(catalog,discoverOnlySaved,discoverOnlyUnwatched,saved,libraryCompletionRevision,discoverGenre,discoverMood,discoverQuery){catalog.filter { drama ->
+                        val matches = remember(catalog,discoverOnlySaved,discoverOnlyUnwatched,saved,libraryCompletionRevision,publishedEpisodeMap,discoverGenre,discoverMood,discoverQuery){catalog.filter { drama ->
                             (!discoverOnlySaved || drama.title in saved) &&
-                                (!discoverOnlyUnwatched || (preferences.getStringSet("watched_" + drama.title, emptySet())?.size ?: 0) < drama.episodes) &&
+                                (!discoverOnlyUnwatched || !PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty(),numbersFor(drama))) &&
                                 (discoverGenre == "All" || drama.genre == discoverGenre) &&
                                 CinemaIntelligence.matchesMood(discoverMood,drama.genre,drama.description) &&
                                 CinemaIntelligence.matches(discoverQuery,drama.title,drama.genre,drama.description)
@@ -1278,7 +1287,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
                                         Text("Sort by",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
                                         listOf("Featured","For You","A–Z","Most episodes","Recently watched").forEach{sort->
-                                            DropdownMenuItem(text={Text((if(discoverSort==sort)"✓  " else "")+sort)},onClick={discoverSort=sort;categoryOpen=false;discoverGenre="All";discoverMood="All";homeSearchExpanded=true;filterMenu=false})
+                                            DropdownMenuItem(text={Text((if(discoverSort==sort)"✓  " else "")+sort)},onClick={discoverSort=sort;categoryOpen=false;homeSearchExpanded=true;filterMenu=false})
                                         }
                                         HorizontalDivider()
                                         DropdownMenuItem(text={Text((if(discoverOnlySaved)"✓  " else "")+"Saved only")},onClick={discoverOnlySaved=!discoverOnlySaved;homeSearchExpanded=true;filterMenu=false})
@@ -1305,21 +1314,17 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             if(categoryOpen||discoverGenre!="All")Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)){
                                 genres.forEach{genre->EditorialDiscoveryTab(genre,discoverGenre==genre){discoverGenre=genre;discoverMood="All";homeSearchExpanded=false}}
                             }
-                            if(discoverQuery.isNotBlank()&&filtered.isNotEmpty()&&homeSearchExpanded){
-                                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp)){
-                                    Text("QUICK MATCHES",style=AddisType.metadata,color=originAccent())
-                                    filtered.sortedByDescending{CinemaIntelligence.score(discoverQuery,it.title,it.genre,it.description)}.take(3).forEach{drama->
-                                        Row(Modifier.fillMaxWidth().clickable{detailDrama=drama}.heightIn(min=44.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                            Icon(Icons.Default.Search,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
-                                            Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.action),modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
-                                            Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textMuted,modifier=Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
+                            // Search results live in the scrolling grid, leaving room for the keyboard.
+
                             if(selectedTab=="Rankings")Text("Ranked by episode count",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp))
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 2
-                            val discoveryRows=remember(filtered,gridColumns){filtered.chunked(gridColumns)}
+                            val editorial=DiscoveryLayout.isHome(selectedTab,discoverSort,discoverBrowse,homeSearchExpanded,discoverQuery,discoverOnlySaved,discoverOnlyUnwatched)
+                            val morePicks=remember(personalized,featuredTitles,unfinishedHistory){
+                                val used=(featuredTitles+unfinishedHistory.take(3)).map{it.id}.toSet()
+                                personalized.filterNot{it.id in used}.take(8)
+                            }
+                            val ranks=remember(filtered,discoverSort){if(discoverSort=="Most episodes")filtered.mapIndexed{i,d->d.id to i+1}.toMap() else emptyMap()}
+                            val discoveryRows=remember(filtered,gridColumns,editorial){if(editorial&&filtered.size==1&&featuredTitles.isNotEmpty()) emptyList() else filtered.chunked(gridColumns)}
                             val revealedHomeItems=remember{mutableSetOf<String>()}
                             val revealHome=!homeSearchExpanded&&accountForeground
                             val resumeByTitle=remember(viewingHistory,catalogByTitle,libraryCompletionRevision,publishedEpisodeMap){viewingHistory.mapNotNull{title->catalogByTitle[title]?.let{title to savedResumeEpisode(it)}}.toMap()}
@@ -1329,9 +1334,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 contentPadding = PaddingValues(horizontal=14.dp,vertical=10.dp),
                                 verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                if (!discoverBrowse && !homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && discoverMood == "All" && featuredTitles.isNotEmpty()) {
+                                if(editorial && featuredTitles.isNotEmpty()){
                                     item(key="featured-hero",contentType="featured") {
-                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,autoRotate=detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
+                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,autoRotate=!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
                                             onWatch={drama->selectDrama(drama);tab=0},
                                             onDetails={detailDrama=it},
                                             onSave={drama->requestSaved(drama,drama.title !in saved,savedResumeEpisode(drama))})
@@ -1350,7 +1355,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         }
                                     }
                                 }
-                                if (!discoverBrowse && !homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && unfinishedHistory.isNotEmpty()) {
+                                if(editorial && unfinishedHistory.isNotEmpty()){
                                     item(key="continue-watching") {
                                         Column(rememberLiquidReveal(homeListState,"continue-watching",revealedHomeItems,revealHome),verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1370,7 +1375,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         }
                                     }
                                 }
-                                if (!discoverBrowse && !homeSearchExpanded && discoverQuery.isBlank() && discoverGenre == "All" && featuredTitles.isNotEmpty()) {
+                                if(editorial && morePicks.isNotEmpty()){
                                     item(key="recommended-rail") {
                                         Column(rememberLiquidReveal(homeListState,"recommended-rail",revealedHomeItems,revealHome),verticalArrangement=Arrangement.spacedBy(8.dp)){
                                             Row(verticalAlignment=Alignment.CenterVertically){
@@ -1379,15 +1384,17 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                             }
                                             Row(verticalAlignment=Alignment.CenterVertically){Text(if(!personalizedDiscovery)"Personalization is off" else if(viewingHistory.isEmpty())"Discover your next story" else "Inspired by your viewing history",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.weight(1f));TextButton(onClick={personalizedDiscovery=!personalizedDiscovery;preferences.edit().putBoolean("personalized_discovery",personalizedDiscovery).apply()}){Text(if(personalizedDiscovery)"Turn off" else "Turn on")}}
                                             LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                                items(personalized.filter{it.id.isNotBlank()}.take(10),key={it.id.ifBlank{it.title}}){drama->
+                                                items(morePicks,key={it.id.ifBlank{it.title}}){drama->
                                                     Column(Modifier.width(144.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                                         SignaturePosterTile(drama,null,Modifier.fillMaxWidth()){detailDrama=drama}
-                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.episodes),favoriteGenres,personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),numbersFor(drama)),favoriteGenres,personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
                                                     }
                                                 }
                                             }
                                         }
                                     }
+                                }
+                                if(editorial && featuredTitles.isNotEmpty()){
                                     item(key="premiere-link"){
                                         val source=remember{MutableInteractionSource()}
                                         Surface(onClick={navigatePremium(0)},interactionSource=source,shape=RoundedCornerShape(AddisRadius.card),color=AddisColors.surface,modifier=Modifier.fillMaxWidth().then(rememberLiquidReveal(homeListState,"premiere-link",revealedHomeItems,revealHome)).then(rememberCinemaPress(source))){
@@ -1400,20 +1407,21 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     }
                                 }
 
-                                if(!homeSearchExpanded&&discoverQuery.isBlank()&&filtered.isNotEmpty()){
+                                if(!homeSearchExpanded&&discoverQuery.isBlank()&&discoveryRows.isNotEmpty()){
                                     item(key="all-stories-heading"){Box(rememberLiquidReveal(homeListState,"all-stories-heading",revealedHomeItems,revealHome)){AddisSectionTitle(when(selectedTab){"For You"->"Recommended stories";"Rankings"->"Ranked stories";"Category"->if(discoverGenre=="All")"All categories" else discoverGenre;else->"All stories"})}}
                                 }
                                 items(discoveryRows, key={ row -> "poster:"+row.joinToString("|") { it.id.ifBlank { it.title } } },contentType={"poster-row"}) { row ->
                                     val rowKey="poster:"+row.joinToString("|"){it.id.ifBlank{it.title}}
                                     Row(Modifier.fillMaxWidth().then(rememberLiquidReveal(homeListState,rowKey,revealedHomeItems,revealHome)), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         row.forEach { drama ->
-                                            SignaturePosterTile(drama, resumeByTitle[drama.title], Modifier.weight(1f),compact=true) { detailDrama=drama }
+                                            SignaturePosterTile(drama, resumeByTitle[drama.title], Modifier.weight(1f),compact=true,rank=ranks[drama.id],bookmarked=drama.title in saved) { detailDrama=drama }
                                         }
                                         repeat(gridColumns-row.size){Spacer(Modifier.weight(1f))}
                                     }
                                 }
 
                             }
+                        }
                         }
                     }
                     2 -> {
@@ -1648,6 +1656,26 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
 }
+@Composable private fun CatalogSurface(status:String,retry:()->Unit){
+    val loading=status=="loading"||status=="cached"
+    val empty=status=="empty"
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+        Column(Modifier.widthIn(max=420.dp).verticalScroll(rememberScrollState()).padding(28.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
+            if(loading)CircularProgressIndicator(Modifier.size(34.dp),color=originAccent(),strokeWidth=3.dp)
+            else Icon(if(empty)Icons.Default.Movie else Icons.Default.CloudOff,null,tint=originAccent(),modifier=Modifier.size(40.dp))
+            Text(when{loading->"Loading stories…";empty->"No releases yet";else->"Couldn’t load stories"},
+                style=AddisType.subtitle,color=AddisColors.textPrimary,textAlign=TextAlign.Center)
+            if(!loading){
+                Text(if(empty)"New stories will appear here when they’re published." else "Check your connection and try again.",
+                    style=AddisType.description,color=AddisColors.textSecondary,textAlign=TextAlign.Center)
+                Button(onClick=retry,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFBE1731),contentColor=Color.White),modifier=Modifier.heightIn(min=48.dp)){
+                    Text(if(empty)"Refresh" else "Try again")
+                }
+            }
+        }
+    }
+}
 @Composable private fun Header(title: String) { AddisScreenTitle(title) }
 @Composable private fun EditorialDiscoveryTab(label:String,selected:Boolean,onClick:()->Unit){
     val source=remember{MutableInteractionSource()}
@@ -1697,7 +1725,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
 }
 
 /** Immersive Glass: real published posters, restrained crimson branding and functional actions. */
-@Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,autoRotate:Boolean,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
+@Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,resumes:Map<String,Int>,autoRotate:Boolean,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
     if(titles.isEmpty())return
     val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={titles.size})
     val reduced=AddisMotion.isReduced()
@@ -1753,17 +1781,18 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         })
                     ChromaticPosterOverlay(palette,Modifier.matchParentSize(),hero=true)
                 }
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.10f),Color(0xDB09090F)))))
                 Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(18.dp),verticalArrangement=Arrangement.Bottom,
                     horizontalAlignment=Alignment.Start){
                     Column(Modifier.graphicsLayer{translationX=LiquidCinemaPolicy.textShift(motionOffset()).dp.toPx()}){
-                    Text("FEATURED STORY",color=Color(0xFFFFD5D6),fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
+                    Text(if(titles.size>1)"SPOTLIGHT   /   ${index+1} OF ${titles.size}" else "SPOTLIGHT",color=Color(0xFFFFD5D6),fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
                         Box(Modifier.width(3.dp).height(34.dp).background(red,RoundedCornerShape(3.dp)))
                         Text(drama.title,color=Color.White,style=AddisScript.titleStyle(drama.title,AddisType.display),modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Start)
                     }
                     Spacer(Modifier.height(5.dp))
-                    Text(listOf(drama.genre,"${drama.episodes} episodes").filter{it.isNotBlank()}.joinToString(" · "),color=Color(0xFFD8D5DD),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString(" · "),color=Color(0xFFD8D5DD),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1773,7 +1802,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         }
                         Button(onClick={onWatch(drama)},interactionSource=buttonSources[1],modifier=Modifier.weight(1f).heightIn(min=48.dp).then(rememberCinemaPress(buttonSources[1])),
                             shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFC61C36),contentColor=Color.White),contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp)){
-                            Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(19.dp));Spacer(Modifier.width(5.dp));Text("Watch",maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(19.dp));Spacer(Modifier.width(5.dp));Text(if(drama.title in resumes)"Resume" else "Watch",maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                         OutlinedIconButton(onClick={onDetails(drama)},interactionSource=buttonSources[2],modifier=Modifier.size(48.dp).then(rememberCinemaPress(buttonSources[2])),
                             colors=IconButtonDefaults.outlinedIconButtonColors(containerColor=Color.White.copy(alpha=.10f),contentColor=Color.White)){
@@ -1813,7 +1842,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
 }
 
-@Composable private fun SignaturePosterTile(drama:Drama, resumeEpisode:Int?, modifier:Modifier, compact:Boolean=false,onClick:()->Unit) {
+@Composable private fun SignaturePosterTile(drama:Drama, resumeEpisode:Int?, modifier:Modifier, compact:Boolean=false,rank:Int?=null,bookmarked:Boolean=false,onClick:()->Unit) {
     val context=LocalContext.current
     val constrained=remember(context){(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice}
     val density=LocalDensity.current.density
@@ -1827,13 +1856,16 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     Card(onClick=onClick, interactionSource=source, modifier=modifier.graphicsLayer{scaleX=pressScale;scaleY=pressScale}, shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=AddisColors.surface.copy(alpha=.45f))) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f/3f).background(AddisColors.posterPlaceholder), contentAlignment=Alignment.Center) {
             Icon(Icons.Default.Movie, contentDescription=null,tint=Gold,modifier=Modifier.size(36.dp))
-            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,widthPx,widthPx*3/2,samplePalette=true),contentDescription=null,onSuccess={palette=posterPalette(it.result.drawable)},contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize(),placeholder=ColorPainter(AddisColors.posterPlaceholder),error=ColorPainter(AddisColors.posterPlaceholder))
+            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,widthPx,widthPx*3/2,samplePalette=true),contentDescription=null,onSuccess={palette=posterPalette(it.result.drawable)},contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize(),placeholder=ColorPainter(AddisColors.posterPlaceholder))
             ChromaticPosterOverlay(palette,Modifier.matchParentSize(),hero=false)
-            Text(if(resumeEpisode!=null) "EP $resumeEpisode" else "${drama.episodes} EP",Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color(0xDD09090E),RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=3.dp),color=Color.White,fontSize=AddisTypeSize.micro,fontWeight=AddisTypeWeight.strong,maxLines=1)
+            if(rank!=null)Text("#$rank",Modifier.align(Alignment.TopStart).padding(7.dp).background(Color(0xFFB31330),RoundedCornerShape(8.dp)).padding(horizontal=9.dp,vertical=5.dp),color=Color.White,style=AddisType.action)
+            if(bookmarked)Box(Modifier.align(Alignment.TopEnd).padding(7.dp).background(Color(0xDC09090F),RoundedCornerShape(8.dp)).padding(6.dp)){
+                Icon(Icons.Default.Bookmark,"Saved",tint=Color.White,modifier=Modifier.size(17.dp))
+            }
         }
         Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(palette.first),Color(palette.second)))).padding(if(compact)10.dp else AddisSpacing.small),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text(drama.title,style=AddisScript.titleStyle(drama.title,if(compact)AddisType.description else AddisType.subtitle),color=Color.White,maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
-            if(!compact)Text(drama.genre,fontSize=AddisTypeSize.caption,color=Color(0xFFE1DFE7),maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(listOf(drama.genre, resumeEpisode?.let{"Ep $it"}?:DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=Color(0xFFF0EAF0),maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
 }

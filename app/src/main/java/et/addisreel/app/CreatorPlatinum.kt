@@ -110,10 +110,30 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     var coverLoading by remember{mutableStateOf(false)}
     var metrics by remember{mutableStateOf<JSONObject?>(null)}
     var metricsError by remember{mutableStateOf(false)}
-    fun load(){if(busy)return;busy=true;message="";scope.launch{try{data=studioRequest(context);command=studioRequest(context,"/command")}catch(e:CancellationException){throw e}catch(e:Exception){data=null;message=e.message?:"Studio unavailable."}finally{busy=false}}}
+    suspend fun reload(confirmed:String=""){
+        try {
+            val snapshot=studioRequest(context)
+            val workflow=studioRequest(context,"/command")
+            data=snapshot
+            command=workflow
+            message=confirmed
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){
+            data=null
+            command=null
+            message=if(confirmed.isBlank())e.message?:"Studio unavailable."
+                else "$confirmed Refresh to see the latest status."
+        }
+    }
+    fun load(){
+        if(busy)return
+        busy=true
+        message=""
+        scope.launch{try{reload()}finally{busy=false}}
+    }
     fun act(path:String,method:String,payload:JSONObject?=null,uri:Uri?=null,done:()->Unit={}){
         if(busy)return;busy=true;message=""
-        scope.launch{try{studioRequest(context,path,method,payload,uri);done();data=studioRequest(context);command=studioRequest(context,"/command")}
+        scope.launch{try{studioRequest(context,path,method,payload,uri);done();reload("Changes saved.")}
             catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"Could not complete request."}
             finally{busy=false}}
     }
@@ -121,7 +141,13 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
         if(uri!=null&&target.isNotBlank()&&!busy){
             val episode=target;busy=true;message=""
             uploadJob=scope.launch{
-                try{hyperUpload(context,episode,uri){transfer=it};data=studioRequest(context);command=studioRequest(context,"/command");message="Source uploaded. Submit for review when ready."}
+                try{
+                    hyperUpload(context,episode,uri){transfer=it}
+                    transfer=null
+                    uploadJob=null
+                    message="Source uploaded."
+                    reload("Source uploaded. Submit for review when ready.")
+                }
                 catch(e:CancellationException){message="Upload paused. Select the same file to resume.";throw e}
                 catch(e:Exception){message=e.message?:"Upload interrupted. Select the same file to resume."}
                 finally{busy=false;uploadJob=null}
@@ -131,7 +157,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     val coverPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null&&!busy&&project.isNotBlank()){
             val id=project;busy=true;message=""
-            scope.launch{try{val jpeg=withContext(Dispatchers.IO){studioCoverJpeg(context,uri)};studioRequest(context,"/projects/"+id+"/cover","PUT",JSONObject().put("jpeg",jpeg));data=studioRequest(context);previewCover=withContext(Dispatchers.Default){studioDecodeCover(jpeg)};message="Private cover saved."}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"Cover upload failed."}finally{busy=false}}
+            scope.launch{try{val jpeg=withContext(Dispatchers.IO){studioCoverJpeg(context,uri)};studioRequest(context,"/projects/"+id+"/cover","PUT",JSONObject().put("jpeg",jpeg));previewCover=withContext(Dispatchers.Default){studioDecodeCover(jpeg)};reload("Private cover saved.")}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"Cover upload failed."}finally{busy=false}}
         }
     }
     LaunchedEffect(Unit){load()}
@@ -153,8 +179,8 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
             Column(Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures))
                 .imePadding()
-                // Independent fallback clearance for OEMs reporting zero bottom insets.
-                .padding(bottom=if(keyboardOpen)8.dp else 36.dp)){
+                // Insets above already reserve the system navigation area.
+                .padding(bottom=if(keyboardOpen)0.dp else with(density){(36.dp-WindowInsets.safeDrawing.getBottom(density).toDp()).coerceAtLeast(8.dp)})){
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=18.dp)){
                 Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={back()},enabled=!busy){Icon(Icons.Outlined.ArrowBack,"Back")}
@@ -176,7 +202,16 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                 }
                 val scroll=rememberScrollState()
                 LaunchedEffect(section){scroll.scrollTo(0)}
+                LaunchedEffect(message){if(message.isNotBlank())scroll.scrollTo(0)}
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top=12.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    if(message.isNotBlank()){
+                        Surface(color=palette.surface,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
+                            Row(Modifier.padding(start=14.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
+                                Text(message,style=AddisType.description,color=palette.textPrimary,modifier=Modifier.weight(1f).padding(vertical=12.dp))
+                                IconButton(onClick={message=""}){Icon(Icons.Outlined.Close,"Dismiss message")}
+                            }
+                        }
+                    }
                     if(data==null){
                         StudioEmpty(if(busy)Icons.Outlined.Movie else Icons.Outlined.CloudOff,if(busy)"Opening your studio" else "Studio unavailable",if(busy)"Checking your verified creator session." else "Reconnect to load your private workspace.")
                         if(!busy)StudioAction("Try again",Icons.Outlined.Refresh,true){load()}
@@ -184,9 +219,9 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                         "home"->{
                             Surface(color=Color(0xFF232933),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()){
                                 Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF202630),Color(0xFF36252D),Color(0xFF5C2632)))).padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-                                    Text("VERIFIED CREATOR",style=AddisType.metadata,color=Color(0xFFA5E0B5))
+                                    Text("MY STUDIO",style=AddisType.metadata,color=Color(0xFFA5E0B5))
                                     Text(data?.optString("displayName").orEmpty(),style=AddisType.headline,color=Color(0xFFFFF6F4))
-                                    Text("Your next story starts here.",style=AddisType.description,color=Color(0xFFF1D4D8))
+                                    Text("${episodes.size} episodes  ·  ${episodes.count{it.optString("status")=="draft"}} drafts",style=AddisType.description,color=Color(0xFFF1D4D8))
                                     StudioAction("New production",Icons.Outlined.Add,!busy){newProduction()}
                                 }
                             }
@@ -388,7 +423,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                             Text("Private submissions are not publicly playable.",style=AddisType.caption,color=palette.textMuted)
                         }
                     }
-                    if(message.isNotBlank())StudioNotice(Icons.Outlined.Info,"Studio message",message)
+
                 }
                 }
                 if(data!=null&&(section=="new"||section=="episode")){
@@ -402,7 +437,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                 }
                 // Separate custom dock: icons and labels have their own measurable row,
                 // never depend on Material NavigationBar defaults or a 64dp clipped slot.
-                StudioSignatureDock(section,busy,data!=null){destination->
+                if(!keyboardOpen)StudioSignatureDock(section,busy,data!=null){destination->
                     focus.clearFocus()
                     section=destination
                 }
@@ -422,8 +457,8 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     val destinations=listOf(
         Triple("home","Studio",Icons.Outlined.Home),
         Triple("content","Content",Icons.Outlined.Movie),
-        Triple("processing","Process",Icons.Outlined.Memory),
-        Triple("premieres","Premiere",Icons.Outlined.DateRange),
+        Triple("processing","Queue",Icons.Outlined.Memory),
+        Triple("premieres","Dates",Icons.Outlined.DateRange),
         Triple("account","Account",Icons.Outlined.PersonOutline)
     )
     val active=if(section in listOf("new","project","episode"))"content" else section
