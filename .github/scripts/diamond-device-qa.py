@@ -71,6 +71,8 @@ try:
     adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
     adb("shell","settings","put","global","heads_up_notifications_enabled","0")
     adb("shell","wm","dismiss-keyguard")
+    adb("shell","wm","size","720x1440")
+    adb("shell","wm","density","320")
     launch("fresh")
     wait_node("Create account")
     capture("fresh-onboarding")
