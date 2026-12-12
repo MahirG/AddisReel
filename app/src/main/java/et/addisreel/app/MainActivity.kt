@@ -204,6 +204,25 @@ private fun parsePublicTitles(array: JSONArray): List<Drama> {
     }
 }
 
+private fun importLegacyPositions(legacy:SharedPreferences,destination:SharedPreferences,library:SharedPreferences,cached:List<Drama>){
+    if(legacy.getBoolean("signature_positions_scoped",false))return
+    val entries=legacy.all
+    val recent=library.getString("viewing_history","").orEmpty().split("|").toSet()
+    val copy=destination.edit()
+    cached.filter{it.title in recent}.forEach{drama->
+        val chapter=library.getInt("episode_"+drama.title,0)
+        if(chapter in 1..10000){
+            val suffix=drama.id+"_episode_"+chapter
+            listOf("position_","duration_").forEach{prefix->
+                val key=prefix+suffix
+                val value=entries[key] as? Long
+                if(value!=null && value>0L && !destination.contains(key))copy.putLong(key,value)
+            }
+        }
+    }
+    if(copy.commit())legacy.edit().putBoolean("signature_positions_scoped",true).apply()
+}
+
 private fun cachedPublicTitles(prefs: SharedPreferences): List<Drama> {
     val encoded = prefs.getString(CATALOG_CACHE_KEY, null)
     if (!CatalogCachePolicy.isFresh(
@@ -375,10 +394,20 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         context.getSharedPreferences(if(namespace==null)"addisreel_library" else "addisreel_account_library_"+namespace,Context.MODE_PRIVATE)
     }
     val libraryMutex=remember{Mutex()}
-    val playbackPreferences = remember(context) { context.getSharedPreferences("addisreel_playback", android.content.Context.MODE_PRIVATE) }
+    // Profile storage is keyed by the stable account identity, separately from shared player settings.
+    val profilePrefs=remember(context,accountKey){CinemaProfileStore.preferences(context,accountKey)}
+    val playbackPreferences=profilePrefs
     // Display only validated, public licensed metadata from a bounded device snapshot.
     // Playback still checks the server for the current publication/license state.
     val cachedTitles = remember(preferences) { cachedPublicTitles(preferences) }
+    // One-time import limited to the local viewer's previously visited episodes.
+    // Never attach a legacy position just because someone starts a new title.
+    LaunchedEffect(preferences,playbackPreferences){
+        withContext(Dispatchers.IO){
+            importLegacyPositions(context.getSharedPreferences("addisreel_playback",Context.MODE_PRIVATE),
+                playbackPreferences,preferences,cachedTitles)
+        }
+    }
     var catalog by remember { mutableStateOf(cachedTitles) }
     var catalogStatus by remember { mutableStateOf(if (cachedTitles.isNotEmpty()) "cached" else "loading") }
     var catalogRefreshRequest by remember { mutableIntStateOf(0) }
@@ -508,7 +537,6 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         discoverSort=when(label){"For You"->"For You";"Rankings"->"Most episodes";else->"Featured"}
     }
     var libraryFilter by remember { mutableStateOf("Saved") }
-    val profilePrefs=remember(context,accountKey){CinemaProfileStore.preferences(context,accountKey)}
     var profileUsername by remember(profilePrefs){mutableStateOf(profilePrefs.getString("username","").orEmpty())}
     var personalName by remember(profilePrefs){mutableStateOf(profileUsername.ifBlank{profilePrefs.getString("display_name",preferences.getString("personal_cinema_name","")).orEmpty()})}
     var avatarChoice by remember(profilePrefs){mutableStateOf(profilePrefs.getString("avatar","").orEmpty())}
@@ -611,7 +639,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             .apply()
         libraryCompletionRevision += 1
     }
+    var implicitResume by remember{mutableStateOf(false)}
     fun selectDrama(drama: Drama) {
+        implicitResume=true
         miniPlayback=false
         awaitingRoute=false
         selected = drama
@@ -621,7 +651,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         episode = savedResumeEpisode(drama)
     }
     fun selectEpisode(next: Int) {
-        if(next in numbersFor(selected))episode=next
+        if(next in numbersFor(selected)){implicitResume=false;episode=next}
     }
     fun nextPublishedEpisode():Int?=numbersFor(selected).firstOrNull{it>episode}
     fun previousPublishedEpisode():Int?=numbersFor(selected).lastOrNull{it<episode}
@@ -639,7 +669,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     if(numbers.isNotEmpty())episodeListFetchedAt[id]=android.os.SystemClock.elapsedRealtime()
                     else episodeListFetchedAt.remove(id)
                     // Correct an initial count-based guess only after the published numbers arrive.
-                    if(playbackActive && id==selected.id && numbers.isNotEmpty() && episode !in numbers && watchTarget==null && episode==1){
+                    if(playbackActive && id==selected.id && numbers.isNotEmpty() && episode !in numbers && implicitResume){
                         episode=savedResumeEpisode(selected)
                     }
                 }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){
@@ -651,7 +681,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     LaunchedEffect(watchTarget,catalog,remoteCatalogAvailable){
         if(watchTarget!=null&&remoteCatalogAvailable){
             val drama=catalog.find{it.id==watchTarget.first}
-            if(drama!=null&&watchTarget.second in 1..10000){selectDrama(drama);episode=watchTarget.second;tab=0}
+            if(drama!=null&&watchTarget.second in 1..10000){selectDrama(drama);implicitResume=false;episode=watchTarget.second;tab=0}
             else android.widget.Toast.makeText(context,"This episode is unavailable.",android.widget.Toast.LENGTH_SHORT).show()
             onWatchConsumed()
         }
@@ -838,6 +868,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
 
     val libraryNotices=remember{SnackbarHostState()}
+    LaunchedEffect(tab){if(tab!=2)libraryNotices.currentSnackbarData?.dismiss()}
     val feedbackView=androidx.compose.ui.platform.LocalView.current
     var pendingSaved by remember { mutableStateOf(setOf<String>()) }
     fun setSavedLocal(title:String,active:Boolean) {
@@ -1106,7 +1137,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 val columns=if(maxWidth>=520.dp)6 else if(LocalDensity.current.fontScale>=1.5f||maxWidth<280.dp)3 else 4
                 val published=publishedEpisodeMap[selected.id].orEmpty()
                 val episodeRows=remember(published,columns){published.chunked(columns)}
-                val episodeListState=rememberLazyListState(initialFirstVisibleItemIndex=ImmersionPolicy.episodeRow(published,episode,columns))
+                val episodeListState=rememberLazyListState()
+                LaunchedEffect(published,columns,episode){
+                    if(published.isNotEmpty())episodeListState.scrollToItem(ImmersionPolicy.episodeRow(published,episode,columns))
+                }
                 Column(Modifier.fillMaxWidth().heightIn(max=maxHeight)) {
                     CinemaSheetHeading("Episodes",selected.title,onClose={showEpisodes=false})
                     if(published.isEmpty())TextButton(onClick={episodeListFetchedAt.remove(selected.id);detailRequest++}){Text("Reload episodes")}
@@ -1141,7 +1175,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     val needsAccess=accessNeeded[selected.id]==number
                                     val watched=number.toString() in watchedEpisodes
                                     val episodeKey=selected.id.ifBlank{selected.title}+"_episode_"+number
-                                    val playbackPrefs=context.getSharedPreferences("addisreel_playback",Context.MODE_PRIVATE)
+                                    val playbackPrefs=playbackPreferences
                                     val resumeFraction=CinemaCompletionPolicy.episodeProgress(watched,playbackPrefs.getLong("position_"+episodeKey,0L),playbackPrefs.getLong("duration_"+episodeKey,0L))
                                     Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)originAccent().copy(alpha=.15f) else AddisColors.surface,border=BorderStroke(1.dp,if(active)originAccent() else AddisColors.border.copy(alpha=.18f))){
                                         Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -1396,7 +1430,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                                 val duration=playbackPreferences.getLong("duration_"+mediaKey,0L)
                                                 val watched=preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty()
                                                 ImmersiveResumeCard(drama,resume,position,duration,PlaybackPolicy.publishedProgress(watched,numbersFor(drama),resume,position,duration)){
-                                                    selectDrama(drama);selectEpisode(resume);tab=0
+                                                    selectDrama(drama);tab=0
                                                 }
                                                 }
                                             }
@@ -1516,7 +1550,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     val progress=PlaybackPolicy.publishedProgress(watched,numbersFor(drama),resume,position,duration)
                                     LibrarySignatureCard(drama,resume,started,complete,position,duration,progress,publishedEpisodeMap[drama.id]?.size?:drama.episodes,
                                         saved=drama.title in saved,pending=drama.title in pendingSaved,
-                                        onWatch={selectDrama(drama);selectEpisode(if(complete||!started)numbersFor(drama).firstOrNull()?:resume else resume);tab=0},
+                                        onWatch={selectDrama(drama);if(complete)publishedEpisodeMap[drama.id]?.firstOrNull()?.let{selectEpisode(it)};tab=0},
                                         onDetails={detailDrama=drama},
                                         onSave={requestSaved(drama,drama.title !in saved,resume)})
 
@@ -1606,7 +1640,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             } else selected.url
                             var cinemaSignatureConsumed by remember(selected.id,selected.title,episode) { mutableStateOf(false) }
                             if (videoUrl != null) {
-                                Video(videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, episodeNumber=episode, signatureConsumed=cinemaSignatureConsumed, onSignatureConsumed={cinemaSignatureConsumed=true}, protectedMedia=protectedMedia, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = nextPublishedEpisode()!=null, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
+                                Video(playbackPreferences,videoUrl, (selected.id.ifBlank { selected.title }) + "_episode_" + episode, episodeNumber=episode, signatureConsumed=cinemaSignatureConsumed, onSignatureConsumed={cinemaSignatureConsumed=true}, protectedMedia=protectedMedia, posterUrl=selected.posterUrl, fillVideo = fillVideo, subtitlesEnabled = subtitlesEnabled, quality = videoQuality, playbackSpeed = playbackSpeed, nextEpisodeUrl = nextEpisodeUrl, nextEpisodeFetchedAtMs = nextEpisodeFetchedAtMs, hasNextEpisode = nextPublishedEpisode()!=null, autoPlayNext = autoNextEnabled, onAutoNextToggle = {
                                     autoNextEnabled = !autoNextEnabled
                                     preferences.edit().putBoolean("cinema_auto_next", autoNextEnabled).apply()
                                 }, onPlaybackUrlExpired = { status ->
@@ -1648,7 +1682,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                             val first=numbersFor(selected).firstOrNull()?:episode
                                             if(episode==first)replay() else {
                                                 val firstKey=(selected.id.ifBlank{selected.title})+"_episode_"+first
-                                                context.getSharedPreferences("addisreel_playback",android.content.Context.MODE_PRIVATE).edit().remove("position_"+firstKey).remove("duration_"+firstKey).apply()
+                                                playbackPreferences.edit().remove("position_"+firstKey).remove("duration_"+firstKey).apply()
                                                 selectEpisode(first)
                                             }
                                         },
@@ -2017,7 +2051,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
 }
-@Composable private fun Video(url:String, episodeKey:String, episodeNumber:Int, signatureConsumed:Boolean, onSignatureConsumed:()->Unit, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, activity:MainActivity, miniMode:Boolean, pipMode:Boolean, miniTitle:String, sleepDeadline:Long,onSleepExpired:()->Unit, onMiniReady:(Boolean)->Unit, onExpandMini:()->Unit, onCloseMini:()->Unit, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
+@Composable private fun Video(positions:SharedPreferences,url:String, episodeKey:String, episodeNumber:Int, signatureConsumed:Boolean, onSignatureConsumed:()->Unit, protectedMedia:Boolean, posterUrl:String?, fillVideo: Boolean, subtitlesEnabled: Boolean, quality: String, playbackSpeed: Float, nextEpisodeUrl: String?, nextEpisodeFetchedAtMs: Long, hasNextEpisode: Boolean, autoPlayNext: Boolean, onAutoNextToggle: () -> Unit, onPlaybackUrlExpired: (Int) -> Unit, onPrepareNext: () -> Unit, onPlaybackStarted: () -> Unit, onWatchedToEnd: () -> Unit, onEpisodeCompleted: () -> Unit, onExitCinema: () -> Unit, cinemaMode:Boolean, externalOverlayOpen:Boolean, activity:MainActivity, miniMode:Boolean, pipMode:Boolean, miniTitle:String, sleepDeadline:Long,onSleepExpired:()->Unit, onMiniReady:(Boolean)->Unit, onExpandMini:()->Unit, onCloseMini:()->Unit, onControls: @Composable (ExoPlayer, Boolean, Boolean, Int, ()->Unit, (Boolean)->Unit, (Float)->Unit) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestPip by rememberUpdatedState(pipMode)
@@ -2042,7 +2076,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         onDispose{preferences.unregisterOnSharedPreferenceChangeListener(listener)}
     }
     val positionKey = remember(episodeKey) { "position_" + episodeKey }
-    var signaturePending by remember(episodeKey) { mutableStateOf(CinemaSignaturePolicy.shouldPlay(episodeNumber,preferences.getLong(positionKey,0L),signatureConsumed)) }
+    var signaturePending by remember(episodeKey) { mutableStateOf(CinemaSignaturePolicy.shouldPlay(episodeNumber,positions.getLong(positionKey,0L),signatureConsumed)) }
     val introBlocked=originBlocked||signaturePending
     val connectivity = remember(context) {
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -2116,8 +2150,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(url))
             val savedPosition = PlaybackPolicy.safeResumePositionMs(
-                preferences.getLong(positionKey, 0L),
-                preferences.getLong("duration_" + episodeKey, 0L)
+                positions.getLong(positionKey, 0L),
+                positions.getLong("duration_" + episodeKey, 0L)
             )
             if (savedPosition > 0L) seekTo(savedPosition)
             repeatMode = ExoPlayer.REPEAT_MODE_OFF
@@ -2200,7 +2234,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     var credentialRejected by remember(url, episodeKey) { mutableStateOf(false) }
     var failurePositionMs by remember(url, episodeKey) {
-        mutableLongStateOf(preferences.getLong(positionKey, 0L))
+        mutableLongStateOf(positions.getLong(positionKey, 0L))
     }
     var inForeground by remember(url, episodeKey) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -2274,7 +2308,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 val position = player.currentPosition
                 val duration = player.duration
                 if (position > 0L && (duration <= 0L || position < duration - 1_000L)) {
-                    preferences.edit().apply {
+                    positions.edit().apply {
                         putLong(positionKey, position)
                         if (duration > 0L) putLong("duration_" + episodeKey, duration)
                     }.apply()
@@ -2298,7 +2332,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             if (idleMs >= stallLimit && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && !playbackError) {
                 failurePositionMs = player.currentPosition.coerceAtLeast(0L)
                 if (failurePositionMs > 0L) {
-                    preferences.edit().putLong(positionKey, failurePositionMs).apply()
+                    positions.edit().putLong(positionKey, failurePositionMs).apply()
                 }
                 transientFailure=true
                 resumeAfterFailure=player.playWhenReady||resumeAfterIntro
@@ -2411,7 +2445,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
                 if (state == Player.STATE_ENDED && !completed) {
                     completed = true
-                    preferences.edit().remove(positionKey).remove("duration_" + episodeKey).apply()
+                    positions.edit().remove(positionKey).remove("duration_" + episodeKey).apply()
                     currentOnWatchedToEnd()
                 }
             }
@@ -2429,7 +2463,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
                 failurePositionMs = player.currentPosition.coerceAtLeast(0L)
                 if (failurePositionMs > 0L) {
-                    preferences.edit().putLong(positionKey, failurePositionMs).apply()
+                    positions.edit().putLong(positionKey, failurePositionMs).apply()
                 }
                 buffering = false
                 playbackError = true
@@ -2444,7 +2478,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     inForeground = latestPip || (android.os.Build.VERSION.SDK_INT>=26 && activity.isInPictureInPictureMode)
                     if(!inForeground&&!latestBackgroundAudio&&player.playWhenReady&&!completed)resumeAfterIntro=true
                     if (!completed && player.currentPosition > 0L) {
-                        preferences.edit().putLong(positionKey, player.currentPosition).apply()
+                        positions.edit().putLong(positionKey, player.currentPosition).apply()
                     }
                     if(!inForeground&&!latestBackgroundAudio)player.pause()
                 }
@@ -2455,7 +2489,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
             if (!completed && player.currentPosition > 0L) {
-                preferences.edit().putLong(positionKey, player.currentPosition).apply()
+                positions.edit().putLong(positionKey, player.currentPosition).apply()
             }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             player.removeListener(listener)

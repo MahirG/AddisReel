@@ -48,11 +48,12 @@ import kotlinx.coroutines.launch
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     val focus=LocalFocusManager.current
-    var firstName by remember{mutableStateOf("")}
-    var lastName by remember{mutableStateOf("")}
-    var username by remember{mutableStateOf("")}
-    var customName by remember{mutableStateOf(false)}
-    val suggestionSeed=remember{"reel"+kotlin.random.Random.nextInt(10000,100000)}
+    var mode by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(if(initialMode=="create")"create" else "signin")}
+    var firstName by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
+    var lastName by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
+    var username by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
+    var customName by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
+    val suggestionSeed=androidx.compose.runtime.saveable.rememberSaveable{"reel"+kotlin.random.Random.nextInt(10000,100000)}
     LaunchedEffect(firstName,lastName,mode){
         if(mode=="create"&&!customName&&firstName.isNotBlank()){
             username=SignaturePolicy.suggestion(firstName,lastName,suggestionSeed)
@@ -64,7 +65,7 @@ import kotlinx.coroutines.launch
     var acknowledged by remember{mutableStateOf(false)}
     var marketing by remember{mutableStateOf(false)}
     var verified by remember{mutableStateOf<EmailAccountApi.VerifiedCode?>(null)}
-    var email by remember{mutableStateOf("")}
+    var email by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     var confirmation by remember{mutableStateOf("")}
     var showPassword by remember{mutableStateOf(false)}
@@ -77,7 +78,6 @@ import kotlinx.coroutines.launch
     var busyLabel by remember{mutableStateOf("Checking account…")}
     var messageError by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
-    var mode by remember{mutableStateOf(if(initialMode=="create")"create" else "signin")}
     var challenge by remember{mutableStateOf<String?>(null)}
     var code by remember{mutableStateOf("")}
     var viewerEmail by remember{mutableStateOf<String?>(null)}

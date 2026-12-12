@@ -35,7 +35,7 @@ def wait_node(label):
         try:
             _, root = tree()
             for node in root.iter("node"):
-                if node.get("package") == PKG and node.get("content-desc") == label:
+                if node.get("package") == PKG and label in (node.get("content-desc"),node.get("text")):
                     return node
         except (subprocess.SubprocessError, ET.ParseError):
             pass
@@ -58,6 +58,15 @@ def tap(label):
     time.sleep(1)
     capture(("compact-" if timings and timings[-1]["case"]=="compact" else "")+"nav-" + label.lower().replace(" ", "-"))
 
+def seed_pref(name, xml):
+    seed = OUT / (name+".xml")
+    seed.write_text(xml)
+    remote="/data/local/tmp/"+name+".xml"
+    adb("push",str(seed),remote)
+    adb("shell","chmod","644",remote)
+    adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
+    adb("shell","run-as",PKG,"cp",remote,"shared_prefs/"+name+".xml")
+
 try:
     adb("install", "-r", APK)
     adb("shell", "pm", "clear", PKG)
@@ -65,15 +74,36 @@ try:
     launch("fresh")
     time.sleep(3)
     capture("fresh-onboarding")
-    # Seed only onboarding completion in the isolated debug app to make
-    # subsequent startup samples repeatable; this is NOT an auth bypass.
-    adb("shell", "am", "force-stop", PKG)
-    seed = OUT / "onboarding-fixture.xml"
-    seed.write_text('<?xml version="1.0" encoding="utf-8"?><map><boolean name="onboarding_complete" value="true"/><boolean name="intro_seen" value="true"/></map>')
-    adb("push", str(seed), "/data/local/tmp/diamond-onboarding.xml")
-    adb("shell", "chmod", "644", "/data/local/tmp/diamond-onboarding.xml")
-    adb("shell", "run-as", PKG, "mkdir", "-p", "shared_prefs")
-    adb("shell", "run-as", PKG, "cp", "/data/local/tmp/diamond-onboarding.xml", "shared_prefs/addisreel_origin_v1.xml")
+    tap("Create account")
+    wait_node("Send verification code")
+    capture("signup")
+    adb("shell","am","force-stop",PKG)
+    adb("uninstall",PKG)
+    adb("install","-r","baseline-11/"+APK)
+    adb("shell","svc","wifi","disable")
+    adb("shell","svc","data","disable")
+    # Synthetic guest-only cache, never written into the app or any remote service.
+    seed_pref("addisreel_origin_v1",'<map><boolean name="onboarding_complete" value="true"/><boolean name="intro_seen" value="true"/></map>')
+    now=int(adb("shell","date","+%s").strip())*1000
+    title="አብረን እናርጅ"
+    rows=json.dumps([dict(id="fixture-one",title=title,genre="Drama",description="Offline QA",episodes=7)],ensure_ascii=False)
+    seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">{title}</string><int name="episode_{title}" value="3"/></map>')
+    seed_pref("addisreel_playback",'<map><long name="position_fixture-one_episode_3" value="16000"/><long name="duration_fixture-one_episode_3" value="61000"/></map>')
+    for i in range(3):
+        launch("baseline-"+str(i))
+        wait_node("Home")
+    adb("shell","am","force-stop",PKG)
+    adb("install","-r",APK)
+    launch("upgraded")
+    wait_node("Home")
+    capture("offline-upgrade")
+    prior=adb("shell","run-as",PKG,"cat","shared_prefs/cinema_profile_guest.xml")
+    assert 'position_fixture-one_episode_3' in prior and '16000' in prior, "Previous playback timestamp missing"
+    wait_node("Movie details")
+    tap("Movie details")
+    wait_node("Close story details")
+    capture("story-details")
+    tap("Close story details")
     for i in range(3):
         launch("return-" + str(i))
         wait_node("Home")
@@ -84,6 +114,8 @@ try:
         adb("shell", "wm", "size", f"{width}x{height}")
         adb("shell", "wm", "density", "160")
         adb("shell", "cmd", "uimode", "night",theme)
+        adb("shell","am","force-stop",PKG)
+        seed_pref("addisreel_appearance",'<map><string name="theme">System</string></map>')
         launch(f"home-{width}")
         wait_node("Home")
         time.sleep(2)
@@ -96,12 +128,16 @@ try:
     capture("compact-large-text")
     for tab in ("Profile","My List","Discover","Home"):
         tap(tab)
+    adb("shell","svc","wifi","enable")
+    adb("shell","svc","data","enable")
+    time.sleep(8)
+    capture("reconnected")
     crash = adb("logcat", "-d", "-b", "crash")
     (OUT / "crash-log.txt").write_text(crash)
     assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
 finally:
     (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
-    for args in [("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
+    for args in [("shell","svc","wifi","enable"),("shell","svc","data","enable"),("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
         try:
             adb(*args)
         except Exception:
