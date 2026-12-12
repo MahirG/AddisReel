@@ -85,8 +85,8 @@ jobs:
               adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
               adb("shell","settings","put","global","heads_up_notifications_enabled","0")
               adb("shell","wm","dismiss-keyguard")
-              adb("shell","wm","size","720x1440")
-              adb("shell","wm","density","320")
+              adb("shell","wm","size","640x1280")
+              adb("shell","wm","density","284")
               adb("logcat","-c")
               assert "Success" in adb("install","baseline.apk")
               launch("baseline")
@@ -97,6 +97,7 @@ jobs:
               adb("shell","am","force-stop",pkg)
               assert "Success" in adb("install","-r","candidate.apk")
               launch("upgraded")
+              time.sleep(5)
               node("Home")
               snapshot("upgraded-guest")
               info=adb("shell","dumpsys","package",pkg)
@@ -133,8 +134,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           cores: 2
-          ram-size: 2048M
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
           script: python3 signed-upgrade.py
       - name: Preserve verification evidence
