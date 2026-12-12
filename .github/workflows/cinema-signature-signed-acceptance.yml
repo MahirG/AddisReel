@@ -85,9 +85,12 @@ jobs:
               adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
               adb("shell","settings","put","global","heads_up_notifications_enabled","0")
               adb("shell","wm","dismiss-keyguard")
-              adb("shell","wm","size","640x1280")
-              adb("shell","wm","density","284")
+              adb("shell","wm","size","720x1440")
+              adb("shell","wm","density","320")
               adb("logcat","-c")
+              logger=subprocess.Popen(["adb","logcat","-v","brief","AndroidRuntime:E","ActivityManager:I","*:F"])
+              adb("shell","svc","wifi","disable")
+              adb("shell","svc","data","disable")
               assert "Success" in adb("install","baseline.apk")
               launch("baseline")
               node("Create account")
@@ -96,8 +99,9 @@ jobs:
               snapshot("baseline-guest")
               adb("shell","am","force-stop",pkg)
               assert "Success" in adb("install","-r","candidate.apk")
+              time.sleep(3)
               launch("upgraded")
-              time.sleep(5)
+              time.sleep(4)
               node("Home")
               snapshot("upgraded-guest")
               info=adb("shell","dumpsys","package",pkg)
@@ -108,6 +112,7 @@ jobs:
                   time.sleep(1)
               snapshot("upgrade-navigation")
               adb("shell","pm","clear",pkg)
+              adb("shell","settings","put","global","animator_duration_scale","1")
               launch("fresh-origin")
               for frame in range(8):
                   time.sleep(.24)
@@ -122,6 +127,7 @@ jobs:
                   pass
               raise
           finally:
+              logger.terminate()
               crash=adb("logcat","-d","-b","crash")
               (out/"crash-log.txt").write_text(crash)
               assert not re.search(r"Process:\s*"+re.escape(pkg)+r"[, ]",crash), "AddisReel crashed"
@@ -134,9 +140,9 @@ jobs:
           arch: x86_64
           profile: pixel_2
           cores: 2
-          ram-size: 3072M
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          disable-animations: false
+          ram-size: 2048M
+          emulator-options: -no-window -gpu off -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
           script: python3 signed-upgrade.py
       - name: Preserve verification evidence
         if: always()
