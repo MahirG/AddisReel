@@ -168,12 +168,16 @@ private fun catalogResponse(path: String): JSONObject {
         connection.disconnect()
     }
 }
-private fun fetchPublishedEpisodeNumbers(id:String):List<Int>{
+private fun fetchPublishedChapters(id:String):List<SignatureEpisode>{
     require(id.matches(Regex("[a-z0-9][a-z0-9-]{0,63}")))
     val data=catalogResponse("/v1/series/"+id+"/episodes")
     require(data.getString("seriesId")==id)
     val items=data.getJSONArray("episodes")
-    return (0 until minOf(items.length(),10000)).mapNotNull{items.optJSONObject(it)?.optInt("number",0)?.takeIf{n->n in 1..10000}}.distinct().sorted()
+    return SignaturePolicy.chapters((0 until minOf(items.length(),10000)).mapNotNull { i ->
+        val row=items.optJSONObject(i)?:return@mapNotNull null
+        SignatureEpisode(row.optInt("number",0),if(row.isNull("title")) "" else row.optString("title").trim().take(160),
+            row.optInt("duration_seconds",0))
+    })
 }
 private const val CATALOG_CACHE_KEY = "published_catalog_v1"
 private const val CATALOG_CACHE_AT_KEY = "published_catalog_at_v1"
@@ -526,6 +530,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var libraryCompletionRevision by remember { mutableIntStateOf(0) }
     var detailDrama by remember { mutableStateOf<Drama?>(null) }
     var publishedEpisodeMap by remember { mutableStateOf<Map<String,List<Int>>>(emptyMap()) }
+    var detailRequest by remember{mutableIntStateOf(0)}
+    var detailFailure by remember{mutableStateOf<String?>(null)}
+    val chapterCache=remember{mutableStateMapOf<String,Map<Int,SignatureEpisode>>()}
     val episodeListFetchedAt=remember{mutableMapOf<String,Long>()}
     fun refreshCatalog(){episodeListFetchedAt.clear();catalogRefreshRequest++}
     // Retry once on a validated network transition, never loop on a service error.
@@ -547,8 +554,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             refreshCatalog()
         }
     }
-    val homeListState=rememberLazyListState()
-    LaunchedEffect(discoverSort,discoverGenre,categoryOpen,discoverQuery,discoverMood,discoverOnlySaved,discoverOnlyUnwatched,discoverBrowse){homeListState.scrollToItem(0)}
+    val libraryState=rememberLazyListState()
+    val profileState=rememberLazyListState()
+    var libraryQuery by remember{mutableStateOf("")}
+    LaunchedEffect(libraryFilter,libraryQuery){libraryState.scrollToItem(0)}
+    var viewerMenu by remember{mutableStateOf(false)}
+    val mainState=rememberLazyListState()
+    val resultsState=rememberLazyListState()
+    val homeListState=if(discoverBrowse||homeSearchExpanded||selectedTab!="Home"||discoverQuery.isNotBlank())resultsState else mainState
+    LaunchedEffect(discoverSort,discoverGenre,categoryOpen,discoverQuery,discoverMood,discoverOnlySaved,discoverOnlyUnwatched,discoverBrowse,homeSearchExpanded){resultsState.scrollToItem(0)}
     fun numbersFor(drama:Drama):List<Int> = publishedEpisodeMap[drama.id] ?: (1..drama.episodes).toList()
     var recentlyWatched by remember { mutableStateOf(preferences.getString("recently_watched", "") ?: "") }
     // Keep a small, ordered local viewing history without requiring an account.
@@ -611,16 +625,26 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     fun nextPublishedEpisode():Int?=numbersFor(selected).firstOrNull{it>episode}
     fun previousPublishedEpisode():Int?=numbersFor(selected).lastOrNull{it<episode}
-    LaunchedEffect(selected.id,selected.episodes,detailDrama?.id,detailDrama?.episodes,playbackActive,catalogRefreshRequest){
+    LaunchedEffect(selected.id,selected.episodes,detailDrama?.id,detailDrama?.episodes,playbackActive,catalogRefreshRequest,detailRequest){
+        detailFailure=null
         val ids=listOfNotNull(selected.id.takeIf{playbackActive&&it.isNotBlank()},detailDrama?.id?.takeIf{it.isNotBlank()}).distinct()
         kotlinx.coroutines.coroutineScope{
             for(id in ids)launch{
                 if(EffortlessCinemaPolicy.freshMetadata(android.os.SystemClock.elapsedRealtime(),episodeListFetchedAt[id]))return@launch
                 try{
-                    val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(id)}
+                    val chapters=withContext(Dispatchers.IO){fetchPublishedChapters(id)}
+                    val numbers=chapters.map{it.number}
+                    chapterCache[id]=chapters.associateBy{it.number}
                     publishedEpisodeMap=publishedEpisodeMap+(id to numbers)
-                    episodeListFetchedAt[id]=android.os.SystemClock.elapsedRealtime()
-                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+                    if(numbers.isNotEmpty())episodeListFetchedAt[id]=android.os.SystemClock.elapsedRealtime()
+                    else episodeListFetchedAt.remove(id)
+                    // Correct an initial count-based guess only after the published numbers arrive.
+                    if(playbackActive && id==selected.id && numbers.isNotEmpty() && episode !in numbers && watchTarget==null && episode==1){
+                        episode=savedResumeEpisode(selected)
+                    }
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){
+                    if(detailDrama?.id==id)detailFailure=id
+                }
             }
         }
     }
@@ -651,6 +675,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 val newCounts=published.associate{it.id to it.episodes}
                 episodeListFetchedAt.keys.retainAll(newCounts.filter{(id,count)->oldCounts[id]==count}.keys)
                 publishedEpisodeMap=publishedEpisodeMap.filterKeys{it in episodeListFetchedAt}
+                chapterCache.keys.toList().filterNot{it in episodeListFetchedAt}.forEach{chapterCache.remove(it)}
             }
             val previousInbox=inbox
             inbox=ReleaseInbox.observe(preferences,published.associate{it.id to it.episodes},releaseAlerts)
@@ -718,6 +743,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var streamRefresh by remember(selected.id,episode) { mutableIntStateOf(0) }
     var streamLoading by remember { mutableStateOf(false) }
     var streamFailure by remember(selected.id,episode){mutableStateOf("Connecting to the streaming service…")}
+    val accessNeeded=remember(accountKey){mutableStateMapOf<String,Int>()}
     var lockedEpisode by remember(selected.id,episode) { mutableStateOf(false) }
     var protectedMedia by remember(selected.id,episode) { mutableStateOf(false) }
     // Launch playback requests only while the Watch surface is actually shown.
@@ -755,6 +781,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         // or tabs; a previous video's source must never flash on this surface.
         streamFailure=resolved.failure
         lockedEpisode=resolved.locked
+        if(resolved.locked)accessNeeded[seriesId]=currentEpisode
+        else if(resolved.url!=null && accessNeeded[seriesId]==currentEpisode)accessNeeded.remove(seriesId)
         protectedMedia=resolved.protectedMedia
         if (resolved.url != null) {
             episodeUrl = resolved.url
@@ -799,14 +827,18 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             for(drama in relevant){
                 if(EffortlessCinemaPolicy.freshMetadata(android.os.SystemClock.elapsedRealtime(),episodeListFetchedAt[drama.id]))continue
                 try{
-                    val numbers=withContext(Dispatchers.IO){fetchPublishedEpisodeNumbers(drama.id)}
+                    val chapters=withContext(Dispatchers.IO){fetchPublishedChapters(drama.id)}
+                    val numbers=chapters.map{it.number}
+                    chapterCache[drama.id]=chapters.associateBy{it.number}
                     publishedEpisodeMap=publishedEpisodeMap+(drama.id to numbers)
-                    episodeListFetchedAt[drama.id]=android.os.SystemClock.elapsedRealtime()
+                    if(numbers.isNotEmpty())episodeListFetchedAt[drama.id]=android.os.SystemClock.elapsedRealtime()
                 }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
             }
         }
     }
 
+    val libraryNotices=remember{SnackbarHostState()}
+    val feedbackView=androidx.compose.ui.platform.LocalView.current
     var pendingSaved by remember { mutableStateOf(setOf<String>()) }
     fun setSavedLocal(title:String,active:Boolean) {
         saved=if(active)saved+title else saved-title
@@ -822,7 +854,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 val confirmed=libraryMutex.withLock{ViewerLibraryApi.save(accountKey,drama.id,active)}
                 setSavedLocal(drama.title,confirmed)
                 preferences.edit().putBoolean("social_saved_migrated_"+drama.id,true).apply()
-                android.widget.Toast.makeText(context,if(confirmed)"Saved to your library" else "Removed from library",android.widget.Toast.LENGTH_SHORT).show()
+                feedbackView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                if(tab==2 && !confirmed && detailDrama==null){
+                    libraryNotices.currentSnackbarData?.dismiss()
+                    appScope.launch{
+                        val action=libraryNotices.showSnackbar("Removed from Saved","Undo",duration=SnackbarDuration.Short)
+                        if(action==SnackbarResult.ActionPerformed && drama.title !in saved && catalog.any{it.id==drama.id})
+                            requestSaved(drama,true,chapter)
+                    }
+                }else android.widget.Toast.makeText(context,if(confirmed)"Saved to your library" else "Removed from library",android.widget.Toast.LENGTH_SHORT).show()
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){
                 android.widget.Toast.makeText(context,"Save not confirmed. Try again.",android.widget.Toast.LENGTH_SHORT).show()
             }finally{pendingSaved=pendingSaved-drama.title}
@@ -974,51 +1014,30 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             val finished=actual.isNotEmpty() && watchedCount==actual.size
             val resume=PlaybackPolicy.publishedResumeEpisode(preferences.getInt("episode_"+drama.title,1),actual,watched)
             val first=actual.firstOrNull()
-            val crimson=Color(0xFFE32938)
+            val crimson=originAccent()
+            val hasLock=accessNeeded[drama.id]==(if(finished)first else resume)
+            val chapters=chapterCache[drama.id].orEmpty()
             ModalBottomSheet(onDismissRequest={detailDrama=null},containerColor=AddisColors.background,
                 shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),
                 sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
                 dragHandle={BottomSheetDefaults.DragHandle(color=AddisColors.textMuted.copy(alpha=.6f))}) {
                 LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     item {
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            Text("STORY DETAILS",style=AddisType.metadata,color=AddisColors.textMuted,modifier=Modifier.weight(1f))
-                            IconButton(onClick={detailDrama=null},modifier=Modifier.size(48.dp)){
-                                Icon(Icons.Default.Close,"Close story details",tint=AddisColors.textPrimary,modifier=Modifier.size(22.dp))
-                            }
-                        }
-                        Box(Modifier.fillMaxWidth().aspectRatio(1.75f).clip(RoundedCornerShape(14.dp))
-                            .background(AddisColors.posterPlaceholder),contentAlignment=Alignment.Center){
-                            if(drama.posterUrl!=null) AsyncImage(model=posterModel(drama.posterUrl,640,960),contentDescription=drama.title,
-                                contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize(),
-                                placeholder=ColorPainter(AddisColors.posterPlaceholder),error=ColorPainter(AddisColors.posterPlaceholder))
-                            else Icon(Icons.Default.Movie,null,tint=AddisColors.textMuted,modifier=Modifier.size(42.dp))
-                            Box(Modifier.align(Alignment.BottomStart).padding(10.dp)
-                                .background(Color(0xBF101318),RoundedCornerShape(5.dp)).padding(horizontal=8.dp,vertical=4.dp)){
-                                Text(if(drama.id.isBlank()) "PREVIEW" else "ADDISREEL",color=Color.White,style=AddisType.metadata)
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            Box(Modifier.width(3.dp).height(15.dp).background(crimson,RoundedCornerShape(2.dp)))
-                            Text(drama.genre.uppercase(),style=AddisType.metadata,color=AddisColors.textSecondary)
-                            Text("•",color=AddisColors.textMuted,style=AddisType.metadata)
-                            Text("${actual.size.takeIf{it>0}?:drama.episodes} episodes",style=AddisType.metadata,color=AddisColors.textMuted)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.headline.copy(fontSize=24.sp,lineHeight=30.sp,fontWeight=FontWeight.Medium)),color=AddisColors.textPrimary)
+                        SignatureDetailArt(drama.title,drama.genre,drama.posterUrl,actual.size.takeIf{it>0}?:drama.episodes){detailDrama=null}
                     }
                     item {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
                             Button(onClick={selectDrama(drama);selectEpisode(if(finished)first?:resume else resume);detailDrama=null;tab=0},
                                 enabled=first!=null,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(10.dp),
-                                colors=ButtonDefaults.buttonColors(containerColor=AddisColors.textPrimary,contentColor=AddisColors.background),
+                                colors=ButtonDefaults.buttonColors(containerColor=OriginActionRed,contentColor=Color.White),
                                 contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp)){
-                                Icon(if(finished)Icons.Default.Replay else Icons.Default.PlayArrow,null,modifier=Modifier.size(20.dp))
+                                Icon(if(hasLock)Icons.Default.Lock else if(finished)Icons.Default.Replay else Icons.Default.PlayArrow,null,modifier=Modifier.size(20.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if(finished)"Watch again" else if(watchedCount>0||resume!=first)"Resume episode $resume" else "Watch series",style=AddisType.action,maxLines=2)
+                                Text(if(first==null)"View episodes" else SignaturePolicy.spotlight(
+                                    resume.takeIf{watchedCount>0||resume!=first||drama.title in viewingHistory},finished,hasLock),
+                                    style=AddisType.action)
                             }
-                            OutlinedIconButton(onClick={toggleSaved(drama.title)},modifier=Modifier.size(48.dp),shape=RoundedCornerShape(10.dp)){
+                            OutlinedIconButton(enabled=drama.title !in pendingSaved,onClick={toggleSaved(drama.title)},modifier=Modifier.size(48.dp),shape=RoundedCornerShape(10.dp)){
                                 Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                     if(drama.title in saved)"Remove from saved" else "Save series",tint=AddisColors.textPrimary,modifier=Modifier.size(21.dp))
                             }
@@ -1031,7 +1050,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         }
                     }
                     if(drama.description.isNotBlank()) item {
-                        var expanded by remember(drama.id){mutableStateOf(false)}
+                        var expanded by androidx.compose.runtime.saveable.rememberSaveable(drama.id){mutableStateOf(false)}
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text("Synopsis",style=AddisType.action,color=AddisColors.textPrimary)
                             Text(drama.description,style=AddisScript.style(drama.description,AddisType.description),color=AddisColors.textSecondary,
@@ -1045,7 +1064,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         Spacer(Modifier.height(14.dp))
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Text("Episodes",style=AddisType.subtitle,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
-                            Text(if(finished)"Completed" else if(actual.isEmpty())"Checking availability" else "$watchedCount / ${actual.size} watched",
+                            Text(if(finished)"Completed" else if(actual.isEmpty())"" else "$watchedCount / ${actual.size} watched",
                                 color=AddisColors.textMuted,style=AddisType.caption)
                         }
                         if(actual.isNotEmpty()&&watchedCount>0){
@@ -1054,28 +1073,22 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 color=crimson,trackColor=AddisColors.border.copy(alpha=.25f))
                         }
                     }
-                    if(actual.isEmpty()) item {
-                        Text("Episode list unavailable or still loading. Reopen this story to retry.",style=AddisType.caption,color=AddisColors.textMuted)
+                    if(detailFailure==drama.id || actual.isEmpty()) item {
+                        val loading=detailFailure!=drama.id && drama.id !in publishedEpisodeMap
+                        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth(),color=crimson)
+                        else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text(if(detailFailure==drama.id)"Couldn’t refresh episodes." else "No episodes available.",
+                                modifier=Modifier.weight(1f),style=AddisType.description)
+                            TextButton(onClick={episodeListFetchedAt.remove(drama.id);detailRequest++}){Text("Retry")}
+                        }
                     }
                     items(actual,key={it}) { number ->
-                        val completed=number.toString() in watched
-                        val next=!finished && number==resume && !completed
-                        Column {
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                                .clickable{selectDrama(drama);selectEpisode(number);detailDrama=null;tab=0}
-                                .heightIn(min=60.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Box(Modifier.size(width=56.dp,height=40.dp).background(AddisColors.elevated,RoundedCornerShape(6.dp)),contentAlignment=Alignment.Center){
-                                    Text(number.toString().padStart(2,'0'),style=AddisType.subtitle,color=AddisColors.textPrimary)
-                                }
-                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                                    Text("Episode $number",style=AddisType.action,color=AddisColors.textPrimary)
-                                    Text(if(completed)"Watched" else if(next)"Up next" else "Ready to watch",style=AddisType.caption,
-                                        color=if(next)AddisColors.textPrimary else AddisColors.textMuted)
-                                }
-                                Icon(if(completed)Icons.Default.CheckCircle else Icons.Default.PlayCircle,
-                                    if(completed)"Replay episode $number" else "Play episode $number",tint=if(next)crimson else AddisColors.textSecondary,modifier=Modifier.size(25.dp))
-                            }
-                            HorizontalDivider(color=AddisColors.border.copy(alpha=.12f))
+                        SignatureChapter(chapters[number]?:SignatureEpisode(number,"",0),
+                            number.toString() in watched,!finished&&number==resume,accessNeeded[drama.id]==number){
+                            selectDrama(drama)
+                            selectEpisode(number)
+                            detailDrama=null
+                            tab=0
                         }
                     }
                 }
@@ -1091,12 +1104,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             ) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=16.dp)){
                 val columns=if(maxWidth>=520.dp)6 else if(LocalDensity.current.fontScale>=1.5f||maxWidth<280.dp)3 else 4
-                val published=numbersFor(selected)
+                val published=publishedEpisodeMap[selected.id].orEmpty()
                 val episodeRows=remember(published,columns){published.chunked(columns)}
                 val episodeListState=rememberLazyListState(initialFirstVisibleItemIndex=ImmersionPolicy.episodeRow(published,episode,columns))
                 Column(Modifier.fillMaxWidth().heightIn(max=maxHeight)) {
                     CinemaSheetHeading("Episodes",selected.title,onClose={showEpisodes=false})
-                    Text(PlaybackPolicy.episodeCountLabel(numbersFor(selected).size),color=AddisColors.textSecondary,style=AddisType.caption)
+                    if(published.isEmpty())TextButton(onClick={episodeListFetchedAt.remove(selected.id);detailRequest++}){Text("Reload episodes")}
+                    else Text(PlaybackPolicy.episodeCountLabel(published.size),color=AddisColors.textSecondary,style=AddisType.caption)
                     // Only completed episodes count as watched; jumping ahead is not completion.
                     val watchedEpisodes = preferences.getStringSet("watched_" + selected.title, emptySet())?.toSet().orEmpty()
                     val watchedCount = watchedEpisodes.count { number -> number.toIntOrNull()?.let { it in numbersFor(selected) } == true }
@@ -1124,15 +1138,16 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 numbers.forEach{number->
                                     val active=number==episode
+                                    val needsAccess=accessNeeded[selected.id]==number
                                     val watched=number.toString() in watchedEpisodes
                                     val episodeKey=selected.id.ifBlank{selected.title}+"_episode_"+number
                                     val playbackPrefs=context.getSharedPreferences("addisreel_playback",Context.MODE_PRIVATE)
                                     val resumeFraction=CinemaCompletionPolicy.episodeProgress(watched,playbackPrefs.getLong("position_"+episodeKey,0L),playbackPrefs.getLong("duration_"+episodeKey,0L))
                                     Surface(onClick={selectEpisode(number);showEpisodes=false},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(14.dp),color=if(active)originAccent().copy(alpha=.15f) else AddisColors.surface,border=BorderStroke(1.dp,if(active)originAccent() else AddisColors.border.copy(alpha=.18f))){
                                         Column(Modifier.padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                            Icon(if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active)originAccent() else if(watched)AddisColors.success else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
+                                            Icon(if(needsAccess)Icons.Default.Lock else if(active)Icons.Default.PlayCircle else if(watched)Icons.Default.CheckCircle else Icons.Default.Movie,if(needsAccess)"Locked" else if(active)"Now playing" else if(watched)"Watched" else "Unwatched",tint=if(active)originAccent() else if(watched)AddisColors.success else AddisColors.textSecondary,modifier=Modifier.size(18.dp))
                                             Text("$number",style=MaterialTheme.typography.titleMedium,color=AddisColors.textPrimary)
-                                            Text(if(active)"Now playing" else if(watched)"Watched" else if(resumeFraction>0f)"Resume" else "Episode",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1)
+                                            Text(if(needsAccess)"Locked" else if(active)"Now playing" else if(watched)"Watched" else if(resumeFraction>0f)"Resume" else "Episode",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1)
                                             LinearProgressIndicator(progress={resumeFraction},modifier=Modifier.fillMaxWidth().height(2.dp),color=OriginBrightRed,trackColor=AddisColors.border)
                                         }
                                     }
@@ -1145,10 +1160,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
             }
         }
-        Scaffold(containerColor=AddisColors.background, topBar={
+        Scaffold(containerColor=AddisColors.background,snackbarHost={if(tab==2)SnackbarHost(libraryNotices)},topBar={
             if (!pipMode && !(tab==0 && cinemaMode)) {
                 Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                     TitaniumViewerHeader(
+                        onMenuChanged={viewerMenu=it},
                         searching=tab==1 && homeSearchExpanded,
                         compactMotion=tab==1&&!homeSearchExpanded&&!dockVisible&&!keepDock,
                         onSearch={
@@ -1162,7 +1178,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         profileName=personalName,profileAvatar=avatarChoice,profilePhoto=profilePhoto,profilePhotoRevision=avatarRevision,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.
-                    androidx.compose.animation.AnimatedVisibility(visible=tab==1&&(dockVisible||keepDock||homeSearchExpanded)){
+                    androidx.compose.animation.AnimatedVisibility(visible=tab==1&&!keyboardVisible&&!homeSearchExpanded&&(dockVisible||keepDock)){
                         Row(Modifier.fillMaxWidth().background(AddisColors.background).horizontalScroll(rememberScrollState())
                             .padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),
                             verticalAlignment=Alignment.CenterVertically){
@@ -1183,7 +1199,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         0->{tab=1;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
                         1->{tab=1;clearDiscovery();discoverBrowse=true;discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
                         2->{if(selected.id.isNotBlank())expandMini() else {tab=1;clearDiscovery();if(catalogStatus!="loading")refreshCatalog()}}
-                        3->navigateLibrary("Saved")
+                        3->navigateLibrary(libraryFilter)
                         4->{tab=4;showProfile=false}
                     }
                 }
@@ -1192,7 +1208,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             // Keep tablet UI centered and readable rather than stretching cards,
             // captions and player controls edge-to-edge across huge widths.
             val ambientBase = AddisColors.background
-            val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .07f else .045f)
+            val ambientMiddle = lerp(ambientBase, AddisColors.accent, if (AddisColors.current.isDark) .015f else .02f)
             val ambient = remember(ambientBase,ambientMiddle) { Brush.verticalGradient(listOf(ambientBase,ambientMiddle,ambientBase)) }
             Box(Modifier.fillMaxSize().padding(padding).background(if(tab==0) Brush.verticalGradient(listOf(AddisCinema.playerBackground,AddisCinema.playerBackground)) else ambient), contentAlignment = Alignment.TopCenter) {
                 val motionRoute = if(tab==1 && (homeSearchExpanded||discoverBrowse)) 5 else tab
@@ -1280,10 +1296,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     androidx.compose.foundation.text.BasicTextField(value=discoverQuery,onValueChange={discoverQuery=it.take(120);if(it.isNotBlank())homeSearchExpanded=true},singleLine=true,modifier=Modifier.weight(1f),textStyle=AddisType.description.copy(color=AddisColors.textPrimary),cursorBrush=androidx.compose.ui.graphics.SolidColor(OriginBrightRed),decorationBox={inner->
                                         Box{if(discoverQuery.isEmpty())Text("Find your next story",style=AddisType.description,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis);inner()}
                                     })
-                                    if(discoverQuery.isNotEmpty())IconButton(onClick={discoverQuery=""},modifier=Modifier.size(32.dp)){Icon(Icons.Default.Clear,"Clear search",modifier=Modifier.size(18.dp))}
+                                    if(discoverQuery.isNotEmpty())IconButton(onClick={discoverQuery=""},modifier=Modifier.size(48.dp)){Icon(Icons.Default.Clear,"Clear search",modifier=Modifier.size(18.dp))}
                                 }
                                 Box{
-                                    IconButton(onClick={filterMenu=true},modifier=Modifier.size(44.dp)){Icon(Icons.Default.Sort,"Sort and filters",tint=if(discoverOnlySaved||discoverOnlyUnwatched||discoverMood!="All")Gold else AddisColors.textSecondary)}
+                                    IconButton(onClick={filterMenu=true},modifier=Modifier.size(48.dp)){Icon(Icons.Default.Sort,"Sort and filters",tint=if(discoverOnlySaved||discoverOnlyUnwatched||discoverMood!="All")Gold else AddisColors.textSecondary)}
                                     DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
                                         Text("Sort by",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
                                         listOf("Featured","For You","A–Z","Most episodes","Recently watched").forEach{sort->
@@ -1299,7 +1315,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 }
                             }
                             }
-                            if(selectedTab=="For You"&&personalizedDiscovery){
+                            if(selectedTab=="For You"&&personalizedDiscovery&&!keyboardVisible){
                                 Text("Tune your recommendations",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=14.dp))
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                     genres.filter{it!="All"&&it.isNotBlank()}.forEach{genre->
@@ -1320,23 +1336,30 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 2
                             val editorial=DiscoveryLayout.isHome(selectedTab,discoverSort,discoverBrowse,homeSearchExpanded,discoverQuery,discoverOnlySaved,discoverOnlyUnwatched)
                             val morePicks=remember(personalized,featuredTitles,unfinishedHistory){
-                                val used=(featuredTitles+unfinishedHistory.take(3)).map{it.id}.toSet()
-                                personalized.filterNot{it.id in used}.take(8)
+                                val ids=SignaturePolicy.recommendedIds(personalized.map{it.id},featuredTitles.map{it.id}.toSet(),unfinishedHistory.take(3).map{it.id}.toSet())
+                                personalized.filter{it.id in ids}
                             }
                             val ranks=remember(filtered,discoverSort){if(discoverSort=="Most episodes")filtered.mapIndexed{i,d->d.id to i+1}.toMap() else emptyMap()}
                             val discoveryRows=remember(filtered,gridColumns,editorial){if(editorial&&filtered.size==1&&featuredTitles.isNotEmpty()) emptyList() else filtered.chunked(gridColumns)}
                             val revealedHomeItems=remember{mutableSetOf<String>()}
                             val revealHome=!homeSearchExpanded&&accountForeground
-                            val resumeByTitle=remember(viewingHistory,catalogByTitle,libraryCompletionRevision,publishedEpisodeMap){viewingHistory.mapNotNull{title->catalogByTitle[title]?.let{title to savedResumeEpisode(it)}}.toMap()}
+                            val finishedIds=remember(viewingHistory,catalogByTitle,libraryCompletionRevision,publishedEpisodeMap){
+                                viewingHistory.mapNotNull{catalogByTitle[it]}.filter{drama->
+                                    PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet()).orEmpty(),numbersFor(drama))
+                                }.map{it.id}.toSet()
+                            }
+                            val resumeByTitle=remember(viewingHistory,catalogByTitle,finishedIds,publishedEpisodeMap,libraryCompletionRevision){
+                                viewingHistory.mapNotNull{title->catalogByTitle[title]?.takeUnless{it.id in finishedIds}?.let{title to savedResumeEpisode(it)}}.toMap()
+                            }
                             LazyColumn(
                                 state=homeListState,
                                 modifier = Modifier.weight(1f).nestedScroll(dockScroll),
-                                contentPadding = PaddingValues(horizontal=14.dp,vertical=10.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                                contentPadding = PaddingValues(horizontal=16.dp,vertical=8.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
                                 if(editorial && featuredTitles.isNotEmpty()){
                                     item(key="featured-hero",contentType="featured") {
-                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,autoRotate=!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
+                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,finished=finishedIds,locks=accessNeeded,autoRotate=!viewerMenu&&!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
                                             onWatch={drama->selectDrama(drama);tab=0},
                                             onDetails={detailDrama=it},
                                             onSave={drama->requestSaved(drama,drama.title !in saved,savedResumeEpisode(drama))})
@@ -1359,10 +1382,14 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     item(key="continue-watching") {
                                         Column(rememberLiquidReveal(homeListState,"continue-watching",revealedHomeItems,revealHome),verticalArrangement = Arrangement.spacedBy(AddisSpacing.small)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("Continue Watching", fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong, lineHeight = AddisLineHeight.headline)
+                                                Text("Continue watching",modifier=Modifier.weight(1f), fontSize = AddisTypeSize.headingSmall, fontWeight = AddisTypeWeight.strong, lineHeight = AddisLineHeight.headline)
                                                 AddisTextButton(onClick = { tab = 2; libraryFilter = "Continue" }) { Text("See all") }
                                             }
-                                            unfinishedHistory.take(3).forEach{drama->
+                                            BoxWithConstraints(Modifier.fillMaxWidth()){
+                                            val width=if(unfinishedHistory.size>1)(maxWidth*.86f).coerceAtMost(360.dp) else maxWidth
+                                            LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                            items(unfinishedHistory.take(3),key={it.id}){drama->
+                                                Box(Modifier.width(width)){
                                                 val resume=savedResumeEpisode(drama)
                                                 val mediaKey=(drama.id.ifBlank{drama.title})+"_episode_"+resume
                                                 val position=playbackPreferences.getLong("position_"+mediaKey,0L)
@@ -1371,6 +1398,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                                 ImmersiveResumeCard(drama,resume,position,duration,PlaybackPolicy.publishedProgress(watched,numbersFor(drama),resume,position,duration)){
                                                     selectDrama(drama);selectEpisode(resume);tab=0
                                                 }
+                                                }
+                                            }
+                                            }
                                             }
                                         }
                                     }
@@ -1400,7 +1430,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         Surface(onClick={navigatePremium(0)},interactionSource=source,shape=RoundedCornerShape(AddisRadius.card),color=AddisColors.surface,modifier=Modifier.fillMaxWidth().then(rememberLiquidReveal(homeListState,"premiere-link",revealedHomeItems,revealHome)).then(rememberCinemaPress(source))){
                                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                                                 Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.size(28.dp))
-                                                Column(Modifier.weight(1f)){Text("Exclusive premieres",style=MaterialTheme.typography.titleLarge);Text("Explore the official premiere calendar",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)}
+                                                Column(Modifier.weight(1f)){Text("Upcoming premieres",style=MaterialTheme.typography.titleLarge);Text("View the release calendar",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)}
                                                 Icon(Icons.Default.ChevronRight,null,tint=Gold)
                                             }
                                         }
@@ -1432,7 +1462,6 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         }
                         val insights=remember(personalStories){PersonalCinemaPolicy.insights(personalStories)}
                         val storyById=remember(personalStories){personalStories.associateBy{it.key}}
-                        var libraryQuery by remember{mutableStateOf("")}
                         val libraryCollection=remember(catalog,storyById,viewingHistory,saved,libraryFilter){when(libraryFilter){
                             "History"->viewingHistory.mapNotNull{title->catalog.find{it.id.isNotBlank()&&it.title==title}}
                             "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.published?: (1..it.episodes).toList())}==true}
@@ -1440,17 +1469,17 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             else->catalog.filter{it.title in saved&&it.id.isNotBlank()}
                         }.distinctBy{it.id}}
                         val libraryTitles=remember(libraryCollection,libraryQuery){if(libraryQuery.isBlank())libraryCollection else libraryCollection.filter{CinemaIntelligence.matches(libraryQuery,it.title,it.genre,it.description)}}
-                        LazyColumn(Modifier.fillMaxSize().nestedScroll(dockScroll),contentPadding=PaddingValues(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        LazyColumn(Modifier.fillMaxSize().nestedScroll(dockScroll),state=libraryState,contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                             item(key="personal-heading"){
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){
                                         Text("My Library",style=AddisType.headline,color=AddisColors.textPrimary)
-                                        Text("Your cinema, your collection.",style=AddisType.caption,color=AddisColors.textSecondary)
+                                        Text(if(accountKey==null)"On this device" else "Saved stories and viewing progress",style=AddisType.caption,color=AddisColors.textSecondary)
                                     }
                                     SignatureIconButton(onClick={tab=4;dockVisible=true}){Icon(Icons.Default.Person,"My profile",tint=AddisColors.textPrimary)}
                                 }
                             }
-                            item(key="personal-summary"){
+                            if(libraryQuery.isEmpty())item(key="personal-summary"){
                                 PersonalCinemaHeader(personalName,insights,onName={name->if(profileUsername.isBlank()){personalName=name;profilePrefs.edit().putString("display_name",name).apply()}},avatar=avatarChoice,photo=profilePhoto,photoRevision=avatarRevision,nameLocked=profileUsername.isNotBlank(),onAvatar={choice->avatarChoice=choice;avatarRevision++;profilePrefs.edit().putString("avatar",choice).apply()},onSaved={libraryFilter="Saved";libraryQuery=""},onCompleted={libraryFilter="Completed";libraryQuery=""},onContinue={libraryFilter="Continue";libraryQuery=""},onHistory={libraryFilter="History";libraryQuery=""},accountConnected=accountKey!=null,compact=true)
                             }
                             item(key="personal-filters"){
@@ -1513,7 +1542,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         val profileStories=catalog.filter{it.id.isNotBlank()}.distinctBy{it.id}.map{drama->
                             PersonalCinemaPolicy.Story(drama.id,drama.title,drama.genre,drama.episodes,preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),drama.title in saved,drama.title in viewingHistory,publishedEpisodeMap[drama.id])
                         }
-                        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=14.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        LazyColumn(Modifier.fillMaxSize(),state=profileState,contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                             item { AddisSectionTitle("My profile") }
                             item {
                                 PersonalCinemaHeader(personalName,PersonalCinemaPolicy.insights(profileStories),
@@ -1522,9 +1551,32 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     onContinue={navigateLibrary("Continue")},onHistory={navigateLibrary("History")},accountConnected=accountKey!=null)
                             }
                             item { PaymentPrimaryButton(if(accountKey!=null)"Manage account" else "Sign in or create account",{openSettings("account")}) }
+                            item {
+                                Surface(onClick={showCreatorGateway=true},modifier=Modifier.fillMaxWidth(),
+                                    shape=RoundedCornerShape(AddisRadius.card),color=AddisColors.selected){
+                                    Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                        OriginRibbon(Modifier.size(36.dp),1f)
+                                        Column(Modifier.weight(1f)){
+                                            Text("Creator Studio",style=AddisType.subtitle,color=AddisColors.textPrimary)
+                                            Text("Apply, check your status or manage productions",style=AddisType.caption,color=AddisColors.textSecondary)
+                                        }
+                                        Icon(Icons.Default.ChevronRight,null,tint=originAccent())
+                                    }
+                                }
+                            }
                             items(listOf("Premium & premieres" to "premium","Purchase history" to "receipts","Settings & preferences" to "home","Privacy & security" to "privacy","Appearance" to "appearance","Check for updates" to "update","About AddisReel" to "about")){ (label,destination)->
                                 Surface(onClick={if(destination=="premium")navigatePremium(0) else openSettings(destination)},shape=RoundedCornerShape(12.dp),color=AddisColors.surface,modifier=Modifier.fillMaxWidth()){
                                     Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Icon(when(destination){
+                                            "premium"->Icons.Default.Movie
+                                            "receipts"->Icons.Default.Receipt
+                                            "privacy"->Icons.Default.Lock
+                                            "appearance"->Icons.Default.Palette
+                                            "update"->Icons.Default.SystemUpdate
+                                            "about"->Icons.Default.Info
+                                            else->Icons.Default.Settings
+                                        },null,tint=AddisColors.textSecondary,modifier=Modifier.size(22.dp))
+                                        Spacer(Modifier.width(14.dp))
                                         Text(label,style=AddisType.action,color=AddisColors.textPrimary,modifier=Modifier.weight(1f))
                                         Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textMuted)
                                     }
@@ -1658,6 +1710,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
 }
 @Composable private fun CatalogSurface(status:String,retry:()->Unit){
     val loading=status=="loading"||status=="cached"
+    if(loading){SignatureLoading();return}
     val empty=status=="empty"
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
         Column(Modifier.widthIn(max=420.dp).verticalScroll(rememberScrollState()).padding(28.dp),
@@ -1704,7 +1757,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 Text(listOf(drama.genre,PlaybackPolicy.episodeCountLabel(publishedCount)).filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(started){
                     val remaining=ImmersiveDiscoverPolicy.remaining(position,duration)
-                    Text(if(complete)"Completed" else "Episode $resume"+if(remaining!=null)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",
+                    Text(if(complete)"Completed" else "Episode $resume"+if(remaining!=null && remaining>0)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",
                         style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2)
                     LinearProgressIndicator(progress={if(complete)1f else progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)),color=red,trackColor=AddisColors.border)
                 }
@@ -1725,11 +1778,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
 }
 
 /** Immersive Glass: real published posters, restrained crimson branding and functional actions. */
-@Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,resumes:Map<String,Int>,autoRotate:Boolean,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
+@Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,resumes:Map<String,Int>,finished:Set<String>,locks:Map<String,Int>,autoRotate:Boolean,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
     if(titles.isEmpty())return
     val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={titles.size})
-    val reduced=AddisMotion.isReduced()
-    val red=Color(0xFFFF343B)
+    val exploring=rememberExploration()
+    val reduced=AddisMotion.isReduced()||exploring
+    val red=OriginBrightRed
     var soloOffset by remember(titles.size){mutableFloatStateOf(0f)}
     var soloDragging by remember(titles.size){mutableStateOf(false)}
     var heroWidth by remember{mutableFloatStateOf(0f)}
@@ -1744,7 +1798,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     LaunchedEffect(foreground,reduced,titles.size){if(!foreground||reduced||titles.size!=1){soloDragging=false;soloOffset=0f}}
     val dragged by pager.interactionSource.collectIsDraggedAsState()
-    val sources=remember(titles.map{it.id.ifBlank{it.title}}){List(titles.size){List(3){MutableInteractionSource()}}}
+    val sources=remember(titles.map{it.id.ifBlank{it.title}}){List(titles.size){List(4){MutableInteractionSource()}}}
     val pressStates=sources.flatten().map{it.collectIsPressedAsState()}
     val touching=pressStates.any{it.value}
     // Restart the interval on manual scrolling and never advance while backgrounded.
@@ -1763,14 +1817,19 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             val drama=titles[index]
             var palette by remember(drama.posterUrl){mutableStateOf(PosterGradientPolicy.fallback)}
             val buttonSources=sources[index]
+            val resume=resumes[drama.title]
+            val locked=locks[drama.id]==(resume?:1)
+            val cta=SignaturePolicy.spotlight(resume,drama.id in finished,locked)
             val motionOffset:()->Float={if(reduced)0f else if(titles.size==1)soloAnimated else LiquidCinemaPolicy.offset(pager.currentPage,index,pager.currentPageOffsetFraction,false)}
             val dragModifier=if(titles.size==1&&!reduced&&foreground)Modifier.draggable(state=singleDrag,orientation=Orientation.Horizontal,onDragStarted={soloDragging=true},onDragStopped={soloDragging=false;soloOffset=0f}) else Modifier
             BoxWithConstraints(Modifier.fillMaxWidth().onSizeChanged{heroWidth=it.width.toFloat()}.then(dragModifier).graphicsLayer{
                 val offset=motionOffset()
                 val scale=LiquidCinemaPolicy.cardScale(offset)
                 scaleX=scale;scaleY=scale
-            }.clip(RoundedCornerShape(20.dp)).background(Color(0xFF15151C))){
-                val artHeight=(maxWidth*1.18f).coerceIn(280.dp,480.dp)
+            }.clip(RoundedCornerShape(AddisRadius.card)).background(Color(0xFF15171C))
+                .clickable(interactionSource=buttonSources[3],indication=null,onClickLabel="View ${drama.title} details"){onDetails(drama)}){
+                val compactHeight=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<690
+                val artHeight=(maxWidth*(if(compactHeight)1.02f else 1.22f)).coerceIn(276.dp,492.dp)
                 Box(Modifier.matchParentSize()){
                     if(drama.posterUrl!=null)AsyncImage(model=posterModel(drama.posterUrl,640,960,samplePalette=true),contentDescription=null,
                         onSuccess={palette=posterPalette(it.result.drawable)},
@@ -1781,31 +1840,37 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         })
                     ChromaticPosterOverlay(palette,Modifier.matchParentSize(),hero=true)
                 }
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.10f),Color(0xDB09090F)))))
-                Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(18.dp),verticalArrangement=Arrangement.Bottom,
-                    horizontalAlignment=Alignment.Start){
-                    Column(Modifier.graphicsLayer{translationX=LiquidCinemaPolicy.textShift(motionOffset()).dp.toPx()}){
-                    Text(if(titles.size>1)"SPOTLIGHT   /   ${index+1} OF ${titles.size}" else "SPOTLIGHT",color=Color(0xFFFFD5D6),fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                        Box(Modifier.width(3.dp).height(34.dp).background(red,RoundedCornerShape(3.dp)))
-                        Text(drama.title,color=Color.White,style=AddisScript.titleStyle(drama.title,AddisType.display),modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Start)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Transparent,.32f to Color.Transparent,.67f to Color.Black.copy(alpha=.35f),1f to Color(0xC9090A0D))))
+                Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(start=16.dp,end=16.dp,bottom=16.dp,top=128.dp),
+                    verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally){
+                    Column(Modifier.fillMaxWidth().graphicsLayer{translationX=size.width*LiquidCinemaPolicy.textShift(motionOffset())},
+                        horizontalAlignment=Alignment.CenterHorizontally){
+                        Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.display),color=Color.White,
+                            textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString("   ·   "),
+                            style=AddisType.action,color=Color.White,textAlign=TextAlign.Center)
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString(" · "),color=Color(0xFFD8D5DD),style=AddisType.caption,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        OutlinedIconButton(onClick={onSave(drama)},interactionSource=buttonSources[0],enabled=drama.title !in pending,modifier=Modifier.size(48.dp).then(rememberCinemaPress(buttonSources[0])),
-                            colors=IconButtonDefaults.outlinedIconButtonColors(containerColor=Color.White.copy(alpha=.10f),contentColor=Color.White)){
-                            Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(drama.title in saved)"Remove from My List" else "Add to My List")
+                    Spacer(Modifier.height(16.dp))
+                    Row(Modifier.fillMaxWidth().widthIn(max=460.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        Button(onClick={onWatch(drama)},interactionSource=buttonSources[1],modifier=Modifier.weight(1f).heightIn(min=50.dp).then(rememberCinemaPress(buttonSources[1])),
+                            shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color(0xFF101116)),
+                            contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp)){
+                            Icon(if(locked)Icons.Default.Lock else if(drama.id in finished)Icons.Default.Replay else Icons.Default.PlayArrow,null,modifier=Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(cta,style=AddisType.action,textAlign=TextAlign.Center)
                         }
-                        Button(onClick={onWatch(drama)},interactionSource=buttonSources[1],modifier=Modifier.weight(1f).heightIn(min=48.dp).then(rememberCinemaPress(buttonSources[1])),
-                            shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFC61C36),contentColor=Color.White),contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp)){
-                            Icon(Icons.Default.PlayArrow,null,modifier=Modifier.size(19.dp));Spacer(Modifier.width(5.dp));Text(if(drama.title in resumes)"Resume" else "Watch",maxLines=1,overflow=TextOverflow.Ellipsis)
+                        val buttons=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White.copy(alpha=.16f),contentColor=Color.White)
+                        FilledIconButton(onClick={onSave(drama)},enabled=drama.title !in pending,
+                            modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[0])),
+                            shape=RoundedCornerShape(14.dp),colors=buttons,interactionSource=buttonSources[0]){
+                            if(drama.title in pending)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp,color=Color.White)
+                            else Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                if(drama.title in saved)"Remove from My List" else "Add to My List")
                         }
-                        OutlinedIconButton(onClick={onDetails(drama)},interactionSource=buttonSources[2],modifier=Modifier.size(48.dp).then(rememberCinemaPress(buttonSources[2])),
-                            colors=IconButtonDefaults.outlinedIconButtonColors(containerColor=Color.White.copy(alpha=.10f),contentColor=Color.White)){
+                        FilledIconButton(onClick={onDetails(drama)},interactionSource=buttonSources[2],colors=buttons,
+                            modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[2])),shape=RoundedCornerShape(14.dp)){
                             Icon(Icons.Default.Info,"Movie details")
                         }
                     }
@@ -1834,7 +1899,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.subtitle),color=MovieTitleTitanium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text("Episode $episode"+if(remaining!=null)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("Episode $episode"+if(remaining!=null && remaining>0)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
                 LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp),color=Color(0xFFFF343B),trackColor=AddisColors.border)
             }
             Icon(Icons.Default.ChevronRight,"Resume playback",tint=AddisColors.textSecondary,modifier=Modifier.size(20.dp))

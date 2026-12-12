@@ -31,10 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
-/** Source of truth for the native Android visual identity.
- * Lunar Titanium is derived from Sakinah 5.3.0 AppearanceStudio.kt and SignatureDesign.kt.
- * Serif editorial titles, bundled OFL Ethiopic title font, and platform sans-serif body text.
- */
+/** Cinema Signature. Semantic roles shared by the viewer and creator surfaces. */
 internal data class AddisPalette(
     val isDark: Boolean,
     val background: Color, val surface: Color, val elevated: Color,
@@ -49,24 +46,24 @@ internal data class AddisPalette(
 internal object AddisPalettes {
     val Dark = AddisPalette(
         isDark = true,
-        background = Color(0xFF101318), surface = Color(0xFF232933),
-        elevated = Color(0xFF333A45), navigation = Color(0xFF1A1F27),
-        selected = Color(0xFF394555),
-        textPrimary = Color(0xFFF6F2EA), textSecondary = Color(0xFFE2E8F0),
-        textMuted = Color(0xFFB6C3D5), accent = Color(0xFFD6E2F4),
-        onAccent = Color(0xFF101318), border = Color(0xFF8996AA),
-        posterPlaceholder = Color(0xFF232933), playerBackground = Color(0xFF08080C),
+        background = Color(0xFF090A0D), surface = Color(0xFF15171C),
+        elevated = Color(0xFF202329), navigation = Color(0xFF0C0D10),
+        selected = Color(0xFF392029),
+        textPrimary = Color(0xFFF7F7F8), textSecondary = Color(0xFFB7BBC5),
+        textMuted = Color(0xFFA5AAB7), accent = Color(0xFFFFADB1),
+        onAccent = Color(0xFF090A0D), border = Color(0xFF8996AA),
+        posterPlaceholder = Color(0xFF15171C), playerBackground = Color(0xFF08080C),
         success = Color(0xFF81D8AA), warning = Color(0xFFFFCF77),
         error = Color(0xFFFFB4AB), info = Color(0xFFABC9FF),
         scrim = Color(0xCC08080C)
     )
     val Light = AddisPalette(
         isDark = false,
-        background = Color(0xFFF2F4F7), surface = Color(0xFFE6E9ED),
-        elevated = Color(0xFFDDE2E9), navigation = Color(0xFFEBEEF3),
-        selected = Color(0xFFD7DEE7),
-        textPrimary = Color(0xFF17201D), textSecondary = Color(0xFF34413D),
-        textMuted = Color(0xFF465365), accent = Color(0xFF44546C),
+        background = Color(0xFFFAFAFC), surface = Color(0xFFFFFFFF),
+        elevated = Color(0xFFF0F1F5), navigation = Color(0xFFFFFFFF),
+        selected = Color(0xFFFFE9EC),
+        textPrimary = Color(0xFF15171C), textSecondary = Color(0xFF424652),
+        textMuted = Color(0xFF545968), accent = Color(0xFFAA1426),
         onAccent = Color(0xFFFFFFFF), border = Color(0xFF65758A),
         posterPlaceholder = Color(0xFFDCE2EA), playerBackground = Color(0xFF08080C),
         success = Color(0xFF13653D), warning = Color(0xFF805400),
@@ -115,9 +112,9 @@ internal object AddisColors {
 
 /** A permanent dark video layer: light app mode must not make player labels unreadable. */
 internal object AddisCinema {
-    val accent = Color(0xFFD6E2F4)
-    val text = Color(0xFFF6F2EA)
-    val muted = Color(0xFFB6C3D5)
+    val accent = Color(0xFFFFADB1)
+    val text = Color(0xFFF7F7F8)
+    val muted = Color(0xFFA5AAB7)
     val playerBackground = Color(0xFF08080C)
 }
 
@@ -136,9 +133,9 @@ internal object AddisSpacing {
 internal object AddisRadius {
     val small: Dp = 8.dp
     val medium: Dp = 12.dp
-    val large: Dp = 18.dp
-    val card: Dp = 26.dp
-    val sheet: Dp = 32.dp
+    val large: Dp = 16.dp
+    val card: Dp = 16.dp
+    val sheet: Dp = 20.dp
 }
 
 internal object AddisIcons {
@@ -148,19 +145,19 @@ internal object AddisIcons {
     val empty: Dp = 48.dp
 }
 
-/** Sakinah signature editorial serif and platform sans-serif, with Ethiopic fallback. */
+/** Editorial serif and platform sans-serif, with Ethiopic fallback. */
 internal object AddisType {
     private val family = FontFamily.SansSerif
     val display = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
+        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
         fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.sp
     )
     val headline = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
-        fontSize = 25.sp, lineHeight = 32.sp, letterSpacing = 0.sp
+        fontFamily = family, fontWeight = FontWeight.Bold,
+        fontSize = 24.sp, lineHeight = 32.sp, letterSpacing = (-0.45).sp
     )
     val title = TextStyle(
-        fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
+        fontFamily = family, fontWeight = FontWeight.Bold,
         fontSize = 22.sp, lineHeight = 29.sp, letterSpacing = 0.sp
     )
     val subtitle = TextStyle(
@@ -280,17 +277,14 @@ internal object AddisScript {
 }
 
 internal object AddisMotion {
-    const val quickMs = 140
+    const val quickMs = 120
     const val standardMs = 220
     const val slowMs = 300
 
     fun duration(defaultMs: Int, reduced: Boolean): Int = if (reduced) 0 else defaultMs
     @Composable
     fun isReduced(): Boolean {
-        val context = LocalContext.current
-        return remember(context) {
-            Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
-        }
+        return Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
     }
 }
 

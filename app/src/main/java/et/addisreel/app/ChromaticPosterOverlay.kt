@@ -36,14 +36,14 @@ internal fun ChromaticPosterOverlay(palette:Pair<Int,Int>,modifier:Modifier=Modi
     val secondary=Color(palette.second)
     Box(modifier.drawWithCache{
         val horizontal=Brush.horizontalGradient(
-            0f to primary.copy(alpha=if(hero).72f else .25f),
+            0f to primary.copy(alpha=if(hero).20f else .25f),
             .50f to Color.Transparent,
-            1f to secondary.copy(alpha=if(hero).35f else .25f)
+            1f to secondary.copy(alpha=if(hero).14f else .25f)
         )
         val vertical=Brush.verticalGradient(
             0f to Color.Transparent,
             .38f to Color.Transparent,
-            .70f to primary.copy(alpha=if(hero).83f else .50f),
+            .70f to primary.copy(alpha=if(hero).66f else .50f),
             1f to secondary.copy(alpha=.98f)
         )
         onDrawBehind{drawRect(horizontal);drawRect(vertical)}

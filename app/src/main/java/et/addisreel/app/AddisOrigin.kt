@@ -158,14 +158,14 @@ private val originAmharic=OriginCopy(
                     TextButton(onClick={language=if(language=="am")"en" else "am";prefs.edit().putString("language",language).apply()}){
                         Text(if(language=="am")"EN" else "አማ",color=Color.White)
                     }
-                    TextButton(onClick={enterGuest()}){Text(copy.skip,color=Color.White)}
+                    TextButton(onClick={enterGuest()}){Text(copy.guest,color=Color.White)}
                 }
                 HorizontalPager(state=pager,modifier=Modifier.weight(1f).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){page->
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=8.dp,vertical=12.dp),
                         horizontalAlignment=Alignment.CenterHorizontally){
                         OriginChapterArt(page,Modifier.fillMaxWidth().heightIn(max=210.dp).aspectRatio(1.5f))
                         Spacer(Modifier.height(18.dp))
-                        Text("0"+(page+1)+" / 05",color=OriginRed,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
+                        Text("0"+(page+1)+" / 05",color=OriginCinemaAccent,fontSize=12.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.height(10.dp))
                         Text(copy.titles[page],color=Color.White,fontSize=30.sp,lineHeight=36.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
@@ -187,18 +187,25 @@ private val originAmharic=OriginCopy(
                         if(pager.currentPage==OriginPolicy.CHAPTERS-1)accountMode="create"
                         else scope.launch{if(reduced)pager.scrollToPage(OriginPolicy.next(pager.currentPage)) else pager.animateScrollToPage(OriginPolicy.next(pager.currentPage))}
                     },modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(15.dp),
-                        colors=ButtonDefaults.buttonColors(containerColor=OriginRed,contentColor=Color.White)){
+                        colors=ButtonDefaults.buttonColors(containerColor=OriginActionRed,contentColor=Color.White)){
                         Text(if(pager.currentPage==OriginPolicy.CHAPTERS-1)if(language=="am")"አካውንት ይፍጠሩ" else "Create account" else copy.next,fontWeight=FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp));Icon(Icons.Outlined.ArrowForward,null,modifier=Modifier.size(18.dp))
                     }
                 }
-                if(pager.currentPage==OriginPolicy.CHAPTERS-1){
+                if(pager.currentPage==0){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                        TextButton(onClick={accountMode="create"},modifier=Modifier.weight(1f)){
+                            Text(if(language=="am")"አካውንት ይፍጠሩ" else "Create account",color=Color.White,textAlign=TextAlign.Center)
+                        }
+                        TextButton(onClick={accountMode="signin"},modifier=Modifier.weight(1f)){
+                            Text(if(language=="am")"ይግቡ" else "Sign in",color=Color.White)
+                        }
+                    }
+                }else if(pager.currentPage==OriginPolicy.CHAPTERS-1){
                     OutlinedButton(onClick={accountMode="signin"},modifier=Modifier.fillMaxWidth().padding(top=8.dp).heightIn(min=48.dp),shape=RoundedCornerShape(15.dp)){
                         Text(if(language=="am")"ይግቡ" else "Sign in",color=Color.White)
                     }
-                    TextButton(onClick={enterGuest()},modifier=Modifier.fillMaxWidth()){
-                        Text(copy.guest,color=Color.White.copy(alpha=.85f))
-                    }
+
                 }
             }
         }
@@ -223,8 +230,9 @@ private val originAmharic=OriginCopy(
                 BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=14.dp,vertical=4.dp)){
                     val density=androidx.compose.ui.platform.LocalDensity.current
                     val keyboardOpen=WindowInsets.ime.getBottom(density)>0
-                    val tight=keyboardOpen||maxHeight<640.dp
-                    Column(Modifier.align(Alignment.TopCenter).widthIn(max=460.dp).fillMaxWidth(),
+                    val tight=keyboardOpen||maxHeight<680.dp||density.fontScale>1.15f
+                    Column(Modifier.align(Alignment.TopCenter).widthIn(max=460.dp).fillMaxWidth()
+                        .verticalScroll(rememberScrollState()).graphicsLayer{alpha=reveal.value},
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(tight)4.dp else 8.dp)){
                         if(!keyboardOpen)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(Icons.Outlined.ArrowBack,"Back",tint=Color.White)}

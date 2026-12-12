@@ -16,7 +16,7 @@ internal val OriginCinemaAccent=Color(0xFFFF9398)
 @Composable internal fun originAccent():Color=if(AddisColors.current.isDark)OriginCinemaAccent else OriginActionRed
 @Composable internal fun originPanelBrush():Brush {
     val p=AddisColors.current
-    return Brush.linearGradient(if(p.isDark)listOf(Color(0xFF2B232D),Color(0xFF22232D),Color(0xFF1B2631)) else listOf(Color(0xFFF9E9EC),p.surface,p.elevated))
+    return Brush.linearGradient(if(p.isDark)listOf(Color(0xFF361D25),Color(0xFF1C1921),Color(0xFF15171C)) else listOf(Color(0xFFF9E9EC),p.surface,p.elevated))
 }
 @Composable internal fun OriginSectionHeading(title:String,subtitle:String){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){

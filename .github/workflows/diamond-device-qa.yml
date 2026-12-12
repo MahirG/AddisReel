@@ -1,7 +1,7 @@
-name: Cinema Diamond device QA
+name: Cinema Signature device QA
 on:
   push:
-    branches: ['feature/addisreel-v980-cinema-diamond']
+    branches: ['feature/addisreel-v980-cinema-diamond', 'feature/addisreel-v1200-cinema-signature']
     paths: ['app/**', '.github/workflows/diamond-device-qa.yml', '.github/scripts/diamond-device-qa.py']
   workflow_dispatch:
 permissions:

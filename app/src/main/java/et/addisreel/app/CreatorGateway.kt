@@ -130,7 +130,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                             "guest"->{CreatorHero();CreatorHeading("Your stories belong on screen.","Sign in or create your free account to begin your private creator application.");CreatorBenefit(Icons.Outlined.Shield,"Verified access","Protect your creator identity")}
                             "loading"->{Spacer(Modifier.height(32.dp));Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){Box(Modifier.size(82.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.fillMaxSize(),color=CreatorCrimson,strokeWidth=2.dp);OriginRibbon(Modifier.size(48.dp),1f)}};CreatorHeading("Opening Creator Studio","Checking your secure account…")}
                             "unavailable"->{CreatorStatusArt(Icons.Outlined.CloudOff,palette.warning);CreatorHeading("Connection interrupted","We couldn't check your creator status. Your application remains private.")}
-                            "step-0"->{CreatorHero();CreatorHeading("Become a Creator.","Your talent. Your identity. Your premiere.");Text("A private workspace for independent filmmakers and production studios.",style=AddisType.description,color=palette.textSecondary)
+                            "step-0"->{CreatorHero();CreatorHeading("Become a creator","Your talent. Your identity. Your premiere.");Text("A private workspace for independent filmmakers and production studios.",style=AddisType.description,color=palette.textSecondary)
                                 CreatorBenefit(Icons.Outlined.Movie,"Manage productions","Create and organize your episodes")
                                 CreatorBenefit(Icons.Outlined.CloudUpload,"Upload with confidence","Track private uploads and encoding")
                                 CreatorBenefit(Icons.Outlined.DateRange,"Plan your premiere","Request a release after approval")
@@ -192,7 +192,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                 HorizontalDivider(color=palette.border.copy(alpha=.18f))
                 // Reserve the action rail outside the scrolling form; lift it well above
                 // system navigation and the viewer dock, with less extra space while typing.
-                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=if(keyboardOpen)12.dp else 36.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=if(keyboardOpen)8.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     when(status){
                         "not_applied"->{
                             CreatorPrimary(if(step==0)"Start application" else if(step==4)"Submit for verification" else "Continue",valid&&!busy,busy){
@@ -230,14 +230,14 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     }
 }
 @Composable private fun CreatorHero(){
-    Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.linearGradient(listOf(Color(0xFF161B23),Color(0xFF303745),Color(0xFF351820))),RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.linearGradient(listOf(Color(0xFF15171C),Color(0xFF231A21),Color(0xFF501925))),RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center){
         Canvas(Modifier.matchParentSize()){
             val w=size.width;val h=size.height
             for(i in 1..4)drawCircle(Color.White.copy(alpha=.05f),radius=w*(.18f+i*.09f),center=androidx.compose.ui.geometry.Offset(w*.78f,h*.5f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         }
         Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
             OriginRibbon(Modifier.size(70.dp),1f)
-            Text("C R E A T O R   P L A T I N U M",style=AddisType.metadata,color=Color(0xFFF6F2EA))
+            Text("CREATOR STUDIO",style=AddisType.metadata,color=Color(0xFFF6F2EA))
         }
     }
 }

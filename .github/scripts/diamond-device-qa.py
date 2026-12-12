@@ -56,7 +56,7 @@ def tap(label):
     x1,y1,x2,y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
     adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
     time.sleep(1)
-    capture("nav-" + label.lower().replace(" ", "-"))
+    capture(("compact-" if timings and timings[-1]["case"]=="compact" else "")+"nav-" + label.lower().replace(" ", "-"))
 
 try:
     adb("install", "-r", APK)
@@ -80,18 +80,28 @@ try:
     capture("returning-home")
     for tab in ("Discover", "My List", "Profile", "Home"):
         tap(tab)
+    for width, height, theme in [(412,892,"no"),(360,800,"yes")]:
+        adb("shell", "wm", "size", f"{width}x{height}")
+        adb("shell", "wm", "density", "160")
+        adb("shell", "cmd", "uimode", "night",theme)
+        launch(f"home-{width}")
+        wait_node("Home")
+        time.sleep(2)
+        capture(f"home-{width}")
     adb("shell", "wm", "size", "320x720")
     adb("shell", "wm", "density", "160")
     adb("shell", "settings", "put", "system", "font_scale", "1.5")
     launch("compact")
     wait_node("Home")
     capture("compact-large-text")
+    for tab in ("Profile","My List","Discover","Home"):
+        tap(tab)
     crash = adb("logcat", "-d", "-b", "crash")
     (OUT / "crash-log.txt").write_text(crash)
     assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
 finally:
     (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
-    for args in [("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
+    for args in [("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
         try:
             adb(*args)
         except Exception:

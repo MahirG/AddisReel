@@ -74,13 +74,13 @@ import androidx.compose.ui.unit.sp
                     val name=stringResource(res)
                     val active=route==index
                     val source=remember{MutableInteractionSource()}
-                    Box(Modifier.weight(1f).height(52.dp)
+                    Box(Modifier.weight(1f).height(56.dp)
                         .semantics{contentDescription=name}
                         .selectable(selected=active,interactionSource=source,indication=LocalIndication.current,
                             onClick={onNavigate(index)},role=Role.Tab),
                         contentAlignment=Alignment.Center){
                         Icon(painter=painterResource(if(active)selected[index] else inactive[index]),contentDescription=null,
-                            tint=if(active)brand else p.textPrimary,
+                            tint=if(active)brand else p.textSecondary,
                             modifier=Modifier.size(26.dp).then(rememberCinemaPress(source)))
                     }
                 }
@@ -114,23 +114,26 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
-    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={},onAdminAccess:()->Unit={}
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={},onAdminAccess:()->Unit={},onMenuChanged:(Boolean)->Unit={}
 ){
     var menu by remember{mutableStateOf(false)}
+    val notify by rememberUpdatedState(onMenuChanged)
+    LaunchedEffect(menu){notify(menu)}
+    DisposableEffect(Unit){onDispose{notify(false)}}
     val context=LocalContext.current
     val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull().orEmpty()}
     val p=AddisColors.current
     val brandRed=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
     Row(Modifier.fillMaxWidth().background(p.background)
-        .padding(start=12.dp,end=4.dp).heightIn(min=48.dp),
+        .padding(start=12.dp,end=4.dp).heightIn(min=56.dp),
         verticalAlignment=Alignment.CenterVertically){
-        TitaniumArrivalMark(Modifier.size(28.dp))
+        TitaniumArrivalMark(Modifier.size(32.dp))
         Spacer(Modifier.width(5.dp))
         Column(Modifier.weight(1f)){
             Text(buildAnnotatedString{
                 append("Addis")
                 withStyle(SpanStyle(color=brandRed)){append("Reel")}
-            },fontSize=19.sp,fontWeight=FontWeight.Bold,color=p.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            },letterSpacing=(-.65).sp,fontSize=21.sp,fontWeight=FontWeight.Bold,color=p.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         AddisIconAction(onClick=onSearch,modifier=Modifier.size(48.dp)){
             Icon(painterResource(if(searching)R.drawable.header_signature_close else R.drawable.nav_signature_search),

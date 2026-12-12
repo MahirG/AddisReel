@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package et.addisreel.app
 
 import androidx.compose.foundation.layout.*
@@ -29,6 +30,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
+import androidx.compose.ui.composed
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.text.KeyboardActions
@@ -43,6 +51,13 @@ import kotlinx.coroutines.launch
     var firstName by remember{mutableStateOf("")}
     var lastName by remember{mutableStateOf("")}
     var username by remember{mutableStateOf("")}
+    var customName by remember{mutableStateOf(false)}
+    val suggestionSeed=remember{"reel"+kotlin.random.Random.nextInt(10000,100000)}
+    LaunchedEffect(firstName,lastName,mode){
+        if(mode=="create"&&!customName&&firstName.isNotBlank()){
+            username=SignaturePolicy.suggestion(firstName,lastName,suggestionSeed)
+        }
+    }
     var phone by remember{mutableStateOf("")}
     var optionalDetails by remember{mutableStateOf(false)}
     var privacyDetails by remember{mutableStateOf(false)}
@@ -95,14 +110,25 @@ import kotlinx.coroutines.launch
     if(optionalDetails)AlertDialog(onDismissRequest={optionalDetails=false},title={Text("Optional phone number")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){OutlinedTextField(value=phone,onValueChange={phone=it.take(24)},label={Text("Phone number")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),isError=phone.isNotBlank()&&IdentityRegistrationPolicy.normalizedPhone(phone)==null,modifier=Modifier.fillMaxWidth());Text("Not used for sign-in.",style=AddisType.caption)}},confirmButton={TextButton(enabled=IdentityRegistrationPolicy.normalizedPhone(phone)!=null,onClick={optionalDetails=false}){Text("Done")}},dismissButton={TextButton(onClick={phone="";optionalDetails=false}){Text("Skip")}})
     if(privacyDetails)AlertDialog(onDismissRequest={privacyDetails=false},title={Text("Account privacy")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Your email verifies your account. Your name, username and optional contact number are saved in your profile. Viewing history and saved stories may sync when connected. Phone numbers are not verified or used for login.",style=AddisType.description);Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=marketing,onCheckedChange={marketing=it});Text("News and offers (optional)",style=AddisType.caption)}}},confirmButton={TextButton(onClick={privacyDetails=false;acknowledged=true}){Text("I understand")}},dismissButton={TextButton(onClick={privacyDetails=false}){Text("Close")}})
     if(busy||checking)AccountBrandProgress(if(checking)"Checking your account…" else busyLabel)
-    Surface(color=Color(0xD9101318),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth(),border=androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(alpha=.10f))){
+    Surface(color=AddisColors.background.copy(alpha=.90f),shape=RoundedCornerShape(AddisRadius.card),modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(horizontal=if(tight)10.dp else 14.dp,vertical=if(tight)6.dp else 12.dp),verticalArrangement=Arrangement.spacedBy(if(tight)4.dp else 8.dp)){
-            if(!keyboardOpen)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Icon(Icons.Outlined.PersonOutline,null,tint=red,modifier=Modifier.size(26.dp))
-                Column(Modifier.weight(1f)){
-                    Text(if(signedIn)"Your account" else if(mode=="create")"Create your account" else "Welcome back",style=AddisType.subtitle,color=AddisColors.textPrimary)
-                    if(!tight)Text(if(ownerAuthorized)"Authorized Studio account" else viewerEmail?:"Keep your stories and progress with you.",style=AddisType.caption,color=AddisColors.textSecondary)
+            if(!keyboardOpen){
+                val heading=when {
+                    signedIn -> "Your account"
+                    verified!=null -> "Set your password"
+                    challenge!=null -> "Check your email"
+                    recovery -> "Recover your account"
+                    mode=="create" -> "Create your account"
+                    else -> "Welcome back"
                 }
+                Text(heading,style=if(tight)AddisType.subtitle else AddisType.headline,color=AddisColors.textPrimary)
+                if(!tight&&challenge==null)Text(when {
+                    ownerAuthorized -> "Studio account"
+                    signedIn -> viewerEmail.orEmpty()
+                    recovery -> "We’ll send a code to your account email."
+                    mode=="create" -> "Your cinema name appears on comments."
+                    else -> "Sign in to sync your library and progress."
+                },style=AddisType.caption,color=AddisColors.textSecondary)
             }
             if(signedIn){
                 Button(enabled=!busy&&!checking&&!pendingSignOut,onClick=onAuthenticated,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Continue")}
@@ -115,8 +141,8 @@ import kotlinx.coroutines.launch
                 if(!keyboardOpen&&challenge==null)Row(Modifier.fillMaxWidth().clip(controlShape).background(Color(0xFF20222C)).selectableGroup().padding(2.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     listOf("signin" to "Sign in","create" to "Create account").forEach{(key,label)->
                         val selected=mode==key
-                        Box(Modifier.weight(1f).heightIn(min=44.dp).clip(RoundedCornerShape(11.dp))
-                            .background(if(selected)Color(0xFFC91D2B) else Color.Transparent)
+                        Box(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(11.dp))
+                            .background(if(selected)Color(0xFF393941) else Color.Transparent)
                             .selectable(selected=selected,enabled=!busy&&!checking,role=Role.Tab,onClick={mode=key;message="";messageError=false;password="";confirmation="";recovery=false;clearChallenge()})
                             .padding(horizontal=5.dp,vertical=5.dp),contentAlignment=Alignment.Center){
                             Text(label,style=AddisType.action,color=if(selected)Color.White else AddisColors.textSecondary,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -125,7 +151,7 @@ import kotlinx.coroutines.launch
                 }
                 if(mode=="create"){
                     val step=if(challenge==null)1 else if(verified==null)2 else 3
-                    if(!keyboardOpen)Text("Step $step of 3",style=AddisType.caption,color=Color(0xFFFF9398),fontWeight=FontWeight.SemiBold)
+                    if(!keyboardOpen)Text("$step of 3  ·  "+when(step){1->"Profile";2->"Email verification";else->"Password"},style=AddisType.caption,color=Color(0xFFFF9398),fontWeight=FontWeight.SemiBold)
                     if(!keyboardOpen)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                         repeat(3){index->Box(Modifier.weight(1f).height(3.dp).background(if(index<step)red else Color(0xFF393941),RoundedCornerShape(3.dp)))}
                     }
@@ -134,34 +160,35 @@ import kotlinx.coroutines.launch
                             CompactAccountField(firstName,{firstName=it.take(60)},"First name",Modifier.weight(1f),!busy)
                             CompactAccountField(lastName,{lastName=it.take(60)},"Last name",Modifier.weight(1f),!busy)
                         }
-                        CompactAccountField(username,{username=IdentityRegistrationPolicy.cleanUsername(it)},"Username · ${username.length}/10",Modifier.fillMaxWidth(),!busy,KeyboardOptions(keyboardType=KeyboardType.Ascii,autoCorrectEnabled=false))
-                        if(!keyboardOpen)Text("Username: letters and numbers only",style=AddisType.caption,color=AddisColors.textSecondary)
-                        if(!keyboardOpen&&!tight)TextButton(enabled=!busy,onClick={optionalDetails=true},contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)){Text(if(phone.isBlank())"Add phone (optional)" else "Edit phone (optional)",style=AddisType.caption)}
+                        CompactAccountField(username,{customName=true;username=IdentityRegistrationPolicy.cleanUsername(it)},"Cinema name · ${username.length}/10",Modifier.fillMaxWidth(),!busy,KeyboardOptions(keyboardType=KeyboardType.Ascii,autoCorrectEnabled=false))
+                        if(!keyboardOpen&&!tight)Text("Use up to 10 English letters or digits.",style=AddisType.caption,color=AddisColors.textSecondary)
+                        if(!keyboardOpen)TextButton(enabled=!busy,onClick={optionalDetails=true},contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)){Text(if(phone.isBlank())"Add phone (optional)" else "Edit phone (optional)",style=AddisType.caption)}
                     }
                 }
                 if(challenge==null){
-                CompactAccountField(email,{email=it.take(254);message="";password="";clearChallenge()},"Email",Modifier.fillMaxWidth(),!busy,KeyboardOptions(keyboardType=KeyboardType.Email))
+                CompactAccountField(email,{email=it.take(254);message="";clearChallenge()},"Email",Modifier.fillMaxWidth().accountFill(AutofillType.EmailAddress,!busy){email=it.take(254);message="";clearChallenge()},!busy,KeyboardOptions(keyboardType=KeyboardType.Email))
                 }else if(!keyboardOpen)Text(email.trim(),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if(OwnerSession.isOwnerEmail(email)){
                     if(mode=="create")Text("Use your existing account to sign in.",style=AddisType.caption,color=AddisColors.textSecondary)
                     else{
-                        OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword)Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword)"Hide password" else "Show password")}},visualTransformation=if(showPassword)VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth().accountFill(AutofillType.Password,!busy){password=it.take(128)},shape=controlShape,colors=fieldColors)
                         Button(enabled=!busy&&!checking&&password.length>=12,onClick={action{
                             try{val ok=OwnerSession.signIn(email,password)&&OwnerSession.authorized();onOwnerChanged(ok);message=if(ok)"Signed in." else "Sign-in failed. Check your credentials.";if(ok)onAuthenticated()}finally{password=""}
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Sign in")}
                     }
                 }else if(challenge==null){
                     if(mode=="signin"&&!recovery){
-                        OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword)Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword)"Hide password" else "Show password")}},visualTransformation=if(showPassword)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
+                        OutlinedTextField(value=password,onValueChange={password=it.take(128)},label={Text("Password")},singleLine=true,enabled=!busy,leadingIcon={Icon(Icons.Outlined.Lock,null)},trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword)Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword)"Hide password" else "Show password")}},visualTransformation=if(showPassword)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth().accountFill(AutofillType.Password,!busy){password=it.take(128)},shape=controlShape,colors=fieldColors)
                         Button(enabled=!busy&&!checking&&IdentityRegistrationPolicy.validEmail(email)&&password.isNotBlank(),onClick={action("Signing you in…"){
                             val reply=EmailAccountApi.passwordSignIn(context,email,password)
                             if(reply.status==200){password="";onViewerChanged();onAuthenticated()}
                             else{messageError=true;restoreSession=reply.body.optString("code")=="session_pending";message=reply.body.optString("error").ifBlank{"Sign-in unavailable. Try again."}}
                         }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Sign in")}
-                        TextButton(onClick={recovery=true;password="";message=""},enabled=!busy){Text("Forgot or never set a password?")}
+                        TextButton(onClick={recovery=true;password="";message=""},enabled=!busy){Text("Forgot password?")}
                     }else{
 
-                        if(!keyboardOpen&&!tight)Text("Verify your email once, then set a password.",style=AddisType.caption,color=AddisColors.textSecondary)
+                        if(email.isNotBlank()&&!IdentityRegistrationPolicy.validEmail(email)&&!keyboardOpen)
+                            Text("Enter a complete email address.",style=AddisType.caption,color=AddisColors.error)
                         Button(enabled=!busy&&!checking&&seconds==0&&(if(mode=="create")IdentityRegistrationPolicy.validRegistration(firstName,lastName,username,email,phone) else IdentityRegistrationPolicy.validEmail(email)),onClick={action("Sending verification code…"){
                             val reply=EmailAccountApi.start(email,mode=="create",if(mode=="create")firstName else "")
                             val id=reply.body.optString("challengeId")
@@ -172,7 +199,7 @@ import kotlinx.coroutines.launch
                     }
                 }else{
                     if(verified==null){
-                        if(!keyboardOpen)Text("Verify your email",style=AddisType.subtitle,color=AddisColors.textPrimary)
+                        
                         OutlinedTextField(value=code,onValueChange={val cleaned=IdentityRegistrationPolicy.normalizeOtp(it);code=cleaned;messageError=it.isNotBlank()&&cleaned.isEmpty();message=if(messageError)"Paste only the code from the latest email." else ""},label={Text("Email verification code")},singleLine=true,enabled=!busy,isError=messageError,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth(),shape=controlShape,colors=fieldColors)
                         Button(enabled=!busy&&IdentityRegistrationPolicy.validOtp(code),onClick={action("Verifying your email…"){
                             val reply=EmailAccountApi.verifyCode(context,challenge!!,code)
@@ -228,9 +255,27 @@ import kotlinx.coroutines.launch
         textStyle=AddisType.action.copy(fontSize=14.sp,lineHeight=18.sp,color=AddisColors.textPrimary),cursorBrush=SolidColor(Color(0xFFFF343B)),
         modifier=modifier.onFocusChanged{focused=it.isFocused}.semantics{contentDescription=label},
         decorationBox={inner->
-            Column(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Color(0xFF171922),shape).border(1.dp,if(focused)Color(0xFFFF343B)else Color(0xFF626575),shape).padding(horizontal=10.dp,vertical=5.dp),verticalArrangement=Arrangement.Center){
-                Text(label,fontSize=11.sp,lineHeight=14.sp,color=if(focused)Color(0xFFFF9398)else AddisColors.textSecondary,maxLines=1)
+            Column(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Color(0xFF171922),shape).border(1.dp,if(focused)OriginBrightRed else AddisColors.border,shape).padding(horizontal=10.dp,vertical=5.dp),verticalArrangement=Arrangement.Center){
+                Text(label,fontSize=11.sp,lineHeight=14.sp,color=if(focused)OriginCinemaAccent else AddisColors.textSecondary)
                 Box(Modifier.fillMaxWidth()){inner()}
             }
         })
+}
+
+
+// Compose 1.7 autofill uses nodes. Keep values in memory and unregister off-screen fields.
+private fun Modifier.accountFill(type:AutofillType,enabled:Boolean,fill:(String)->Unit):Modifier=composed {
+    val service=LocalAutofill.current
+    val tree=LocalAutofillTree.current
+    val latest by rememberUpdatedState(fill)
+    val allowed by rememberUpdatedState(enabled)
+    val node=remember(type){AutofillNode(autofillTypes=listOf(type),onFill={if(allowed)latest(it)})}
+    DisposableEffect(tree,node){
+        tree+=node
+        onDispose{tree.children.remove(node.id)}
+    }
+    this.onGloballyPositioned{node.boundingBox=it.boundsInWindow()}.onFocusChanged{
+        if(it.isFocused && enabled && node.boundingBox!=null)service?.requestAutofillForNode(node)
+        else service?.cancelAutofillForNode(node)
+    }
 }

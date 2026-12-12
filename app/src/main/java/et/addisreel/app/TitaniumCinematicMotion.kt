@@ -42,8 +42,8 @@ import kotlinx.coroutines.launch
 internal object TitaniumMotionSpec {
     val easing = CubicBezierEasing(.22f,.8f,.25f,1f)
     const val pageMs=190
-    const val pressMs=75
-    const val releaseMs=150
+    const val pressMs=100
+    const val releaseMs=125
     const val pressedScale=.98f
     const val pageStartAlpha=.94f
     const val pageOffsetDp=3f

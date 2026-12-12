@@ -6,14 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppDesignSystemTest {
-    @Test fun lunarTitaniumReferenceTokensRemainExact() {
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF101318), AddisPalettes.Dark.background)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF232933), AddisPalettes.Dark.surface)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFD6E2F4), AddisPalettes.Dark.accent)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF2F4F7), AddisPalettes.Light.background)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF44546C), AddisPalettes.Light.accent)
-        assertEquals(26f, AddisRadius.card.value, .001f)
-        assertEquals(32f, AddisRadius.sheet.value, .001f)
+    @Test fun signatureRolesMatchBrand() {
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF090A0D), AddisPalettes.Dark.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF15171C), AddisPalettes.Dark.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFADB1), AddisPalettes.Dark.accent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFAFAFC), AddisPalettes.Light.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFAA1426), AddisPalettes.Light.accent)
+        assertEquals(16f, AddisRadius.card.value, .001f)
+        assertEquals(20f, AddisRadius.sheet.value, .001f)
         assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, AddisType.display.fontFamily)
     }
     @Test fun semanticTextMeetsWcagAaInBothThemes() {
@@ -50,7 +50,7 @@ class AppDesignSystemTest {
 
     @Test fun motionPreferenceDoesNotAddUnnecessaryAnimation() {
         assertEquals(0,AddisMotion.duration(AddisMotion.quickMs,true))
-        assertEquals(140,AddisMotion.duration(AddisMotion.quickMs,false))
+        assertEquals(120,AddisMotion.duration(AddisMotion.quickMs,false))
     }
 
     @Test fun designIsNotAnInvertedPalette() {

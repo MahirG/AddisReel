@@ -32,21 +32,21 @@ import androidx.compose.ui.unit.dp
         .border(1.dp,red.copy(alpha=.14f),RoundedCornerShape(18.dp)).padding(if(compact)12.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Surface(onClick={choosingAvatar=true},shape=CircleShape,color=Color.Transparent){
-                CinemaAvatar(avatar,photo,photoRevision,name,Modifier.size(if(compact)44.dp else 56.dp))
+                CinemaAvatar(avatar,photo,photoRevision,name,Modifier.size(if(compact)48.dp else 68.dp))
             }
             Column(Modifier.weight(1f)){
-                Text(name.ifBlank{"Your cinema"},style=AddisScript.style(name,AddisType.subtitle),color=AddisColors.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(if(nameLocked)"Your Cinema · @"+name else if(accountConnected)"Connected library · Local display name" else "Personal collection · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
+                Text(name.ifBlank{"Your cinema"},style=AddisScript.titleStyle(name,if(compact)AddisType.subtitle else AddisType.headline),color=AddisColors.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(if(nameLocked)"Cinema name" else if(accountConnected)"Connected library" else "Guest · On this device",style=AddisType.caption,color=AddisColors.textSecondary)
             }
-            SignatureIconButton(onClick={if(nameLocked)choosingAvatar=true else editing=true},haptic=true){Icon(Icons.Default.Edit,"Edit profile",tint=AddisColors.textSecondary)}
+            SignatureIconButton(onClick={if(nameLocked)choosingAvatar=true else editing=true},haptic=true){Icon(if(nameLocked)Icons.Default.PhotoCamera else Icons.Default.Edit,if(nameLocked)"Change profile picture" else "Edit profile",tint=AddisColors.textPrimary)}
         }
         if(!compact){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Column(Modifier.weight(1f).background(p.surface.copy(alpha=.7f),RoundedCornerShape(12.dp)).padding(10.dp)){
+                Column(Modifier.weight(1f).background(p.surface.copy(alpha=.38f),RoundedCornerShape(12.dp)).padding(10.dp)){
                     Text("${insights.completedEpisodes}",style=AddisType.headline,color=originAccent())
                     Text("Episodes completed",style=AddisType.caption,color=p.textSecondary)
                 }
-                Column(Modifier.weight(1f).background(p.surface.copy(alpha=.7f),RoundedCornerShape(12.dp)).padding(10.dp)){
+                Column(Modifier.weight(1f).background(p.surface.copy(alpha=.38f),RoundedCornerShape(12.dp)).padding(10.dp)){
                     Text(insights.favoriteGenre?:"—",style=AddisType.subtitle,color=p.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text("Favorite genre",style=AddisType.caption,color=p.textSecondary)
                 }
@@ -58,7 +58,12 @@ import androidx.compose.ui.unit.dp
             SignatureLibraryMetric(insights.inProgress,"In progress",Modifier.weight(1f),onContinue)
             SignatureLibraryMetric(insights.completedSeries,"Finished",Modifier.weight(1f),onCompleted)
         }
-        if(!compact)TextButton(onClick=onHistory,modifier=Modifier.align(Alignment.End)){Text("Viewing activity")}
+        if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            TextButton(onClick={if(nameLocked)choosingAvatar=true else editing=true},modifier=Modifier.weight(1f)){
+                Text(if(nameLocked)"Edit picture" else "Edit profile",color=originAccent())
+            }
+            TextButton(onClick=onHistory,modifier=Modifier.weight(1f)){Text("Viewing history",color=p.textPrimary)}
+        }
     }
     if(choosingAvatar)CinemaAvatarPicker(avatar,photo,onAvatar,{choosingAvatar=false})
     if(editing){
@@ -86,7 +91,7 @@ import androidx.compose.ui.unit.dp
     val p=AddisColors.current
     val red=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
     val tabs=listOf("Saved" to "Saved","Continue" to "Continue","History" to "History","Completed" to "Finished")
-    val large=LocalDensity.current.fontScale>=1.3f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340
+    val large=LocalDensity.current.fontScale>=1.2f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340
     Column(Modifier.fillMaxWidth().selectableGroup().background(p.surface,RoundedCornerShape(14.dp)).padding(4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         tabs.chunked(if(large)2 else 4).forEach{group->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){

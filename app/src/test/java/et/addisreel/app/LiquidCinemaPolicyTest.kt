@@ -8,11 +8,11 @@ class LiquidCinemaPolicyTest {
         assertEquals(-1f,LiquidCinemaPolicy.offset(0,3,-.5f,false),.001f)
         assertEquals(1f,LiquidCinemaPolicy.artScale(0f),.001f)
         assertEquals(0f,LiquidCinemaPolicy.artShift(0f),.001f)
-        assertEquals(.12f,LiquidCinemaPolicy.artShift(1f),.001f)
-        assertEquals(1.26f,LiquidCinemaPolicy.artScale(1f),.001f)
+        assertEquals(.055f,LiquidCinemaPolicy.artShift(1f),.001f)
+        assertEquals(1.12f,LiquidCinemaPolicy.artScale(1f),.001f)
         assertTrue((LiquidCinemaPolicy.artScale(1f)-1f)/2f>=kotlin.math.abs(LiquidCinemaPolicy.artShift(1f)))
-        assertEquals(-22f,LiquidCinemaPolicy.textShift(1f),.001f)
-        assertEquals(.945f,LiquidCinemaPolicy.cardScale(1f),.001f)
+        assertEquals(-.016f,LiquidCinemaPolicy.textShift(1f),.001f)
+        assertEquals(.98f,LiquidCinemaPolicy.cardScale(1f),.001f)
     }
     @Test fun soloDragIsResponsiveAndBounded(){
         assertEquals(0f,LiquidCinemaPolicy.soloDrag(0f,20f,0f),.001f)
@@ -25,6 +25,6 @@ class LiquidCinemaPolicyTest {
         assertEquals(-15f,LiquidCinemaPolicy.accumulate(-10f,-5f),.001f)
         assertEquals(5f,LiquidCinemaPolicy.accumulate(-15f,5f),.001f)
         assertTrue(LiquidCinemaPolicy.threshold(1f)<LiquidCinemaPolicy.threshold(-1f))
-        assertEquals(280,LiquidCinemaPolicy.DOCK_MS)
+        assertEquals(220,LiquidCinemaPolicy.DOCK_MS)
     }
 }
