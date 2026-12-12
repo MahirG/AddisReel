@@ -63,87 +63,67 @@ def tap(label):
     time.sleep(1)
     capture(("compact-" if timings and timings[-1]["case"]=="compact" else "")+"nav-" + label.lower().replace(" ", "-"))
 
+def evaluate(label, guest):
+    launch(label)
+    wait_node(guest)
+    tap(guest)
+    wait_node("Home")
+    time.sleep(4)
+    capture(label+"-before")
+    lines=[]
+    for n in range(3):
+        adb("shell","dumpsys","gfxinfo",PKG,"reset")
+        for y1,y2 in ((1070,270),(1080,280),(270,1070),(270,1070)):
+            adb("shell","input","swipe","415",str(y1),"415",str(y2),"450")
+            time.sleep(.65)
+        gfx=adb("shell","dumpsys","gfxinfo",PKG)
+        mem=adb("shell","dumpsys","meminfo",PKG)
+        lines.append([s.strip() for s in (gfx+"\n"+mem).splitlines() if re.match(r"^\s*(Janky frames:|Total frames rendered:|50th percentile:|90th percentile:|95th percentile:|TOTAL PSS:)",s)])
+        (OUT/(label+"-samples.json")).write_text(json.dumps(lines,indent=2))
+        if n==0:
+            capture(label+"-after")
+    print(label,lines)
+
 try:
-    adb("install", "-r", APK)
-    adb("shell", "pm", "clear", PKG)
-    adb("logcat", "-c")
-    # Avoid Android's first-use, full-screen gesture lesson obscuring our immersive intro.
+    adb("logcat","-c")
     adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
+    adb("shell","settings","put","secure","show_ime_with_hard_keyboard","1")
     adb("shell","settings","put","global","heads_up_notifications_enabled","0")
     adb("shell","wm","dismiss-keyguard")
     adb("shell","wm","size","720x1440")
     adb("shell","wm","density","320")
-    launch("fresh")
-    wait_node("Create account")
-    capture("fresh-onboarding")
-    tap("Create account")
-    wait_node("Send verification code")
-    capture("signup")
-    adb("shell","am","force-stop",PKG)
-    adb("uninstall",PKG)
+    adb("shell","cmd","overlay","enable-exclusive","--category","com.android.internal.systemui.navbar.gestural")
+    time.sleep(1)
+    (OUT/"mode.txt").write_text(adb("shell","settings","get","secure","navigation_mode"))
     adb("install","-r","stable/app-release.apk")
-    launch("prior-install")
-    wait_node("Skip")
-    tap("Skip")
-    wait_node("Home")
-    for i in range(3):
-        launch("baseline-"+str(i))
-        wait_node("Home")
-    adb("shell","am","force-stop",PKG)
+    evaluate("baseline","Skip")
+    adb("uninstall",PKG)
     adb("install","-r",APK)
-    launch("upgraded")
-    wait_node("Home")
-    capture("upgrade")
-    if "Movie details" in tree()[0]:
-        tap("Movie details")
-        wait_node("Close story details")
-        capture("story-details")
-        tap("Close story details")
-    for i in range(3):
-        launch("return-" + str(i))
-        wait_node("Home")
-    capture("returning-home")
-    for tab in ("Discover", "My List", "Profile", "Home"):
-        tap(tab)
-    for width, height, theme in [(412,892,"no"),(360,800,"yes")]:
-        adb("shell", "wm", "size", f"{width}x{height}")
-        adb("shell", "wm", "density", "160")
-        adb("shell", "cmd", "uimode", "night",theme)
-        adb("shell","am","force-stop",PKG)
-        launch(f"home-{width}")
-        wait_node("Home")
-        time.sleep(2)
-        capture(f"home-{width}")
-    adb("shell","svc","wifi","disable")
-    adb("shell","svc","data","disable")
-    adb("shell", "wm", "size", "320x720")
-    adb("shell", "wm", "density", "160")
-    adb("shell", "settings", "put", "system", "font_scale", "1.5")
-    launch("compact")
-    wait_node("Home")
-    capture("compact-large-text")
-    for tab in ("Profile","My List","Discover","Home"):
-        tap(tab)
-    adb("shell","svc","wifi","enable")
-    adb("shell","svc","data","enable")
-    time.sleep(8)
-    capture("reconnected")
-    crash = adb("logcat", "-d", "-b", "crash")
-    (OUT / "crash-log.txt").write_text(crash)
-    assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
+    evaluate("candidate","Continue as guest")
+    adb("shell","pm","clear",PKG)
+    adb("shell","wm","size","640x1280")
+    launch("keyboard")
+    tap("Create account")
+    tap("First name")
+    adb("shell","input","text","Fana")
+    time.sleep(.65)
+    tap("Last name")
+    adb("shell","input","text","Studio")
+    time.sleep(.75)
+    capture("editing")
+    ime=adb("shell","dumpsys","input_method")
+    if "mInputShown=true" in ime:
+        adb("shell","input","keyevent","4")
+        time.sleep(.7)
+    capture("after-keyboard")
+    assert "fanast" in tree()[0].lower(), "Cinema name missing"
+    tap("Email")
+    capture("email-keyboard")
+    assert "mInputShown=true" in adb("shell","dumpsys","input_method"), "Soft keyboard not visible"
+    assert not re.search(r"Process:\s*"+re.escape(PKG)+r"[, ]",adb("logcat","-d","-b","crash")), "App crashed"
 except Exception:
     try:
-        (OUT/"failure.xml").write_text(tree()[0])
-        (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p",binary=True))
+        capture("failed-ui")
     except Exception:
         pass
-    print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
-    print(adb("logcat","-d","-b","crash")[-3600:])
     raise
-finally:
-    (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
-    for args in [("shell","svc","wifi","enable"),("shell","svc","data","enable"),("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
-        try:
-            adb(*args)
-        except Exception:
-            pass
