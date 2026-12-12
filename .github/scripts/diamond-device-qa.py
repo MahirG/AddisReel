@@ -1,4 +1,5 @@
 """Debug-only emulator checks; no real accounts, credentials or purchase actions."""
+import base64
 import json
 import pathlib
 import re
@@ -67,9 +68,12 @@ def seed_pref(name, xml):
     seed = OUT / (name+".xml")
     seed.write_text(xml)
     adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
-    subprocess.run(["adb","exec-in","run-as",PKG,"tee","shared_prefs/"+name+".xml"],input=xml.encode(),
-                   stdout=subprocess.DEVNULL,timeout=15,check=True)
-    assert adb("shell","run-as",PKG,"cat","shared_prefs/"+name+".xml").strip()==xml.strip()
+    assert name.replace("_","").isalnum()
+    payload=base64.b64encode(xml.encode()).decode("ascii")
+    # exec-in does not wait for the remote command to finish. Use a synchronous shell.
+    adb("shell",f"run-as {PKG} sh -c 'echo {payload} | base64 -d > shared_prefs/{name}.xml'")
+    stored=adb("shell","run-as",PKG,"cat","shared_prefs/"+name+".xml").strip()
+    assert stored==xml.strip(), (name,len(stored),len(xml),stored[:60])
 
 try:
     adb("install", "-r", APK)
