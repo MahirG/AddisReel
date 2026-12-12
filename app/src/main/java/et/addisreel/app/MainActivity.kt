@@ -319,6 +319,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy(){if(::appLock.isInitialized)appLock.close();super.onDestroy()}
     var infinityPip by mutableStateOf(false)
         private set
+    internal var resumeCinema=false
     private var infinityEligible=false
     fun setInfinityEligible(eligible:Boolean){
         val allowed=eligible&&(!::appLock.isInitialized||!appLock.enabled)
@@ -360,7 +361,7 @@ class MainActivity : ComponentActivity() {
         launchSplash.setOnExitAnimationListener { it.remove() }
         incomingWatch=watchTarget(intent)
         appLock=ViewerAppLock(this){setInfinityEligible(false)}
-        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate(recreated=savedInstanceState!=null) { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } } }
+        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate(watch=incomingWatch!=null,recreated=savedInstanceState!=null) { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
@@ -443,6 +444,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     val pipMode=activity.infinityPip
     val playbackActive=tab==0||miniPlayback
     val fullPlayer=tab==0||pipMode
+    SideEffect { activity.resumeCinema=playbackActive||pipMode }
     fun minimizeCinema(){miniPlayback=miniReady;cinemaMode=false;tab=1}
     fun closeMini(){miniPlayback=false;miniReady=false}
     fun expandMini(){tab=0;cinemaMode=true;miniPlayback=false}

@@ -3,7 +3,7 @@ package et.addisreel.app
 /** Local onboarding state only. No account or authentication claims. */
 internal object OriginPolicy {
     const val CHAPTERS=5
-    const val INTRO_MS=3500
+    const val INTRO_MS=3200
     const val REDUCED_INTRO_MS=0
     const val RETURN_INTRO_THRESHOLD_MS=180_000L
     fun shouldRevealOnReturn(awayMs:Long?, reduced:Boolean):Boolean =

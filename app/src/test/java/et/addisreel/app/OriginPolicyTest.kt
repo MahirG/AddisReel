@@ -7,7 +7,7 @@ class OriginPolicyTest {
         assertFalse(OriginPolicy.shouldIntroduce(true,false))
         assertFalse(OriginPolicy.shouldIntroduce(false,true))
         assertFalse(OriginPolicy.shouldIntroduce(false,false,recreated=true))
-        assertEquals(3500,OriginPolicy.introDuration(false))
+        assertEquals(3200,OriginPolicy.introDuration(false))
         assertEquals(0,OriginPolicy.introDuration(true))
     }
     @Test fun returningIntroRespectsThreeMinuteAbsence(){
@@ -31,6 +31,6 @@ class OriginPolicyTest {
     @Test fun motionPhasesNeverOvershoot(){
         assertEquals(0f,OriginPolicy.progress(10f,600f,1500f),0f)
         assertEquals(.5f,OriginPolicy.progress(1050f,600f,1500f),0f)
-        assertEquals(1f,OriginPolicy.progress(3500f,600f,1500f),0f)
+        assertEquals(1f,OriginPolicy.progress(3200f,600f,1500f),0f)
     }
 }
