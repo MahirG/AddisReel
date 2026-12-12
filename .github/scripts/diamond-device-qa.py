@@ -1,4 +1,5 @@
-"""Signed build emulator checks; no real accounts, credentials or purchase actions."""
+"""Debug-only emulator checks; no real accounts, credentials or purchase actions."""
+import base64
 import json
 import pathlib
 import re
@@ -10,11 +11,11 @@ import xml.etree.ElementTree as ET
 PKG = "et.addisreel.app"
 OUT = pathlib.Path("diamond-qa")
 OUT.mkdir(exist_ok=True)
-APK = "candidate/app-release.apk"
+APK = "debug/app-debug.apk"
 timings = []
 
 def adb(*args, binary=False):
-    return subprocess.check_output(["adb", *args], timeout=90, text=not binary)
+    return subprocess.check_output(["adb", *args], timeout=30, text=not binary)
 
 def launch(label):
     adb("shell", "am", "force-stop", PKG)
@@ -63,77 +64,17 @@ def tap(label):
     time.sleep(1)
     capture(("compact-" if timings and timings[-1]["case"]=="compact" else "")+"nav-" + label.lower().replace(" ", "-"))
 
-def evaluate(label, guest):
-    launch(label)
-    wait_node(guest)
-    tap(guest)
-    wait_node("Home")
-    time.sleep(4)
-    capture(label+"-before")
-    lines=[]
-    for n in range(3):
-        adb("shell","dumpsys","gfxinfo",PKG,"reset")
-        for y1,y2 in ((1070,270),(1080,280),(270,1070),(270,1070)):
-            adb("shell","input","swipe","415",str(y1),"415",str(y2),"450")
-            time.sleep(.65)
-        gfx=adb("shell","dumpsys","gfxinfo",PKG)
-        mem=adb("shell","dumpsys","meminfo",PKG)
-        lines.append([s.strip() for s in (gfx+"\n"+mem).splitlines() if re.match(r"^\s*(Janky frames:|Total frames rendered:|50th percentile:|90th percentile:|95th percentile:|TOTAL PSS:)",s)])
-        (OUT/(label+"-samples.json")).write_text(json.dumps(lines,indent=2))
-        if n==0:
-            capture(label+"-after")
-    print(label,lines)
-
-import sys
-
-def compare():
-    try:
-        adb("logcat","-c")
-        adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
-        adb("shell","settings","put","secure","show_ime_with_hard_keyboard","1")
-        adb("shell","settings","put","global","heads_up_notifications_enabled","0")
-        adb("shell","wm","dismiss-keyguard")
-        adb("shell","wm","size","720x1440")
-        adb("shell","wm","density","320")
-        adb("shell","cmd","overlay","enable-exclusive","--category","com.android.internal.systemui.navbar.gestural")
-        time.sleep(1)
-        (OUT/"mode.txt").write_text(adb("shell","settings","get","secure","navigation_mode"))
-        adb("install","-r","stable/app-release.apk")
-        evaluate("baseline","Skip")
-        adb("uninstall",PKG)
-        adb("install","-r",APK)
-        evaluate("candidate","Continue as guest")
-        adb("shell","pm","clear",PKG)
-        adb("shell","wm","size","640x1280")
-        launch("keyboard")
-        tap("Create account")
-        tap("First name")
-        adb("shell","input","text","Fana")
-        time.sleep(.65)
-        tap("Last name")
-        adb("shell","input","text","Studio")
-        time.sleep(.75)
-        capture("editing")
-        ime=adb("shell","dumpsys","input_method")
-        if "mInputShown=true" in ime:
-            adb("shell","input","keyevent","4")
-            time.sleep(.7)
-        capture("after-keyboard")
-        assert "fanast" in tree()[0].lower(), "Cinema name missing"
-        tap("Email")
-        capture("email-keyboard")
-        assert "mInputShown=true" in adb("shell","dumpsys","input_method"), "Soft keyboard not visible"
-        assert not re.search(r"Process:\s*"+re.escape(PKG)+r"[, ]",adb("logcat","-d","-b","crash")), "App crashed"
-    except Exception:
-        try:
-            capture("failed-ui")
-        except Exception:
-            pass
-        raise
-
-if sys.argv[-1]=="compare":
-    compare()
-    sys.exit(0)
+def seed_pref(name, xml):
+    seed = OUT / (name+".xml")
+    seed.write_text(xml)
+    adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
+    assert name.replace("_","").isalnum()
+    xml="""<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"""+xml+"\n"
+    payload=base64.b64encode(xml.encode()).decode("ascii")
+    # exec-in does not wait for the remote command to finish. Use a synchronous shell.
+    adb("shell",f"run-as {PKG} sh -c 'echo {payload} | base64 -d > shared_prefs/{name}.xml'")
+    stored=adb("shell","run-as",PKG,"cat","shared_prefs/"+name+".xml").strip()
+    assert stored==xml.strip(), (name,len(stored),len(xml),stored[:60])
 
 try:
     adb("install", "-r", APK)
@@ -151,29 +92,30 @@ try:
     tap("Create account")
     wait_node("Send verification code")
     capture("signup")
-    adb("shell","am","force-stop",PKG)
-    adb("uninstall",PKG)
-    adb("install","-r","stable/app-release.apk")
-    launch("prior-install")
-    wait_node("Skip")
-    tap("Skip")
+    # A signed upgrade is tested separately. Isolate the local migration with a 11.1.0 snapshot.
+    tap("Continue as guest")
     wait_node("Home")
-    for i in range(3):
-        launch("baseline-"+str(i))
-        wait_node("Home")
+    capture("initial-home")
     adb("shell","am","force-stop",PKG)
-    adb("install","-r",APK)
-    launch("upgraded")
+    adb("shell","svc","wifi","disable")
+    adb("shell","svc","data","disable")
+    # Synthetic guest-only cache, never written into the app or any remote service.
+    now=int(adb("shell","date","+%s").strip())*1000
+    title="አብረን እናርጅ"
+    rows=json.dumps([dict(id="fixture-one",title=title,genre="Drama",description="Offline QA",episodes=7)],ensure_ascii=False)
+    seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">{title}</string><int name="episode_{title}" value="3"/></map>')
+    seed_pref("addisreel_playback",'<map><long name="position_fixture-one_episode_3" value="16000"/><long name="duration_fixture-one_episode_3" value="61000"/></map>')
+    time.sleep(3)
+    launch("legacy-snapshot")
     wait_node("Home")
-    capture("upgrade")
-    if "Dismiss update panel" in (OUT/"upgrade.xml").read_text():
-        tap("Dismiss update panel")
+    capture("offline-upgrade")
+    prior=adb("shell","run-as",PKG,"cat","shared_prefs/cinema_profile_guest.xml")
+    assert 'position_fixture-one_episode_3' in prior and '16000' in prior, "Previous playback timestamp missing"
     wait_node("Movie details")
-    if "Movie details" in tree()[0]:
-        tap("Movie details")
-        wait_node("Close story details")
-        capture("story-details")
-        tap("Close story details")
+    tap("Movie details")
+    wait_node("Close story details")
+    capture("story-details")
+    tap("Close story details")
     for i in range(3):
         launch("return-" + str(i))
         wait_node("Home")
@@ -185,12 +127,11 @@ try:
         adb("shell", "wm", "density", "160")
         adb("shell", "cmd", "uimode", "night",theme)
         adb("shell","am","force-stop",PKG)
+        seed_pref("addisreel_appearance",'<map><string name="theme">System</string></map>')
         launch(f"home-{width}")
         wait_node("Home")
         time.sleep(2)
         capture(f"home-{width}")
-    adb("shell","svc","wifi","disable")
-    adb("shell","svc","data","disable")
     adb("shell", "wm", "size", "320x720")
     adb("shell", "wm", "density", "160")
     adb("shell", "settings", "put", "system", "font_scale", "1.5")
@@ -213,7 +154,9 @@ except Exception:
     except Exception:
         pass
     print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
-    print(adb("logcat","-d","-b","crash")[-3600:])
+    print(adb("logcat","-d","-b","crash")[-3200:])
+    print([s[:245] for s in adb("logcat","-d","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","*:S").splitlines() if PKG in s and "http" not in s][-16:])
+    print([s[:200] for s in adb("shell","dumpsys","activity","activities").splitlines() if "mResumedActivity" in s or "topResumedActivity" in s])
     raise
 finally:
     (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
