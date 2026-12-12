@@ -23,7 +23,16 @@ jobs:
         run: |
           set -euo pipefail
           FONT=app/src/main/res/font/benaiah_bold.ttf
-          curl --retry 2 --connect-timeout 15 --max-time 90 --fail --silent --show-error --location 'https://www.geezarchive.com/fonts/benaiah_536454528f.ttf' -o "$FONT"
+          mkdir -p "$(dirname "$FONT")"
+          if [ ! -s "$FONT" ]; then
+            for host in geezarchive.com www.geezarchive.com; do
+              if curl --retry 1 --connect-timeout 10 --max-time 45 --fail --silent --show-error --location "https://$host/fonts/benaiah_536454528f.ttf" -o "$FONT" && echo "a7118b786d4a59399cd06691c5e83694c856e59b63a83a988bf8f59f0daf0792  $FONT" | sha256sum -c; then
+                break
+              fi
+              rm -f "$FONT"
+            done
+          fi
+          test -s "$FONT" || { echo '::error::Exact Benaiah resource unavailable to CI. Supply the verified original TTF as a private repository resource after permission confirmation.'; exit 1; }
           echo "a7118b786d4a59399cd06691c5e83694c856e59b63a83a988bf8f59f0daf0792  $FONT" | sha256sum -c
           python3 - <<'PY'
           from pathlib import Path
@@ -31,7 +40,14 @@ jobs:
           s=p.read_text()
           old='R.font.mulat_addis_bold'
           assert s.count(old)==1, 'Unexpected shared typography component'
-          p.write_text(s.replace(old,'R.font.benaiah_bold'))
+          s=s.replace(old,'R.font.benaiah_bold')
+          # The exact uploaded cmap lacks Ge'ez numerals and several extended letters.
+          # Retain the existing system Ethiopic style for any title containing an unsupported Ethiopic character.
+          guard='if (!hasEthiopic(text)) return original'
+          assert s.count(guard)==1
+          ranges='listOf(0x1200..0x1206,0x1208..0x1246,0x124B..0x124B,0x1260..0x1286,0x128B..0x128B,0x1290..0x12AE,0x12B3..0x12B3,0x12B8..0x12BE,0x12C3..0x12C3,0x12C8..0x12CE,0x12D0..0x12D6,0x12D8..0x12EE,0x12F0..0x12F7,0x1300..0x130E,0x1313..0x1313,0x1320..0x1346,0x1348..0x1357,0x1361..0x1366)'
+          s=s.replace(guard,guard+'\n        val covered = '+ranges+'\n        if (text.any { ch -> hasEthiopic(ch.toString()) && covered.none { ch.code in it } }) return original')
+          p.write_text(s)
           PY
       - name: Compile and test private font trial
         shell: bash
