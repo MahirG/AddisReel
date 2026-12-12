@@ -15,7 +15,7 @@ APK = "app/build/outputs/apk/debug/app-debug.apk"
 timings = []
 
 def adb(*args, binary=False):
-    return subprocess.check_output(["adb", *args], timeout=90, text=not binary)
+    return subprocess.check_output(["adb", *args], timeout=30, text=not binary)
 
 def launch(label):
     adb("shell", "am", "force-stop", PKG)
@@ -69,6 +69,7 @@ def seed_pref(name, xml):
     seed.write_text(xml)
     adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
     assert name.replace("_","").isalnum()
+    xml="""<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"""+xml+"\n"
     payload=base64.b64encode(xml.encode()).decode("ascii")
     # exec-in does not wait for the remote command to finish. Use a synchronous shell.
     adb("shell",f"run-as {PKG} sh -c 'echo {payload} | base64 -d > shared_prefs/{name}.xml'")
@@ -91,18 +92,20 @@ try:
     tap("Create account")
     wait_node("Send verification code")
     capture("signup")
-    adb("shell","am","force-stop",PKG)
     # A signed upgrade is tested separately. Isolate the local migration with a 11.1.0 snapshot.
-    adb("shell","pm","clear",PKG)
+    tap("Continue as guest")
+    wait_node("Home")
+    capture("initial-home")
+    adb("shell","am","force-stop",PKG)
     adb("shell","svc","wifi","disable")
     adb("shell","svc","data","disable")
     # Synthetic guest-only cache, never written into the app or any remote service.
-    seed_pref("addisreel_origin_v1",'<map><boolean name="onboarding_complete" value="true"/><boolean name="intro_seen" value="true"/></map>')
     now=int(adb("shell","date","+%s").strip())*1000
     title="አብረን እናርጅ"
     rows=json.dumps([dict(id="fixture-one",title=title,genre="Drama",description="Offline QA",episodes=7)],ensure_ascii=False)
     seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">{title}</string><int name="episode_{title}" value="3"/></map>')
     seed_pref("addisreel_playback",'<map><long name="position_fixture-one_episode_3" value="16000"/><long name="duration_fixture-one_episode_3" value="61000"/></map>')
+    time.sleep(3)
     launch("legacy-snapshot")
     wait_node("Home")
     capture("offline-upgrade")
@@ -151,7 +154,9 @@ except Exception:
     except Exception:
         pass
     print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
-    print(adb("logcat","-d","-b","crash")[-3600:])
+    print(adb("logcat","-d","-b","crash")[-3200:])
+    print([s[:245] for s in adb("logcat","-d","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","*:S").splitlines() if PKG in s and "http" not in s][-16:])
+    print([s[:200] for s in adb("shell","dumpsys","activity","activities").splitlines() if "mResumedActivity" in s or "topResumedActivity" in s])
     raise
 finally:
     (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))

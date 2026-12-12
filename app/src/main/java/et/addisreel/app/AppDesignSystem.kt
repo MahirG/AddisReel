@@ -247,14 +247,12 @@ internal object AddisScript {
     fun letterSpacingSp(base: Float, text: String): Float =
         if (hasEthiopic(text)) 0f else base
 
-    private val titleFamily = FontFamily(
-        androidx.compose.ui.text.font.Font(R.font.mulat_addis_bold, FontWeight.Bold)
-    )
-
     @Composable
     fun titleStyle(text: String, base: TextStyle): TextStyle {
         val original = style(text, base)
         if (!hasEthiopic(text)) return original
+        val titleFamily = LocalTitleFace.current.family ?: return original
+        if (!BenaiahFile.covers(text)) return original
         val minLine = if (base.fontSize == TextUnit.Unspecified) 0f else base.fontSize.value * 1.30f
         return original.copy(
             fontFamily = titleFamily,
@@ -352,7 +350,10 @@ internal fun AddisReelTheme(content: @Composable () -> Unit) {
             }
         }
     }
+    val titleFace = remember { TitleFaceState() }
+    androidx.compose.runtime.LaunchedEffect(titleFace) { titleFace.apply(context) }
     CompositionLocalProvider(
+        LocalTitleFace provides titleFace,
         LocalAddisPalette provides p,
         LocalAddisThemeSelection provides AddisThemeSelection(setting, updateSetting)
     ) {

@@ -43,7 +43,7 @@ internal fun SettingsSignature(
                 "wallet"->WalletSignature(onAccount=onOpenAccount,onReceipts={page="receipts"})
                 "payment"->TitaniumCheckoutPanel(onWallet={page="wallet"},onReceipts={page="receipts"})
                 "receipts"->key(accountRevision){PurchaseHistoryPanel(onAccount=onOpenAccount)}
-                "appearance"->AddisAppearancePicker()
+                "appearance"->{AddisAppearancePicker(); BenaiahPicker()}
                 "update"->InAppUpdatePanel()
                 "notifications"->CinemaNotificationSettings()
                 "privacy"->{
