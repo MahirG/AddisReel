@@ -18,7 +18,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 48768089080
+          run-id: 48967070705
           name: AddisReel-signed-release-apk
           path: stable
       - name: Download signed 12.0.0
