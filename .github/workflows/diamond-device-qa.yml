@@ -1,4 +1,4 @@
-name: AddisReel 12 keyboard and Home comparison
+name: Cinema Signature signed build verification
 on:
   push:
     branches: ['qa/addisreel-12-signed-upgrade']
@@ -8,6 +8,10 @@ permissions:
   actions: read
 jobs:
   device-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [upgrade, compare]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -25,19 +29,19 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 48971083883
+          run-id: 48973101542
           name: AddisReel-signed-release-apk
           path: candidate
       - name: Verify both builds against independently downloaded APK hashes
         run: |
           echo 'b0be520f5a7dcc8095bb81a90e5b90f7dc87bc1c15d47c9b5607167999dd0140  stable/app-release.apk' | sha256sum -c -
-          echo '6884228deef09395d2125064d5517901b5629bc7051b2d8c0a0700f1c0e738ec  candidate/app-release.apk' | sha256sum -c -
+          echo '6618d6bb2236ddb7093622c2fd64dd6775d53838e242f9f39e4050b3beb8b8f5  candidate/app-release.apk' | sha256sum -c -
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Compare Home scrolling and memory, test gestures and keyboard
+      - name: Exercise first launch, returning navigation and compact screens
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -48,12 +52,12 @@ jobs:
           ram-size: 2048M
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 .github/scripts/diamond-device-qa.py
+          script: python3 .github/scripts/diamond-device-qa.py ${{ matrix.suite }}
       - name: Save device evidence and startup timings
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: diamond-device-qa
+          name: diamond-device-qa-${{ matrix.suite }}
           path: diamond-qa/
           if-no-files-found: warn
           retention-days: 7
