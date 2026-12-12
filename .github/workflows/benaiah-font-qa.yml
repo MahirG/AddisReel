@@ -1,0 +1,44 @@
+name: Benaiah typography private QA
+on:
+  push:
+    branches: ['qa/addisreel-benaiah-font']
+    paths: ['.github/workflows/benaiah-font-qa.yml']
+permissions:
+  contents: read
+jobs:
+  font-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Validate exact uploaded-font identity and stage title typography
+        shell: bash
+        run: |
+          set -euo pipefail
+          FONT=app/src/main/res/font/benaiah_bold.ttf
+          curl --retry 2 --connect-timeout 15 --max-time 90 --fail --silent --show-error --location 'https://www.geezarchive.com/fonts/benaiah_536454528f.ttf' -o "$FONT"
+          echo "a7118b786d4a59399cd06691c5e83694c856e59b63a83a988bf8f59f0daf0792  $FONT" | sha256sum -c
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app/src/main/java/et/addisreel/app/AppDesignSystem.kt')
+          s=p.read_text()
+          old='R.font.mulat_addis_bold'
+          assert s.count(old)==1, 'Unexpected shared typography component'
+          p.write_text(s.replace(old,'R.font.benaiah_bold'))
+          PY
+      - name: Compile and test private font trial
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug :app:testDebugUnitTest --no-daemon --console=plain
+      - name: Record trial scope
+        if: success()
+        run: |
+          echo 'Exact font SHA-256 verified; shared Ethiopic title font changed for this private CI run only. No APK published or uploaded. App embedding license and real-device visual acceptance remain pending.' >> "$GITHUB_STEP_SUMMARY"
