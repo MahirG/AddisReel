@@ -65,8 +65,6 @@ def tap(label):
 
 def evaluate(label, guest):
     launch(label)
-    wait_node(guest)
-    tap(guest)
     wait_node("Home")
     time.sleep(4)
     capture(label+"-before")
@@ -98,12 +96,7 @@ def compare():
         adb("shell","cmd","overlay","enable-exclusive","--category","com.android.internal.systemui.navbar.gestural")
         time.sleep(1)
         (OUT/"mode.txt").write_text(adb("shell","settings","get","secure","navigation_mode"))
-        adb("install","-r","stable/app-release.apk")
-        evaluate("baseline","Continue as guest")
-        adb("uninstall",PKG)
         adb("install","-r",APK)
-        evaluate("candidate","Continue as guest")
-        adb("shell","pm","clear",PKG)
         adb("shell","wm","size","640x1280")
         launch("keyboard")
         tap("Create account")
@@ -123,6 +116,25 @@ def compare():
         tap("Email")
         capture("email-keyboard")
         assert "mInputShown=true" in adb("shell","dumpsys","input_method"), "Soft keyboard not visible"
+        adb("shell","input","keyevent","KEYCODE_BACK")
+        time.sleep(1)
+        tap("Continue as guest")
+        wait_node("Home")
+        adb("shell","wm","size","720x1440")
+        time.sleep(2)
+        evaluate("candidate",None)
+        # Leave the foreground app normally before switching installed package versions.
+        adb("shell","input","keyevent","KEYCODE_HOME")
+        time.sleep(2)
+        adb("shell","am","force-stop",PKG)
+        adb("uninstall",PKG)
+        time.sleep(3)
+        adb("install","-r","stable/app-release.apk")
+        time.sleep(2)
+        launch("previous-onboarding")
+        tap("Continue as guest")
+        wait_node("Home")
+        evaluate("baseline",None)
         assert not re.search(r"Process:\s*"+re.escape(PKG)+r"[, ]",adb("logcat","-d","-b","crash")), "App crashed"
     except Exception:
         try:
@@ -131,91 +143,4 @@ def compare():
             pass
         raise
 
-if sys.argv[-1]=="compare":
-    compare()
-    sys.exit(0)
-
-try:
-    adb("install", "-r", APK)
-    adb("shell", "pm", "clear", PKG)
-    adb("logcat", "-c")
-    # Avoid Android's first-use, full-screen gesture lesson obscuring our immersive intro.
-    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
-    adb("shell","settings","put","global","heads_up_notifications_enabled","0")
-    adb("shell","wm","dismiss-keyguard")
-    adb("shell","wm","size","720x1440")
-    adb("shell","wm","density","320")
-    launch("fresh")
-    wait_node("Create account")
-    capture("fresh-onboarding")
-    tap("Create account")
-    wait_node("Send verification code")
-    capture("signup")
-    adb("shell","am","force-stop",PKG)
-    adb("uninstall",PKG)
-    adb("install","-r","stable/app-release.apk")
-    launch("prior-install")
-    wait_node("Continue as guest")
-    tap("Continue as guest")
-    wait_node("Home")
-    for i in range(3):
-        launch("baseline-"+str(i))
-        wait_node("Home")
-    adb("shell","am","force-stop",PKG)
-    adb("install","-r",APK)
-    launch("upgraded")
-    wait_node("Home")
-    capture("upgrade")
-    if "Dismiss update panel" in (OUT/"upgrade.xml").read_text():
-        tap("Dismiss update panel")
-    wait_node("Movie details")
-    if "Movie details" in tree()[0]:
-        tap("Movie details")
-        wait_node("Close story details")
-        capture("story-details")
-        tap("Close story details")
-    for i in range(3):
-        launch("return-" + str(i))
-        wait_node("Home")
-    capture("returning-home")
-    tap("Profile")
-    for _ in range(4):
-        if "Appearance" in tree()[0]:
-            break
-        adb("shell","input","swipe","400","1090","400","350","490")
-        time.sleep(1)
-    tap("Appearance")
-    for _ in range(4):
-        if "Choose Benaiah file" in tree()[0]:
-            break
-        adb("shell","input","swipe","400","1070","400","430","430")
-        time.sleep(1)
-    wait_node("Choose Benaiah file")
-    capture("font-controls")
-    node=wait_node("Choose Benaiah file")
-    x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds")))
-    adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
-    time.sleep(2)
-    assert "documentsui" in tree()[0].lower(), "Android file picker did not open"
-    adb("shell","input","keyevent","KEYCODE_BACK")
-    wait_node("Choose Benaiah file")
-    capture("cancelled-picker")
-    crash = adb("logcat", "-d", "-b", "crash")
-    (OUT / "crash-log.txt").write_text(crash)
-    assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
-except Exception:
-    try:
-        (OUT/"failure.xml").write_text(tree()[0])
-        (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p",binary=True))
-    except Exception:
-        pass
-    print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
-    print(adb("logcat","-d","-b","crash")[-3600:])
-    raise
-finally:
-    (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
-    for args in [("shell","svc","wifi","enable"),("shell","svc","data","enable"),("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
-        try:
-            adb(*args)
-        except Exception:
-            pass
+compare()

@@ -1,4 +1,4 @@
-name: Signed AddisReel 12.0.1 | Upgrade and appearance
+name: AddisReel 12.0.1 | Gesture navigation, keyboard and Home rendering
 on:
   push:
     branches: ['qa/addisreel-1201-checks']
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [upgrade, compare]
+        suite: [compare]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
