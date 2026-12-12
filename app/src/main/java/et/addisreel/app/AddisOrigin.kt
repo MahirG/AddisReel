@@ -238,7 +238,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
     var stoppedAtElapsed by remember{mutableStateOf<Long?>(null)}
     var reveal by remember{mutableStateOf(initialReveal&&OriginPolicy.shouldRevealOnReturn(
         storedBackground.takeIf{it>0L}?.let{System.currentTimeMillis()-it},false))}
-    val elapsed=remember{Animatable(0f)}
+    val elapsed=remember(reveal){Animatable(0f)}
     DisposableEffect(lifecycle,watch){
         val observer=LifecycleEventObserver{_,event->
             when(event){
@@ -267,7 +267,7 @@ internal val LocalOriginPlaybackBlocked=compositionLocalOf{false}
         if(reveal&&foreground){
             prefs.edit().putBoolean("intro_seen",true).apply()
             elapsed.snapTo(0f)
-            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(if(reduced)280 else OriginPolicy.INTRO_MS,easing=LinearEasing))
+            elapsed.animateTo(OriginPolicy.INTRO_MS.toFloat(),tween(OriginPolicy.introDuration(reduced),easing=LinearEasing))
             reveal=false
         }
     }

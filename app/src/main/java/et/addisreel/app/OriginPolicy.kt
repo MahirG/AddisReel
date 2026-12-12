@@ -4,7 +4,7 @@ package et.addisreel.app
 internal object OriginPolicy {
     const val CHAPTERS=5
     const val INTRO_MS=3200
-    const val REDUCED_INTRO_MS=0
+    const val REDUCED_INTRO_MS=280
     const val RETURN_INTRO_THRESHOLD_MS=180_000L
     fun shouldRevealOnReturn(awayMs:Long?, reduced:Boolean):Boolean =
         !reduced && (awayMs==null || awayMs>=RETURN_INTRO_THRESHOLD_MS)

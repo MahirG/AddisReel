@@ -8,7 +8,7 @@ class OriginPolicyTest {
         assertFalse(OriginPolicy.shouldIntroduce(false,true))
         assertFalse(OriginPolicy.shouldIntroduce(false,false,recreated=true))
         assertEquals(3200,OriginPolicy.introDuration(false))
-        assertEquals(0,OriginPolicy.introDuration(true))
+        assertEquals(280,OriginPolicy.introDuration(true))
     }
     @Test fun returningIntroRespectsThreeMinuteAbsence(){
         assertFalse(OriginPolicy.shouldRevealOnReturn(0L,false))

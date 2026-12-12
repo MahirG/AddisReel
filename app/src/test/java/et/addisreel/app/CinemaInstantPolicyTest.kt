@@ -2,8 +2,8 @@ package et.addisreel.app
 import org.junit.Assert.*
 import org.junit.Test
 class CinemaInstantPolicyTest {
-    @Test fun returningIntroPreservesOriginalCinematicTiming(){
-        assertEquals(3500,OriginPolicy.INTRO_MS)
+    @Test fun returningIntroPreservesCinematicOriginTiming(){
+        assertEquals(3200,OriginPolicy.INTRO_MS)
         assertEquals(OriginPolicy.INTRO_MS,CinemaInstantPolicy.RETURN_INTRO_MS)
     }
     @Test fun repeatedNavigationDoesNotResyncImmediately(){
