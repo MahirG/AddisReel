@@ -98,7 +98,13 @@ try:
     def check(label):
         print(label,flush=True)
         assert pid==adb("shell","pidof",PKG).strip(), "process restarted"
-        assert PKG in adb("shell","dumpsys","window").split("mCurrentFocus=")[-1].splitlines()[0]
+        for attempt in range(20):
+            if PKG in adb("shell","dumpsys","window").split("mCurrentFocus=")[-1].splitlines()[0]:
+                break
+            time.sleep(.25)
+        else:
+            raise AssertionError("Window not focused after 5s")
+        assert pid==adb("shell","pidof",PKG).strip(), "process restarted after focus change"
     for i in range(3):
         for x,y in [(605,95),(98,605)]:
             adb("shell","input","swipe",str(x),"555",str(y),"555","210")
