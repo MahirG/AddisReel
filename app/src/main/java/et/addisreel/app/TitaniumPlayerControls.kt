@@ -369,6 +369,7 @@ private fun timeLabel(ms:Long):String {
         val geometry=PrestigePolicy.geometry(maxWidth.value,maxHeight.value,LocalDensity.current.fontScale,showStory)
         val wideShort=geometry.wideShort
         val compact=geometry.compact
+        val roomForCaptions=maxWidth>=350.dp
         val controlVisible=(visible||ended)&&!loading
         val edge=PrestigePolicy.edgeInset.dp
         val density=LocalDensity.current
@@ -462,7 +463,7 @@ private fun timeLabel(ms:Long):String {
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x66050912),Color.Transparent))).onSizeChanged{headerHeightPx=it.height}.padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 SignatureIconButton(onClick=onCinema,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White,modifier=Modifier.size(24.dp))}
                 Spacer(Modifier.weight(1f))
-                if(!compact&&!ended&&maxWidth>=350.dp)SignatureIconButton(haptic=true,selected=subtitles,onClick={onSubtitles();interact()}){
+                if(!compact&&!ended&&roomForCaptions)SignatureIconButton(haptic=true,selected=subtitles,onClick={onSubtitles();interact()}){
                     Icon(if(subtitles)Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,if(subtitles)"Hide subtitles" else "Show subtitles",tint=if(subtitles)Color(0xFFFF647F) else Color.White)
                 }
                 if(!ended)SignatureIconButton(haptic=true,onClick={setCleanMode(!clean);interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
