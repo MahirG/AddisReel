@@ -61,6 +61,7 @@ internal fun SettingsSignature(
                     Text("Every story. A new world.",style=AddisType.headline,color=AddisColors.textPrimary)
                     Text("AddisReel · Ethiopian short-drama cinema",style=AddisType.description,color=AddisColors.textSecondary)
                     Text("Installed version "+version,style=AddisType.caption,color=AddisColors.textMuted)
+                    LastUnexpectedExit()
                     SettingLink(Icons.Outlined.SystemUpdate,"Check for updates",onClick={page="update"})
                 }
             }

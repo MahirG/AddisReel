@@ -587,13 +587,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     val libraryState=rememberLazyListState()
     val profileState=rememberLazyListState()
     var libraryQuery by remember{mutableStateOf("")}
-    LaunchedEffect(libraryFilter,libraryQuery){libraryState.scrollToItem(0)}
+    LaunchedEffect(libraryFilter,libraryQuery){libraryState.requestScrollToItem(0)}
     var viewerMenu by remember{mutableStateOf(false)}
     val mainState=rememberLazyListState()
     val resultsState=rememberLazyListState()
     val homeListState=if(discoverBrowse||homeSearchExpanded||selectedTab!="Home"||discoverQuery.isNotBlank())resultsState else mainState
-    LaunchedEffect(discoverSort,discoverGenre,categoryOpen,discoverQuery,discoverMood,discoverOnlySaved,discoverOnlyUnwatched,discoverBrowse,homeSearchExpanded){resultsState.scrollToItem(0)}
-    fun numbersFor(drama:Drama):List<Int> = publishedEpisodeMap[drama.id] ?: (1..drama.episodes).toList()
+    LaunchedEffect(discoverSort,discoverGenre,categoryOpen,discoverQuery,discoverMood,discoverOnlySaved,discoverOnlyUnwatched,discoverBrowse,homeSearchExpanded){resultsState.requestScrollToItem(0)}
+    fun numbersFor(drama:Drama):List<Int> = publishedEpisodeMap[drama.id] ?: EpisodeNumbers(drama.episodes)
     var recentlyWatched by remember { mutableStateOf(preferences.getString("recently_watched", "") ?: "") }
     // Keep a small, ordered local viewing history without requiring an account.
     var viewingHistory by remember {
@@ -608,7 +608,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     fun savedResumeEpisode(drama: Drama): Int = PlaybackPolicy.publishedResumeEpisode(
         preferences.getInt("episode_" + drama.title, 1),
-        publishedEpisodeMap[drama.id] ?: if (drama.id.isBlank()) (1..drama.episodes).toList() else emptyList(),
+        publishedEpisodeMap[drama.id] ?: if (drama.id.isBlank()) EpisodeNumbers(drama.episodes) else emptyList(),
         preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
     )
     var selected by remember { mutableStateOf(cachedRoute ?: catalog.find { it.title == recentlyWatched } ?: catalog.firstOrNull() ?: noSelection) }
@@ -762,10 +762,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     validatedNetwork = validated, metered = network.isActiveNetworkMetered
                 )) {
                 val constrained=(context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+                if(constrained)return@LaunchedEffect
                 val warmups = catalog.drop(1).take(HyperFluidPolicy.posterWarmCount(constrained)).mapNotNull { it.posterUrl }.map { poster ->
                     context.imageLoader.enqueue(
                         ImageRequest.Builder(context).data(posterVariant(poster, 320)).size(320, 480)
-                            .precision(Precision.INEXACT).build()
+                            .precision(Precision.INEXACT).allowHardware(false).build()
                     )
                 }
                 try { awaitCancellation() } finally { warmups.forEach { it.dispose() } }
@@ -1042,7 +1043,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
         detailDrama?.let { drama ->
             val watched=preferences.getStringSet("watched_" + drama.title, emptySet())?.toSet().orEmpty()
-            val actual=publishedEpisodeMap[drama.id] ?: if(drama.id.isBlank()) (1..drama.episodes).toList() else emptyList()
+            val actual=publishedEpisodeMap[drama.id] ?: if(drama.id.isBlank()) EpisodeNumbers(drama.episodes) else emptyList()
             val watchedCount=actual.count{it.toString() in watched}
             val finished=actual.isNotEmpty() && watchedCount==actual.size
             val resume=PlaybackPolicy.publishedResumeEpisode(preferences.getInt("episode_"+drama.title,1),actual,watched)
@@ -1395,10 +1396,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             ) {
                                 if(editorial && featuredTitles.isNotEmpty()){
                                     item(key="featured-hero",contentType="featured") {
+                                    key(featuredTitles.map { it.id }) {
                                         ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,finished=finishedIds,locks=accessNeeded,autoRotate=!viewerMenu&&!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
                                             onWatch={drama->selectDrama(drama);tab=0},
                                             onDetails={detailDrama=it},
                                             onSave={drama->requestSaved(drama,drama.title !in saved,savedResumeEpisode(drama))})
+                                    }
                                     }
                                 }
 
@@ -1500,8 +1503,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         val storyById=remember(personalStories){personalStories.associateBy{it.key}}
                         val libraryCollection=remember(catalog,storyById,viewingHistory,saved,libraryFilter){when(libraryFilter){
                             "History"->viewingHistory.mapNotNull{title->catalog.find{it.id.isNotBlank()&&it.title==title}}
-                            "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.published?: (1..it.episodes).toList())}==true}
-                            "Continue"->catalog.filter{drama->storyById[drama.id]?.let{(it.recent||it.completed.any{n->(n.toIntOrNull()?:0) in (it.published?: (1..it.episodes).toList())})&&!PlaybackPolicy.isFullyWatched(it.completed,it.published?: (1..it.episodes).toList())}==true}.sortedBy{viewingHistory.indexOf(it.title).let{index->if(index<0)Int.MAX_VALUE else index}}
+                            "Completed"->catalog.filter{drama->storyById[drama.id]?.let{PlaybackPolicy.isFullyWatched(it.completed,it.published?: EpisodeNumbers(it.episodes))}==true}
+                            "Continue"->catalog.filter{drama->storyById[drama.id]?.let{(it.recent||it.completed.any{n->(n.toIntOrNull()?:0) in (it.published?: EpisodeNumbers(it.episodes))})&&!PlaybackPolicy.isFullyWatched(it.completed,it.published?: EpisodeNumbers(it.episodes))}==true}.sortedBy{viewingHistory.indexOf(it.title).let{index->if(index<0)Int.MAX_VALUE else index}}
                             else->catalog.filter{it.title in saved&&it.id.isNotBlank()}
                         }.distinctBy{it.id}}
                         val libraryTitles=remember(libraryCollection,libraryQuery){if(libraryQuery.isBlank())libraryCollection else libraryCollection.filter{CinemaIntelligence.matches(libraryQuery,it.title,it.genre,it.description)}}
@@ -1841,9 +1844,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     LaunchedEffect(dragged,touching,foreground,reduced,titles.size,autoRotate){
         if(!ImmersiveDiscoverPolicy.canRotate(titles.size,foreground&&autoRotate,reduced,dragged||touching))return@LaunchedEffect
         while(true){
-            snapshotFlow{pager.isScrollInProgress}.first{!it}
+            snapshotFlow{!pager.isScrollInProgress && pager.layoutInfo.visiblePagesInfo.isNotEmpty()}.first{it}
             delay(ImmersiveDiscoverPolicy.SLIDE_INTERVAL_MS)
-            if(!pager.isScrollInProgress){
+            if(!pager.isScrollInProgress && pager.layoutInfo.visiblePagesInfo.isNotEmpty()){
                 pager.animateScrollToPage(ImmersiveDiscoverPolicy.nextSlide(pager.settledPage,titles.size),animationSpec=tween(LiquidCinemaPolicy.HERO_MS,easing=TitaniumMotionSpec.easing))
             }
         }

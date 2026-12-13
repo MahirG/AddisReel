@@ -6,7 +6,7 @@ internal object PersonalCinemaPolicy {
     data class Insights(val saved:Int,val completedSeries:Int,val completedEpisodes:Int,val inProgress:Int,val favoriteGenre:String?)
     fun insights(stories:List<Story>):Insights{
         val unique=stories.filter{it.key.isNotBlank()&&it.episodes>0}.distinctBy{it.key}
-        val counts=unique.associate{it.key to (it.published?: (1..it.episodes).toList()).distinct().count{n->n.toString() in it.completed}}
+        val counts=unique.associate{it.key to (it.published?.distinct()?.count{n->n.toString() in it.completed} ?: EpisodeNumbers(it.episodes).completed(it.completed))}
         val finished=unique.count{counts[it.key]==(it.published?.distinct()?.size?:it.episodes)}
         val active=unique.count{(it.recent||(counts[it.key]?:0)>0)&&counts[it.key]!=(it.published?.distinct()?.size?:it.episodes)}
         val genres=unique.filter{it.genre.isNotBlank()&&(counts[it.key]?:0)>0}.groupBy{it.genre}

@@ -1,0 +1,140 @@
+"""Debug-only emulator checks; no real accounts, credentials or purchase actions."""
+import base64
+import json
+import pathlib
+import re
+import statistics
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "et.addisreel.app"
+OUT = pathlib.Path("diamond-qa")
+OUT.mkdir(exist_ok=True)
+APK = "app/build/outputs/apk/debug/app-debug.apk"
+timings = []
+
+def adb(*args, binary=False):
+    return subprocess.check_output(["adb", *args], timeout=30, text=not binary)
+
+def launch(label):
+    adb("shell", "am", "force-stop", PKG)
+    result = adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    assert "Status: ok" in result, result
+    (OUT / (label + "-launch.txt")).write_text(result)
+    timing = re.search(r"TotalTime:\s*(\d+)", result)
+    if timing:
+        timings.append({"case": label, "activity_total_ms": int(timing.group(1))})
+
+def tree():
+    adb("shell", "uiautomator", "dump", "/sdcard/diamond.xml")
+    raw = adb("shell", "cat", "/sdcard/diamond.xml")
+    return raw, ET.fromstring(raw)
+
+def wait_node(label):
+    for _ in range(12):
+        try:
+            _, root = tree()
+            for node in root.iter("node"):
+                if node.get("package") == PKG and label in (node.get("content-desc"),node.get("text")):
+                    return node
+        except (subprocess.SubprocessError, ET.ParseError):
+            pass
+        time.sleep(1)
+    raise AssertionError("Navigation accessibility node missing: " + label)
+
+def capture(label):
+    for attempt in range(8):
+        raw, root = tree()
+        if any(n.get("package") == PKG for n in root.iter("node")):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("App window missing at " + label)
+    (OUT / (label + ".xml")).write_text(raw)
+    png = adb("exec-out", "screencap", "-p", binary=True)
+    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 1024
+    (OUT / (label + ".png")).write_bytes(png)
+    assert adb("shell", "pidof", PKG).strip(), "App process missing"
+
+def tap(label):
+    node = wait_node(label)
+    x1,y1,x2,y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+    time.sleep(1)
+    capture(("compact-" if timings and timings[-1]["case"]=="compact" else "")+"nav-" + label.lower().replace(" ", "-"))
+
+def seed_pref(name, xml):
+    seed = OUT / (name+".xml")
+    seed.write_text(xml)
+    adb("shell","run-as",PKG,"mkdir","-p","shared_prefs")
+    assert name.replace("_","").isalnum()
+    xml="""<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"""+xml+"\n"
+    payload=base64.b64encode(xml.encode()).decode("ascii")
+    # exec-in does not wait for the remote command to finish. Use a synchronous shell.
+    adb("shell",f"run-as {PKG} sh -c 'echo {payload} | base64 -d > shared_prefs/{name}.xml'")
+    stored=adb("shell","run-as",PKG,"cat","shared_prefs/"+name+".xml").strip()
+    assert stored==xml.strip(), (name,len(stored),len(xml),stored[:60])
+
+try:
+    adb("install", "-r", APK)
+    adb("shell", "pm", "clear", PKG)
+    adb("logcat", "-c")
+    # Avoid Android's first-use, full-screen gesture lesson obscuring our immersive intro.
+    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
+    adb("shell","settings","put","global","heads_up_notifications_enabled","0")
+    adb("shell","wm","dismiss-keyguard")
+    adb("shell","wm","size","720x1440")
+    adb("shell","wm","density","320")
+    adb("shell","svc","wifi","disable")
+    adb("shell","svc","data","disable")
+    seed_pref("addisreel_origin_v1",'<map><boolean name="onboarding_complete" value="true"/></map>')
+    now=int(adb("shell","date","+%s").strip())*1000
+    rows=json.dumps([dict(id=f"fixture-{i}",title=f"Series {i}",genre="Drama",description="Offline QA",episodes=7) for i in range(20)])
+    seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">Series 1|Series 2</string></map>')
+    launch("browse")
+    wait_node("Movie details")
+    pid=adb("shell","pidof",PKG).strip()
+    def check(label):
+        print(label,flush=True)
+        assert pid==adb("shell","pidof",PKG).strip(), "process restarted"
+        assert PKG in adb("shell","dumpsys","window").split("mCurrentFocus=")[-1].splitlines()[0]
+    for i in range(3):
+        for x,y in [(605,95),(98,605)]:
+            adb("shell","input","swipe",str(x),"555",str(y),"555","210")
+        for start,end in [(1060,340),(1060,280),(340,1120),(330,1160)]:
+            adb("shell","input","swipe","380",str(start),"380",str(end),"210")
+        check("scroll "+str(i))
+        for tab in ("Discover","My List","Profile","Home"):
+            tap(tab)
+            check(tab)
+        adb("shell","input","keyevent","3")
+        time.sleep(1)
+        adb("shell","am","start","-W","-n",PKG+"/.MainActivity")
+        check("resume")
+    adb("shell","svc","wifi","enable")
+    adb("shell","svc","data","enable")
+    time.sleep(10)
+    check("reconnect")
+    capture("reconnected")
+    crash = adb("logcat", "-d", "-b", "crash")
+    (OUT / "crash-log.txt").write_text(crash)
+    assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
+except Exception:
+    try:
+        (OUT/"failure.xml").write_text(tree()[0])
+        (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p",binary=True))
+    except Exception:
+        pass
+    print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
+    print(adb("logcat","-d","-b","crash")[-3200:])
+    print([s[:245] for s in adb("logcat","-d","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","*:S").splitlines() if PKG in s and "http" not in s][-16:])
+    print([s[:200] for s in adb("shell","dumpsys","activity","activities").splitlines() if "mResumedActivity" in s or "topResumedActivity" in s])
+    raise
+finally:
+    (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
+    for args in [("shell","svc","wifi","enable"),("shell","svc","data","enable"),("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
+        try:
+            adb(*args)
+        except Exception:
+            pass
