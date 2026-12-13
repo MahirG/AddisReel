@@ -26,6 +26,8 @@ internal fun SettingsSignature(
     subtitles:Boolean,onSubtitles:(Boolean)->Unit,ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,
     initialPage:String="home",navigationRequest:Int=0,personalized:Boolean=true,onPersonalized:(Boolean)->Unit={},onClearHistory:()->Unit={},onOpenAccount:()->Unit,onBecomeCreator:()->Unit={}
 ){
+    var tour by rememberSaveable { mutableStateOf(false) }
+    if(tour)WelcomeReplay{tour=false}
     var page by rememberSaveable { mutableStateOf(initialPage) }
     LaunchedEffect(navigationRequest,initialPage){page=initialPage}
     var accountRevision by rememberSaveable { mutableIntStateOf(0) }
@@ -97,6 +99,7 @@ internal fun SettingsSignature(
                 SettingDivider()
                 SettingLink(Icons.Outlined.NotificationsNone,"Notifications",onClick={page="notifications"})
                 SettingDivider()
+                SettingLink(Icons.Outlined.Movie,"Welcome tour",onClick={tour=true})
                 SettingLink(Icons.Outlined.Info,"About AddisReel",onClick={page="about"})
             }
             SettingsLabel("Purchases")

@@ -1391,7 +1391,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             LazyColumn(
                                 state=homeListState,
                                 modifier = Modifier.weight(1f).nestedScroll(dockScroll),
-                                contentPadding = PaddingValues(horizontal=16.dp,vertical=8.dp),
+                                contentPadding = PaddingValues(horizontal=12.dp,vertical=8.dp),
                                 verticalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
                                 if(editorial && featuredTitles.isNotEmpty()){
@@ -1468,9 +1468,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         val source=remember{MutableInteractionSource()}
                                         Surface(onClick={navigatePremium(0)},interactionSource=source,shape=RoundedCornerShape(AddisRadius.card),color=AddisColors.surface,modifier=Modifier.fillMaxWidth().then(rememberLiquidReveal(homeListState,"premiere-link",revealedHomeItems,revealHome)).then(rememberCinemaPress(source))){
                                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                                Icon(Icons.Default.Movie,null,tint=Gold,modifier=Modifier.size(28.dp))
-                                                Column(Modifier.weight(1f)){Text("Upcoming premieres",style=MaterialTheme.typography.titleLarge);Text("View the release calendar",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)}
-                                                Icon(Icons.Default.ChevronRight,null,tint=Gold)
+                                                Icon(Icons.Default.Movie,null,tint=Color(0xffff4563),modifier=Modifier.size(42.dp).background(Color(0x21ff3759),RoundedCornerShape(14.dp)).padding(9.dp))
+                                                Column(Modifier.weight(1f)){Text("Coming soon",style=MaterialTheme.typography.titleLarge);Text("Premiere calendar",style=MaterialTheme.typography.bodySmall,color=AddisColors.textSecondary)}
+                                                Icon(Icons.Default.ChevronRight,null,tint=AddisColors.textSecondary)
                                             }
                                         }
                                     }
@@ -1481,7 +1481,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 }
                                 items(discoveryRows, key={ row -> "poster:"+row.joinToString("|") { it.id.ifBlank { it.title } } },contentType={"poster-row"}) { row ->
                                     val rowKey="poster:"+row.joinToString("|"){it.id.ifBlank{it.title}}
-                                    Row(Modifier.fillMaxWidth().then(rememberLiquidReveal(homeListState,rowKey,revealedHomeItems,revealHome)), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth().then(rememberLiquidReveal(homeListState,rowKey,revealedHomeItems,revealHome)), horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                         row.forEach { drama ->
                                             SignaturePosterTile(drama, resumeByTitle[drama.title], Modifier.weight(1f),compact=true,rank=ranks[drama.id],bookmarked=drama.title in saved) { detailDrama=drama }
                                         }
@@ -1751,7 +1751,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     val loading=status=="loading"||status=="cached"
     if(loading){SignatureLoading();return}
     val empty=status=="empty"
-    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.addis_dusk),null,contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,AddisColors.background.copy(alpha=.82f),AddisColors.background))))
         Column(Modifier.widthIn(max=420.dp).verticalScroll(rememberScrollState()).padding(28.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
             if(loading)CircularProgressIndicator(Modifier.size(34.dp),color=originAccent(),strokeWidth=3.dp)
@@ -1771,10 +1773,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
 @Composable private fun Header(title: String) { AddisScreenTitle(title) }
 @Composable private fun EditorialDiscoveryTab(label:String,selected:Boolean,onClick:()->Unit){
     val source=remember{MutableInteractionSource()}
-    Column(Modifier.heightIn(min=48.dp).clickable(interactionSource=source,indication=androidx.compose.foundation.LocalIndication.current,onClick=onClick).then(rememberCinemaPress(source)).padding(horizontal=8.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-        Text(label,style=AddisType.action,color=if(selected)AddisColors.textPrimary else AddisColors.textSecondary,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
-        Spacer(Modifier.height(5.dp))
-        Box(Modifier.width(20.dp).height(2.dp).background(if(selected)Color(0xFFFF343B) else Color.Transparent,RoundedCornerShape(2.dp)))
+    Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(50)).clickable(interactionSource=source,indication=androidx.compose.foundation.LocalIndication.current,onClick=onClick).then(rememberCinemaPress(source)),contentAlignment=Alignment.Center){
+        Text(label,style=AddisType.action,color=if(selected)AddisColors.background else AddisColors.textSecondary,
+            fontWeight=if(selected)FontWeight.Bold else FontWeight.Medium,maxLines=1,
+            modifier=Modifier.background(if(selected)AddisColors.textPrimary else Color.Transparent,RoundedCornerShape(50)).padding(horizontal=14.dp,vertical=8.dp))
     }
 }
 
@@ -1865,12 +1867,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 val offset=motionOffset()
                 val scale=LiquidCinemaPolicy.cardScale(offset)
                 scaleX=scale;scaleY=scale
-            }.clip(RoundedCornerShape(AddisRadius.card)).background(Color(0xFF15171C))
+            }.clip(RoundedCornerShape(24.dp)).background(Color(0xFF15171C))
                 .clickable(interactionSource=buttonSources[3],indication=null,onClickLabel="View ${drama.title} details"){onDetails(drama)}){
                 // Leave the upper portrait area free even when a title wraps or text is enlarged.
-                val clearArt=(maxWidth*.75f).coerceIn(180.dp,344.dp)
-                val artHeight=(maxWidth*1.27f).coerceIn(312.dp,520.dp)
-                Box(Modifier.matchParentSize()){
+                val clearArt=(maxWidth*.59f).coerceIn(134.dp,310.dp)
+                val artHeight=(maxWidth*1.23f).coerceIn(322.dp,532.dp)
+                Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF4C1829),Color(0xFF22182F),Color(0xFF080910))))){
+                    OriginRibbon(Modifier.align(Alignment.TopCenter).padding(top=66.dp).size(78.dp).graphicsLayer{alpha=.38f},1f)
                     if(drama.posterUrl!=null)AsyncImage(model=posterModel(drama.posterUrl,640,960,samplePalette=true),contentDescription=null,
                         onSuccess={palette=posterPalette(it.result.drawable)},
                         contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize().graphicsLayer{
@@ -1881,35 +1884,46 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     ChromaticPosterOverlay(palette,Modifier.matchParentSize(),hero=true)
                 }
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to Color.Transparent,.36f to Color.Transparent,.61f to Color.Black.copy(alpha=.46f),1f to Color(0xC9090A0D))))
+                    0f to Color(0x4404070C),.30f to Color.Transparent,.61f to Color(0x9307090F),1f to Color(0xFC07090F))))
+                Row(Modifier.align(Alignment.TopStart).padding(14.dp).background(Color(0xAA07090D),RoundedCornerShape(50)).padding(horizontal=11.dp,vertical=7.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    Box(Modifier.size(6.dp).background(Color(0xFFFF385D),RoundedCornerShape(50)))
+                    Text("SPOTLIGHT",fontSize=10.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                }
+                if(titles.size>1) Text("0"+(index+1)+"  /  0"+titles.size,color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold,
+                    modifier=Modifier.align(Alignment.TopEnd).padding(14.dp).background(Color(0xAA07090D),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=7.dp))
                 Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(start=16.dp,end=16.dp,bottom=16.dp,top=clearArt),
-                    verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally){
+                    verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.Start){
                     Column(Modifier.fillMaxWidth().graphicsLayer{translationX=size.width*LiquidCinemaPolicy.textShift(motionOffset())},
-                        horizontalAlignment=Alignment.CenterHorizontally){
-                        PosterHeading(drama.title,centered=true)
+                        horizontalAlignment=Alignment.Start){
+                        PosterHeading(drama.title,centered=false)
                         Spacer(Modifier.height(6.dp))
                         Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString("   ·   "),
-                            style=AddisType.action,color=Color.White.copy(alpha=.86f),textAlign=TextAlign.Center)
+                            style=AddisType.action,color=Color.White.copy(alpha=.86f),textAlign=TextAlign.Start,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        if(drama.description.isNotBlank() && maxWidth>=340.dp){
+                            Spacer(Modifier.height(6.dp))
+                            Text(drama.description,style=AddisType.description,color=Color(0xFFE4E4EA),maxLines=2,overflow=TextOverflow.Ellipsis)
+                        }
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth().widthIn(max=460.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         Button(onClick={onWatch(drama)},interactionSource=buttonSources[1],modifier=Modifier.weight(1f).heightIn(min=50.dp).then(rememberCinemaPress(buttonSources[1])),
-                            shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color(0xFF101116)),
+                            shape=RoundedCornerShape(50),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color(0xFF101116)),
                             contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp)){
                             Icon(if(locked)Icons.Default.Lock else if(drama.id in finished)Icons.Default.Replay else Icons.Default.PlayArrow,null,modifier=Modifier.size(22.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(cta,style=AddisType.action,textAlign=TextAlign.Center)
                         }
-                        val buttons=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White.copy(alpha=.16f),contentColor=Color.White)
+                        val buttons=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White.copy(alpha=.21f),contentColor=Color.White)
                         FilledIconButton(onClick={onSave(drama)},enabled=drama.title !in pending,
                             modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[0])),
-                            shape=RoundedCornerShape(14.dp),colors=buttons,interactionSource=buttonSources[0]){
+                            shape=RoundedCornerShape(50),colors=buttons,interactionSource=buttonSources[0]){
                             if(drama.title in pending)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp,color=Color.White)
                             else Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 if(drama.title in saved)"Remove from My List" else "Add to My List")
                         }
                         FilledIconButton(onClick={onDetails(drama)},interactionSource=buttonSources[2],colors=buttons,
-                            modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[2])),shape=RoundedCornerShape(14.dp)){
+                            modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[2])),shape=RoundedCornerShape(50)){
                             Icon(Icons.Default.Info,"Movie details")
                         }
                     }
@@ -1918,8 +1932,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
         if(titles.size>1)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){
             repeat(titles.size){index->
-                val width by animateDpAsState(if(index==pager.currentPage)20.dp else 5.dp,animationSpec=if(reduced)snap() else tween(220,easing=TitaniumMotionSpec.easing),label="Discover hero indicator")
-                Box(Modifier.padding(horizontal=3.dp).width(width).height(4.dp).background(if(index==pager.currentPage)red else AddisColors.textMuted,RoundedCornerShape(4.dp)))
+                val width by animateDpAsState(if(index==pager.currentPage)32.dp else 12.dp,animationSpec=if(reduced)snap() else tween(220,easing=TitaniumMotionSpec.easing),label="Discover hero indicator")
+                Box(Modifier.padding(horizontal=3.dp).width(width).height(3.dp).background(if(index==pager.currentPage)red else AddisColors.textMuted,RoundedCornerShape(4.dp)))
             }
         }
     }
@@ -1967,9 +1981,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 Icon(Icons.Default.Bookmark,"Saved",tint=Color.White,modifier=Modifier.size(17.dp))
             }
         }
-        Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(palette.first),Color(palette.second)))).padding(if(compact)10.dp else AddisSpacing.small),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(drama.title,style=AddisScript.titleStyle(drama.title,if(compact)AddisType.description else AddisType.subtitle),color=Color.White,maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
-            Text(listOf(drama.genre, resumeEpisode?.let{"Ep $it"}?:DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=Color(0xFFF0EAF0),maxLines=1,overflow=TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(lerp(Color(0xff0e1016),Color(palette.first),.50f),Color(0xff0e1016)))).padding(if(compact)10.dp else AddisSpacing.small),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(drama.title,style=AddisScript.titleStyle(drama.title,if(compact)AddisType.description else AddisType.subtitle),fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
+            Text(listOf(drama.genre, resumeEpisode?.let{"Ep $it"}?:DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=Color(0xFFB8BDC9),maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
 }

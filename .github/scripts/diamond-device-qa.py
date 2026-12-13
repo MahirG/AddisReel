@@ -89,6 +89,15 @@ try:
     launch("fresh")
     wait_node("Create account")
     capture("fresh-onboarding")
+    tap("አማርኛ")
+    wait_node("የእኛ ታሪኮች")
+    tap("English")
+    for i in range(4):
+        tap("Next")
+    wait_node("Ready for episode one?")
+    for i in range(4):
+        tap("Back")
+    wait_node("Stories from home.")
     tap("Create account")
     wait_node("Send verification code")
     capture("signup")
