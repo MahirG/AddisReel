@@ -94,33 +94,26 @@ private fun cinemaBrightness(activity:Activity?,context:Context):Float{
     }.getOrDefault(.5f)
 }
 
-/** Full-color transparent brand overlay. Reuse Origin's actual ribbon geometry and motion. */
+/** Keep the original mark legible without covering the cast or subtitles. */
 @Composable private fun CinemaBrandSignature(modifier:Modifier,animate:Boolean,compact:Boolean){
     val reduced=AddisMotion.isReduced()
-    val reveal=remember{Animatable(1f)}
+    val light=remember{Animatable(0f)}
     LaunchedEffect(animate,reduced){
-        reveal.snapTo(1f)
-        if(animate&&!reduced){
-            // Only the ribbon animates. The wordmark remains static.
-            delay(13000L)
-            while(true){
-                val started=android.os.SystemClock.elapsedRealtime()
-                reveal.snapTo(0f)
-                reveal.animateTo(1f,tween(900,easing=androidx.compose.animation.core.CubicBezierEasing(.16f,1f,.30f,1f)))
-                delay((13000L-(android.os.SystemClock.elapsedRealtime()-started)).coerceAtLeast(0L))
-            }
+        light.snapTo(0f)
+        if(animate&&!reduced)while(true){
+            light.animateTo(1f,tween(530,easing=FastOutSlowInEasing))
+            light.animateTo(0f,tween(820,easing=FastOutSlowInEasing))
+            delay(11650)
         }
     }
-    Row(modifier.clearAndSetSemantics{},verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        OriginRibbon(Modifier.size(if(compact)23.dp else 28.dp),reveal.value)
-        Text(androidx.compose.ui.text.buildAnnotatedString{
-            append("Addis")
-            pushStyle(androidx.compose.ui.text.SpanStyle(color=Color(0xFFFF343B)))
-            append("Reel")
-            pop()
-        },fontSize=if(compact)15.sp else 17.sp,fontWeight=FontWeight.Bold,color=Color.White,
-            maxLines=1,softWrap=false,overflow=TextOverflow.Clip)
+    Box(modifier.clearAndSetSemantics{}.graphicsLayer{
+        alpha=.84f+.16f*light.value
+        scaleX=1f+.065f*light.value;scaleY=scaleX
+    }.size(if(compact)30.dp else 37.dp),contentAlignment=Alignment.Center){
+        Canvas(Modifier.matchParentSize()){
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFF153A).copy(alpha=.32f*light.value),Color.Transparent)))
+        }
+        OriginRibbon(Modifier.fillMaxSize(),1f)
     }
 }
 
@@ -336,7 +329,7 @@ private fun timeLabel(ms:Long):String {
                 player.seekTo(PremiumPlayerPolicy.seekTarget(player.currentPosition,player.duration,delta));seekHud=if(delta<0)"−10 s" else "+10 s";seekRevision++;interact()
             }
         }else if(PrestigePolicy.acceptDoubleTap(modalOpen,dragging||adjusting,loading,ended,seriesId.isNotBlank(),social.likeBusy,social.summary?.liked==true)){
-            burst++
+            if(registered)burst++
             action("like",true)
         }
     })
@@ -382,7 +375,7 @@ private fun timeLabel(ms:Long):String {
         var occupiedBottomPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
         var timelineHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
         var headerHeightPx by remember(maxWidth,maxHeight,density.fontScale){mutableIntStateOf(0)}
-        val brandTop=(if(headerHeightPx>0)with(density){headerHeightPx.toDp()} else 56.dp)+8.dp
+        val brandTop=(if(headerHeightPx>0)with(density){headerHeightPx.toDp()} else 56.dp)+2.dp
         val volumeBottom=if(occupiedBottomPx>0)
             PrestigePolicy.measuredVolumeBottom(maxHeight.value,with(density){occupiedBottomPx.toDp().value}).dp
             else PrestigePolicy.volumeBottom(maxHeight.value,compact,geometry.footerBottom).dp
@@ -466,19 +459,22 @@ private fun timeLabel(ms:Long):String {
 
         }
         AnimatedVisibility((visible||ended)&&!modalOpen,Modifier.align(Alignment.TopCenter),enter=topEnter,exit=topExit){
-            Row(Modifier.fillMaxWidth().onSizeChanged{headerHeightPx=it.height}.padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x66050912),Color.Transparent))).onSizeChanged{headerHeightPx=it.height}.padding(horizontal=edge-8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 SignatureIconButton(onClick=onCinema,haptic=true,modifier=Modifier.size(48.dp)){Icon(if(cinema)Icons.Default.ArrowBack else Icons.Default.Fullscreen,if(cinema)"Back to discover" else "Cinema mode",tint=Color.White,modifier=Modifier.size(24.dp))}
                 Spacer(Modifier.weight(1f))
+                if(!compact&&!ended&&maxWidth>=350.dp)SignatureIconButton(haptic=true,selected=subtitles,onClick={onSubtitles();interact()}){
+                    Icon(if(subtitles)Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,if(subtitles)"Hide subtitles" else "Show subtitles",tint=if(subtitles)Color(0xFFFF647F) else Color.White)
+                }
                 if(!ended)SignatureIconButton(haptic=true,onClick={setCleanMode(!clean);interact()}){Icon(if(clean)Icons.Default.Visibility else Icons.Default.VisibilityOff,if(clean)"Show story information" else "Pure cinema",tint=Color.White)}
-                if(!ended)SignatureIconButton(haptic=true,onClick={touchLocked=true;interact()}){Icon(Icons.Default.Lock,"Lock playback controls",tint=Color.White)}
-                SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.MoreHoriz,"Playback settings",tint=Color.White)}
+                if(!ended)SignatureIconButton(haptic=true,onClick={touchLocked=true;interact()}){Icon(Icons.Default.LockOpen,"Lock playback controls",tint=Color.White)}
+                SignatureIconButton(haptic=true,onClick={settings=true;interact()}){Icon(Icons.Default.Tune,"Playback settings",tint=Color.White)}
             }
         }
         // Target 8% of player height; preserve a 48dp tap target on short displays.
-        val dockHeight=(maxHeight*.08f-2.dp).coerceAtLeast(48.dp)
+        val dockHeight=(maxHeight*.08f).coerceIn(if(compact)52.dp else 58.dp,78.dp)
         val showDockTime=maxWidth>=320.dp&&density.fontScale<1.3f
         // Flush rectangular cinema footer, with progress directly on its top edge.
-        if(showStory){
+        if(showStory&&!modalOpen){
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{occupiedBottomPx=it.height},
                 horizontalAlignment=Alignment.End){
                 CinemaActionRail(social,seriesId,episode,title,saved,
@@ -488,15 +484,16 @@ private fun timeLabel(ms:Long):String {
                 PrestigeTimeline(player,!modalOpen,Modifier.fillMaxWidth().onSizeChanged{timelineHeightPx=it.height},onDragging={dragging=it;interact()},previewPoster=posterUrl,
                     dockDetails={current,duration->
                         Row(Modifier.fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color(0xE608090B),Color(0xFF08090B))))
-                            .height(dockHeight).padding(start=12.dp,end=4.dp),
+                            .background(Brush.verticalGradient(listOf(Color(0xB3090A10),Color(0xF205060B))))
+                            .height(dockHeight).padding(start=16.dp,end=4.dp),
                             verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f).then(if(!modalOpen)Modifier.clickable(onClick=onDetails) else Modifier)
                                 .padding(end=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.titleStyle(title,AddisType.subtitle).copy(fontSize=14.sp,lineHeight=17.sp),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(title,color=Color(0xFFF7F8FA),style=AddisScript.titleStyle(title,AddisType.subtitle).copy(fontSize=16.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold),maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                    Text("EP $episode · $genre",color=Color(0xFFF1F3F5),style=AddisType.caption.copy(fontSize=11.sp,lineHeight=14.sp),modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                                    if(showDockTime)Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE7E9EC),style=AddisType.caption.copy(fontSize=10.sp,lineHeight=13.sp),maxLines=1)
+                                    Text("EP $episode",color=Color(0xFFFF8498),style=AddisType.caption.copy(fontWeight=FontWeight.Bold,fontSize=11.sp,lineHeight=14.sp),maxLines=1)
+                                Text(genre,color=Color(0xFFD4D7E1),style=AddisType.caption.copy(fontSize=11.sp,lineHeight=14.sp),modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    if(showDockTime)Text(timeLabel(current)+" / "+timeLabel(duration),color=Color(0xFFE3E5ED),style=AddisType.caption.copy(fontSize=10.sp,lineHeight=13.sp),maxLines=1)
                                 }
                             }
                             CinemaEpisodesDockAction(onEpisodes,remaining,compactDock=true)
@@ -506,8 +503,8 @@ private fun timeLabel(ms:Long):String {
         }else if(!ended&&controlVisible){
             PrestigeTimeline(player,!modalOpen,Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start=edge,end=edge,bottom=4.dp),onDragging={dragging=it;interact()},previewPoster=posterUrl)
         }
-        // One fixed logo, no rotating watermark pair or tint. No pointer interception.
-        if(!ended&&!modalOpen&&maxHeight>=brandTop+36.dp&&maxWidth>=160.dp){
+        // Stable screen position leaves gesture zones clear.
+        if(!clean&&!ended&&!modalOpen&&maxHeight>=brandTop+36.dp&&maxWidth>=160.dp){
             CinemaBrandSignature(Modifier.align(Alignment.TopStart).padding(start=edge,top=brandTop),
                 animate=playing&&!loading,compact=compact)
         }
@@ -531,12 +528,12 @@ private fun timeLabel(ms:Long):String {
     }
     if(settings){
         MaterialTheme(colorScheme=darkColorScheme(primary=OriginActionRed,onPrimary=Color.White,surface=Color(0xFF14151B),onSurface=AddisCinema.text,onSurfaceVariant=AddisCinema.muted),typography=AddisType.material){
-            ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF14151B),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+            ModalBottomSheet(onDismissRequest={settings=false;interact()},containerColor=Color(0xFF101116),contentColor=AddisCinema.text,shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
                 Column(Modifier.fillMaxWidth().fillMaxHeight(.91f).padding(horizontal=16.dp)){
-                    CinemaSheetHeading("Playback","Personalize your cinema",onClose={settings=false;interact()})
+                    CinemaSheetHeading("Playback settings","Episode $episode  ·  "+quality+"  ·  "+speed.toString().removeSuffix(".0")+"×",onClose={settings=false;interact()})
                     HorizontalDivider(color=Color.White.copy(alpha=.08f))
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top=14.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-                        CinemaPreferenceGroup("Video & playback"){
+                        CinemaPreferenceGroup("Picture & speed"){
                             CinemaPreferenceLabel("Streaming quality",if(resolution>0)"Now playing · ${resolution}p" else null)
                             CinemaPreferenceChoices(listOf("Auto","Data saver","High"),quality,3,onQuality)
                             CinemaPreferenceLabel("Playback speed")
@@ -560,7 +557,7 @@ private fun timeLabel(ms:Long):String {
                                 CinemaPreferenceChoices(listOf("Clear","Soft","Solid"),captionBackground,3){mode->captionBackground=mode;cinemaPrefs.edit().putString("cinema_caption_background",mode).apply()}
                             }
                         }
-                        CinemaPreferenceGroup("Listening & comfort"){
+                        CinemaPreferenceGroup("Audio & sleep timer"){
                             CinemaPreferenceToggle("Background audio",backgroundAudio,{backgroundAudio=it;cinemaPrefs.edit().putBoolean("cinema_background_audio",it).apply()},"For eligible movies only. Playback stops when you close the player.")
                             CinemaPreferenceLabel("Sleep timer",if(sleepDeadline>0L)timeLabel(timerRemaining)+" remaining" else "Off")
                             CinemaPreferenceChoices(listOf("Off","15 min","30 min","60 min","90 min"),if(sleepDeadline==0L)"Off" else "",3){label->onSleepTimer(if(label=="Off")0 else label.substringBefore(" ").toInt())}
@@ -592,10 +589,19 @@ private fun timeLabel(ms:Long):String {
         latestFinished()
     }
     val p=progress.value
-    Icon(Icons.Default.Favorite,null,tint=Color(0xFFFF3B46),modifier=modifier.size(124.dp).graphicsLayer{
+    if(!reduced)Canvas(modifier.size(158.dp)){
+        val t=progress.value
+        val r=size.minDimension*(.22f+.26f*t)
+        repeat(10){i->
+            val theta=i*.62831853f+.15f
+            val unit=Offset(kotlin.math.cos(theta),kotlin.math.sin(theta))
+            drawLine(if(i%2==0)Color(0xFFFF4469) else Color.White,center+unit*r,center+unit*(r+8.dp.toPx()*(1f-t)),strokeWidth=2.dp.toPx(),cap=StrokeCap.Round,alpha=(1f-t)*.91f)
+        }
+    }
+    Icon(Icons.Default.Favorite,null,tint=Color(0xFFFF2455),modifier=modifier.size(92.dp).graphicsLayer{
         if(!reduced){
             val pop=if(p<.26f).55f+(.65f*p/.26f) else 1.2f-.2f*((p-.26f)/.74f)
-            scaleX=pop;scaleY=pop
+            scaleX=pop;scaleY=pop;rotationZ=-10f*(1f-p);translationY=-size.height*.28f*p
             alpha=when{p<.12f->p/.12f;p>.65f->(1f-p)/.35f;else->1f}
         }
     })
@@ -657,13 +663,14 @@ private fun timeLabel(ms:Long):String {
             )
         }else Modifier
         Canvas(Modifier.fillMaxWidth().height(if(dockDetails!=null)24.dp else if(expanded||reserveDockSpace)48.dp else 2.dp).then(interaction)){
-            val y=if(dockDetails!=null)size.height-1.dp.toPx() else if(expanded||reserveDockSpace)(size.height-2.dp.toPx()).coerceAtLeast(size.height/2) else size.height/2
-            val width=1.8.dp.toPx()
+            val y=if(dockDetails!=null)size.height-4.dp.toPx() else if(expanded||reserveDockSpace)(size.height-2.dp.toPx()).coerceAtLeast(size.height/2) else size.height/2
+            val width=(if(dragging)3.2.dp else 2.dp).toPx()
             val left=width/2;val right=(size.width-width/2).coerceAtLeast(left)
             fun line(f:Float,color:Color){val x=left+(right-left)*f.coerceIn(0f,1f);if(x>left)drawLine(color,Offset(left,y),Offset(x,y),width,StrokeCap.Round)}
-            line(1f,if(dockDetails!=null)Color.White else Color.White.copy(alpha=.25f))
-            if(dockDetails==null)line(PremiumPlayerPolicy.fraction(buffered,duration),Color.White.copy(alpha=.25f))
-            line(shown,Color(0xFFFF343B))
+            line(1f,Color.White.copy(alpha=.23f))
+            if(duration>0)line(PremiumPlayerPolicy.fraction(buffered,duration),Color.White.copy(alpha=.25f))
+            line(shown,Color(0xFFFF345C))
+            if(duration>0 && (dragging||expanded))drawCircle(Color.White,(if(dragging)4.dp else 2.7.dp).toPx(),Offset(left+(right-left)*shown.coerceIn(0f,1f),y))
         }
         dockDetails?.invoke(current,duration)
     }
