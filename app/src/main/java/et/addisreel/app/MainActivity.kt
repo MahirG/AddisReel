@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
         launchSplash.setOnExitAnimationListener { it.remove() }
         incomingWatch=watchTarget(intent)
         appLock=ViewerAppLock(this){setInfinityEligible(false)}
-        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate(watch=incomingWatch!=null,recreated=savedInstanceState!=null) { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } } }
+        setContent { AddisReelTheme { TestControls() } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)

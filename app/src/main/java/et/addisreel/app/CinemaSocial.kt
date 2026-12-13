@@ -136,24 +136,7 @@ internal object CinemaSocialApi {
         return "$origin/watch/$series/$episode"
     }
     fun seriesLink(series:String):String {path(series,1);return "$origin/watch/$series"}
-    suspend fun request(context:Context,path:String,method:String="GET",payload:JSONObject?=null):JSONObject=withContext(Dispatchers.IO){
-        require(path.startsWith("/v1/social/")||path=="/v1/viewer/profile")
-        val connection=URL(origin+path).openConnection() as HttpURLConnection
-        try{
-            connection.instanceFollowRedirects=false
-            connection.connectTimeout=6000;connection.readTimeout=7000
-            connection.requestMethod=method
-            connection.setRequestProperty("Accept","application/json")
-            val session=ViewerAccountApi.authorization(context)
-            if(session!=null)connection.setRequestProperty("Authorization",session)
-            else if(method!="GET")throw IllegalStateException("Sign in to continue")
-            if(payload!=null){connection.doOutput=true;connection.setRequestProperty("Content-Type","application/json");connection.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}}
-            val code=connection.responseCode
-            if(code !in 200..299)throw IllegalStateException(if(code==429)"Please try again shortly." else "Could not complete this action.")
-            val result=connection.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}
-            JSONObject(result)
-        }finally{connection.disconnect()}
-    }
+    suspend fun request(context:Context,path:String,method:String="GET",payload:JSONObject?=null):JSONObject=simulated(path,method,payload)
 }
 internal data class SocialSummary(val likes:Long,val comments:Long,val liked:Boolean,val saved:Boolean){
     companion object{fun from(j:JSONObject)=SocialSummary(j.getLong("likes"),j.getLong("comments"),j.getBoolean("liked"),j.getBoolean("saved"))}

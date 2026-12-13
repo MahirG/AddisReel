@@ -1,7 +1,7 @@
-name: Cinema Signature device QA
+name: Isolated player QA
 on:
   push:
-    branches: ['feature/addisreel-v1221-welcome-posters', 'feature/addisreel-v1220-city-lights', 'feature/addisreel-v1211-browse-stability', 'feature/addisreel-v1210-cinematic-origin', 'feature/addisreel-v980-cinema-diamond', 'feature/addisreel-v1200-cinema-signature', 'feature/addisreel-v1201-title-typography']
+    branches: ['qa/player-1230']
     paths: ['app/**', '.github/workflows/diamond-device-qa.yml', '.github/scripts/diamond-device-qa.py']
   workflow_dispatch:
 permissions:
@@ -26,7 +26,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exercise first launch, returning navigation and compact screens
+      - name: Exercise reactions and a delayed comment with retry
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
