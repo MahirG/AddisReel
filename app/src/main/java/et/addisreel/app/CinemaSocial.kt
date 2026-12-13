@@ -557,6 +557,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
     val sendInteraction=remember{MutableInteractionSource()}
     val sendPressed by sendInteraction.collectIsPressedAsState()
     val listState=rememberLazyListState()
+    var revealId by remember(state){mutableStateOf<String?>(null)}
     var focusRequest by remember{mutableIntStateOf(0)}
     LaunchedEffect(focusRequest){if(focusRequest>0&&registered){composerFocus.requestFocus();keyboard?.show()}}
     // The conversation overlay never owns playback. Preserve the user's play/pause choice.
@@ -672,6 +673,14 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                     val byParent=remember(rows){rows.groupBy{it.parent}}
                     val ids=remember(rows){rows.map{it.id}.toSet()}
                     val roots=remember(rows){rows.filter{it.parent.isBlank()||it.parent !in ids}}
+                LaunchedEffect(revealId,roots,notice){
+                    val id=revealId?:return@LaunchedEffect
+                    val index=roots.indexOfFirst{it.id==id}
+                    if(index>=0){
+                        listState.requestScrollToItem(index+if(notice.isBlank())0 else 1)
+                        revealId=null
+                    }
+                }
                     LazyColumn(Modifier.fillMaxWidth().weight(1f),state=listState,contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)){
                         if(loading&&rows.isEmpty())items(3,key={"comment-placeholder-"+it}){ 
                             Row(Modifier.fillMaxWidth().padding(vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(11.dp)){
@@ -745,7 +754,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                     draft="";reply=null;edit=null;pendingId=UUID.randomUUID().toString()
                         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 
-                                    scope.launch{if(target==null){listState.scrollToItem(0)}}
+                                    if(target==null){revealId=comment.id;listState.requestScrollToItem(0)}
                                     return
                                 }
                                 val payload=JSONObject().put("body",draft.trim())
@@ -764,7 +773,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                 }
                             }
                     if(registered&&!compact&&!keyboardOpen&&draft.isEmpty()&&edit==null&&reply==null){
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceEvenly){
                             listOf("❤️","🔥","😂","😮","🥹","👏","💔").forEach{symbol->
                                 TextButton(onClick={
                                     draft=symbol
@@ -785,7 +794,7 @@ private data class SocialComment(val id:String,val parent:String,val author:Stri
                                 }
                                 if(!registered)TextButton(onClick={state.commentsOpen=false;onRequireAccount()},modifier=Modifier.weight(1f)){Text("Sign in to comment")} else BasicTextField(value=draft,onValueChange={if(it.length<=500)draft=it},modifier=Modifier.weight(1f).focusRequester(composerFocus),enabled=!sending,textStyle=AddisScript.style(draft,AddisType.description).copy(color=palette.textPrimary),cursorBrush=SolidColor(palette.accent),maxLines=if(tiny)1 else 3,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={submit()}),decorationBox={inner->
                                     Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(palette.surface,RoundedCornerShape(23.dp)).border(1.dp,if(draft.isNotBlank())brand.copy(alpha=.42f) else palette.border.copy(alpha=.24f),RoundedCornerShape(23.dp)).padding(horizontal=14.dp,vertical=9.dp),contentAlignment=Alignment.CenterStart){
-                                        if(draft.isEmpty())Text(if(edit!=null)"Edit comment…" else if(reply!=null)"Reply to "+reply?.let(displayName).orEmpty()+"…" else "Add a comment…",style=AddisType.description,color=palette.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        if(draft.isEmpty())Text(if(edit!=null)"Edit comment…" else if(reply!=null)"Reply to "+reply?.let(displayName).orEmpty()+"…" else "What did you think?",style=AddisType.description,color=palette.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
                                         inner()
                                     }
                                 })
