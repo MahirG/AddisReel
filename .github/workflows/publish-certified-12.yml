@@ -1,7 +1,7 @@
-name: Publish certified AddisReel 12.1.1
+name: Publish certified AddisReel 12.2.0
 on:
   push:
-    branches: ['release/browse-49068756637']
+    branches: ['release/city-lights-49078475175']
     paths: ['.github/workflows/publish-certified-12.yml']
 permissions:
   contents: read
@@ -21,15 +21,15 @@ jobs:
       AWS_EC2_METADATA_DISABLED: 'true'
       R2_ENDPOINT: https://8cd3c74c816b359895b11913b51da3e4.r2.cloudflarestorage.com
       R2_BUCKET: addisreel-android-releases
-      APK_HASH: 5999969c37d4ca293d07740853df369135847f11024ead0b94b7cb582839d8ac
+      APK_HASH: d5781c0599cc8c1dcfc457db611ba4528ea38cd8b62df6e76cc57fce821d2022
       UPDATE_ROOT: https://addisreel-updates.eddieaman475.workers.dev
-      APK_KEY: releases/12.1.1/AddisReel.apk
+      APK_KEY: releases/12.2.0/AddisReel.apk
     steps:
       - name: Download exact certified production APK
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49068756637
+          run-id: 49078475175
           name: AddisReel-signed-release-apk
           path: candidate
       - name: Check certified digest, package, version and current production signer
@@ -45,12 +45,12 @@ jobs:
           if [ ! -x "$SDK/apksigner" ]; then sdkmanager 'build-tools;35.0.0'; fi
           "$SDK/apksigner" verify --verbose --print-certs candidate.apk > evidence/candidate-signature.txt
           "$SDK/aapt" dump badging candidate.apk > evidence/candidate-package.txt
-          grep -F "package: name='et.addisreel.app' versionCode='158' versionName='12.1.1'" evidence/candidate-package.txt
+          grep -F "package: name='et.addisreel.app' versionCode='159' versionName='12.2.0'" evidence/candidate-package.txt
           aws --endpoint-url "$R2_ENDPOINT" s3 cp "s3://$R2_BUCKET/releases/latest.json" evidence/previous-manifest.json
           python3 - <<'PY'
           import json,re
           x=json.load(open('evidence/previous-manifest.json'))
-          assert type(x['versionCode']) is int and x['versionCode']<158, 'Existing version is not older; refusing duplicate or downgrade'
+          assert type(x['versionCode']) is int and x['versionCode']<159, 'Existing version is not older; refusing duplicate or downgrade'
           assert re.fullmatch(r'releases/[0-9]+\.[0-9]+\.[0-9]+/AddisReel\.apk',x['objectKey'])
           assert re.fullmatch(r'[a-f0-9]{64}',x['sha256'])
           PY
@@ -75,7 +75,7 @@ jobs:
           cmp candidate.apk verified.apk
           python3 - <<'PY'
           import json,os
-          data=dict(version='12.1.1',versionCode=158,notes='Improves Home browsing and carousel stability, reduces memory use in My List and adds local Android exit details in About.',objectKey=os.environ['APK_KEY'],sha256=os.environ['APK_HASH'])
+          data=dict(version='12.2.0',versionCode=159,notes='A new welcome tour in English and Amharic, redesigned Home navigation and a featured movie with quick access to playback, details and My List. Replay the tour from Settings.',objectKey=os.environ['APK_KEY'],sha256=os.environ['APK_HASH'])
           open('evidence/latest.json','w').write(json.dumps(data,separators=(',',':'))+'\n')
           PY
           # Refuse concurrent changes to the current production manifest.
@@ -90,16 +90,16 @@ jobs:
           python3 - <<'PY'
           import json,os,urllib.parse
           x=json.load(open('evidence/live-manifest.json'))
-          assert x['version']=='12.1.1' and x['versionCode']==158 and x['sha256']==os.environ['APK_HASH']
+          assert x['version']=='12.2.0' and x['versionCode']==159 and x['sha256']==os.environ['APK_HASH']
           u=urllib.parse.urlsplit(x['apkUrl'])
           assert u.scheme=='https' and u.netloc==urllib.parse.urlsplit(os.environ['UPDATE_ROOT']).netloc and u.path.startswith('/v1/apk/') and '..' not in u.path
-          assert x['versionCode']>157 and x['versionCode']>155
+          assert x['versionCode']>158 and x['versionCode']>155
           open('apk-url.txt','w').write(x['apkUrl'])
           PY
           curl --retry 3 -fsS "$(cat apk-url.txt)" -o delivered.apk
           echo "$APK_HASH  delivered.apk" | sha256sum -c
           cmp candidate.apk delivered.apk
-          echo 'Verified 12.1.1 / 158 production manifest and downloaded certified APK.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Verified 12.2.0 / 159 production manifest and downloaded certified APK.' >> "$GITHUB_STEP_SUMMARY"
       - name: Save publication evidence
         if: always()
         uses: actions/upload-artifact@v4
