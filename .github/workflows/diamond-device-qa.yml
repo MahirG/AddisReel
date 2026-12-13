@@ -2,7 +2,7 @@ name: Home and hero verification
 on:
   push:
     branches: ['qa/city-lights-stress-49078475175']
-    paths: ['app/**', '.github/workflows/diamond-device-qa.yml', '.github/scripts/diamond-device-qa.py']
+    paths: ['app/**', '.github/workflows/diamond-device-qa.yml', '.github/scripts/browse.py']
   workflow_dispatch:
 permissions:
   contents: read
