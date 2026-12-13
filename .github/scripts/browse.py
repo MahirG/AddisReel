@@ -112,6 +112,12 @@ try:
             adb("shell","input","swipe","14",str(start),"14",str(end),"210")
         time.sleep(1)
         check("scroll "+str(i))
+        # Reveal the auto-hiding dock before selecting a destination.
+        for attempt in range(4):
+            if "Discover" in tree()[0]:
+                break
+            adb("shell","input","swipe","30","370","30","1160","480")
+            time.sleep(1)
         capture("scroll-"+str(i))
         for tab in ("Discover","My List","Profile","Home"):
             tap(tab)
