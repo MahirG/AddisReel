@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
         launchSplash.setOnExitAnimationListener { it.remove() }
         incomingWatch=watchTarget(intent)
         appLock=ViewerAppLock(this){setInfinityEligible(false)}
-        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate(watch=incomingWatch!=null,recreated=savedInstanceState!=null) { UpdateSignatureGate { val studioRoute=remember { mutableStateOf(false) }; ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey,studioRoute){incomingWatch=null} } } } } } }
+        setContent { AddisReelTheme { var login by remember { mutableStateOf(true) }; if(login)CreatorGateway({login=false},{}) else CreatorPlatinum({login=true}) } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)

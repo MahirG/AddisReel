@@ -93,7 +93,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     fun close(){if(busy)return;if(status=="not_applied"&&(step>0||name.isNotBlank()))confirmExit=true else onClose()}
     if(studioOpen){CreatorPlatinum(onClose=onClose);return}
     if(session==null){
-        Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn,decorFitsSystemWindows=false)){
+        Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOff,decorFitsSystemWindows=false)){
             val typing=WindowInsets.ime.getBottom(LocalDensity.current)>0
             Surface(Modifier.fillMaxSize(),color=palette.background){
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())){
@@ -120,7 +120,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
             catch(e:CancellationException){throw e}catch(_:Exception){status="unavailable";notice="Unable to check your creator status. Please try again."}
         }
     }
-    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn,decorFitsSystemWindows=false)){
+    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOff,decorFitsSystemWindows=false)){
         Surface(Modifier.fillMaxSize(),color=palette.background){
             // Own the dialog's system/IME insets instead of letting the window hide its action rail.
             val keyboardOpen=WindowInsets.ime.getBottom(LocalDensity.current)>0

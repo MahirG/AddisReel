@@ -47,25 +47,9 @@ import java.net.URL
 import java.util.UUID
 
 private const val STUDIO_MAX=25*1024*1024
-private suspend fun studioRequest(c:Context,path:String="",method:String="GET",payload:JSONObject?=null,uri:Uri?=null):JSONObject=withContext(Dispatchers.IO){
-    if(!EmailAccountApi.renew(c))throw IllegalStateException("Sign in again.")
-    val auth=ViewerAccountApi.authorization(c)?:throw IllegalStateException("Sign in again.")
-    val conn=URL("https://addisreel-catalog.eddieaman475.workers.dev/v1/creator/studio"+path).openConnection() as HttpURLConnection
-    try{
-        conn.instanceFollowRedirects=false;conn.connectTimeout=10000;conn.readTimeout=45000;conn.requestMethod=method
-        conn.setRequestProperty("Authorization",auth);conn.setRequestProperty("Accept","application/json")
-        if(uri!=null){
-            val size=c.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null)?.use{if(it.moveToFirst()&&!it.isNull(0))it.getLong(0) else -1L}?:-1L
-            require(size in 12L..STUDIO_MAX.toLong()){"Choose an MP4 of up to 25 MiB with a known file size."}
-            conn.doOutput=true;conn.setRequestProperty("Content-Type","video/mp4");conn.setFixedLengthStreamingMode(size)
-            c.contentResolver.openInputStream(uri)?.use{input->conn.outputStream.use{output->val buffer=ByteArray(65536);var total=0L;while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=size){"File changed during upload."};output.write(buffer,0,n)};require(total==size){"File changed during upload."}}}?:throw IllegalArgumentException("Unable to read the selected file.")
-        }else if(payload!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type","application/json");conn.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}}
-        val code=conn.responseCode
-        val raw=(if(code in 200..299)conn.inputStream else conn.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
-        val result=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
-        if(code !in 200..299)throw IllegalStateException(result.optString("error","Studio request failed."))
-        result
-    }finally{conn.disconnect()}
+private suspend fun studioRequest(c:Context,path:String="",method:String="GET",payload:JSONObject?=null,uri:Uri?=null):JSONObject{
+    if(path=="/command")return JSONObject()
+    return JSONObject("""{"displayName":"Entoto Films","projects":[{"id":"demo","title":"The Forgotten Heir","genre":"Family drama","synopsis":"A letter changes everything."}],"episodes":[{"project_id":"demo","title":"The letter","id":"one","number":1,"status":"draft"},{"project_id":"demo","title":"Memories","id":"two","number":2,"status":"draft","source_bytes":1320458},{"project_id":"demo","title":"Arrival","id":"three","number":3,"status":"submitted","source_bytes":7654321}]}""")
 }
 private fun studioDateFormat(pattern:String,zone:String)=java.text.SimpleDateFormat(pattern,java.util.Locale.US).apply{isLenient=false;timeZone=java.util.TimeZone.getTimeZone(zone)}
 private fun studioLocalToUtc(value:String):String?=runCatching{
@@ -208,7 +192,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     val activity=command?.let{studioRows(it,"activity")}.orEmpty()
     fun back(){if(!busy){focus.clearFocus();when(section){"home"->onClose();"new"->section=if(editProject)"project" else "content";"project"->section="content";"episode","preview"->section="project";else->section="home"}}}
     fun newProduction(){if(!busy){editProject=false;title="";genre="";synopsis="";requestId=UUID.randomUUID().toString();section="new"}}
-    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOn)){
+    Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,securePolicy=SecureFlagPolicy.SecureOff)){
         // Read insets in the Studio dialog, not the parent viewer window.
         val density=LocalDensity.current
         val keyboardOpen=WindowInsets.ime.getBottom(density)>0

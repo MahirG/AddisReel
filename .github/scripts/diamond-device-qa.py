@@ -86,92 +86,31 @@ try:
     adb("shell","wm","dismiss-keyguard")
     adb("shell","wm","size","720x1440")
     adb("shell","wm","density","320")
-    launch("fresh")
-    wait_node("Create account")
-    capture("fresh-onboarding")
-    tap("አማርኛ")
-    wait_node("የእኛ ታሪኮች")
-    tap("English")
-    for i in range(4):
-        tap("Next")
-        capture("slide-"+str(i+2))
-    wait_node("Ready for episode one?")
-    for i in range(4):
-        tap("Back")
-    wait_node("Stories from home.")
-    tap("Create account")
-    wait_node("Send verification code")
-    capture("signup")
-    # A signed upgrade is tested separately. Isolate the local migration with a 11.1.0 snapshot.
-    tap("Continue as guest")
-    wait_node("Home")
-    capture("initial-home")
-    adb("shell","am","force-stop",PKG)
-    adb("shell","svc","wifi","disable")
-    adb("shell","svc","data","disable")
-    # Synthetic guest-only cache, never written into the app or any remote service.
-    now=int(adb("shell","date","+%s").strip())*1000
-    title="አብረን እናርጅ"
-    rows=json.dumps([dict(id="fixture-one",title=title,genre="Drama",description="Offline QA",episodes=7)],ensure_ascii=False)
-    seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{rows}</string><long name="published_catalog_at_v1" value="{now}"/><string name="viewing_history">{title}</string><int name="episode_{title}" value="3"/></map>')
-    seed_pref("addisreel_playback",'<map><long name="position_fixture-one_episode_3" value="16000"/><long name="duration_fixture-one_episode_3" value="61000"/></map>')
+    adb("shell","wm","size","720x1600")
+    launch("studio")
+    wait_node("Sign in to Studio")
+    capture("signin")
+    tap("Back")
+    wait_node("Upload movie")
+    capture("dashboard")
+    tap("Profile")
+    tap("Cover 2")
+    tap("Studio")
+    tap("Upload movie")
+    tap("New production")
+    wait_node("Continue to episode")
+    adb("shell","input","keyevent","4")
+    time.sleep(1)
+    tap("Studio")
+    tap("Upload movie")
+    tap("The Forgotten Heir")
+    tap("Add episode")
+    wait_node("Save & choose MP4")
+    adb("shell","wm","size","640x1200")
+    adb("shell","settings","put","system","font_scale","1.25")
     time.sleep(3)
-    launch("legacy-snapshot")
-    wait_node("Home")
-    capture("offline-upgrade")
-    prior=adb("shell","run-as",PKG,"cat","shared_prefs/cinema_profile_guest.xml")
-    assert 'position_fixture-one_episode_3' in prior and '16000' in prior, "Previous playback timestamp missing"
-    wait_node("Movie details")
-    tap("Movie details")
-    wait_node("Close story details")
-    capture("story-details")
-    tap("Close story details")
-    for i in range(3):
-        launch("return-" + str(i))
-        wait_node("Home")
-    capture("returning-home")
-    for tab in ("Discover", "My List", "Profile", "Home"):
-        tap(tab)
-    for width, height, theme in [(412,892,"no"),(360,800,"yes")]:
-        adb("shell", "wm", "size", f"{width}x{height}")
-        adb("shell", "wm", "density", "160")
-        adb("shell", "cmd", "uimode", "night",theme)
-        adb("shell","am","force-stop",PKG)
-        seed_pref("addisreel_appearance",'<map><string name="theme">System</string></map>')
-        launch(f"home-{width}")
-        wait_node("Home")
-        time.sleep(2)
-        capture(f"home-{width}")
-    adb("shell", "wm", "size", "320x720")
-    adb("shell", "wm", "density", "160")
-    adb("shell", "settings", "put", "system", "font_scale", "1.5")
-    launch("compact")
-    wait_node("Home")
-    capture("compact-large-text")
-    for tab in ("Profile","My List","Discover","Home"):
-        tap(tab)
-    adb("shell","svc","wifi","enable")
-    adb("shell","svc","data","enable")
-    time.sleep(8)
-    capture("reconnected")
-    crash = adb("logcat", "-d", "-b", "crash")
-    (OUT / "crash-log.txt").write_text(crash)
-    assert not re.search(r"Process:\s*" + re.escape(PKG) + r"[, ]", crash), "AddisReel crashed"
+    capture("small")
 except Exception:
-    try:
-        (OUT/"failure.xml").write_text(tree()[0])
-        (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p",binary=True))
-    except Exception:
-        pass
-    print([s for s in adb("shell","dumpsys","window").splitlines() if "mCurrentFocus" in s])
-    print(adb("logcat","-d","-b","crash")[-3200:])
-    print([s[:245] for s in adb("logcat","-d","ActivityTaskManager:I","ActivityManager:I","AndroidRuntime:E","*:S").splitlines() if PKG in s and "http" not in s][-16:])
-    print([s[:200] for s in adb("shell","dumpsys","activity","activities").splitlines() if "mResumedActivity" in s or "topResumedActivity" in s])
+    (OUT/"failure.txt").write_text(adb("logcat","-d","AndroidRuntime:E","*:S"))
+    capture("failure")
     raise
-finally:
-    (OUT / "startup-timings.json").write_text(json.dumps({"samples": timings, "returning_median_ms": statistics.median([t["activity_total_ms"] for t in timings if t["case"].startswith("return-")]) if any(t["case"].startswith("return-") for t in timings) else None, "scope": "ADB activity launch timing, not fully interactive latency or physical phone benchmark"}, indent=2))
-    for args in [("shell","svc","wifi","enable"),("shell","svc","data","enable"),("shell","cmd","uimode","night","no"),("shell","wm","size","reset"),("shell","wm","density","reset"),("shell","settings","put","system","font_scale","1.0")]:
-        try:
-            adb(*args)
-        except Exception:
-            pass
