@@ -94,6 +94,7 @@ try:
     tap("English")
     for i in range(4):
         tap("Next")
+        capture("slide-"+str(i+2))
     wait_node("Ready for episode one?")
     for i in range(4):
         tap("Back")

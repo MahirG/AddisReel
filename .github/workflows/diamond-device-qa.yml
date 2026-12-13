@@ -1,7 +1,7 @@
 name: Cinema Signature device QA
 on:
   push:
-    branches: ['feature/addisreel-v1220-city-lights', 'feature/addisreel-v1211-browse-stability', 'feature/addisreel-v1210-cinematic-origin', 'feature/addisreel-v980-cinema-diamond', 'feature/addisreel-v1200-cinema-signature', 'feature/addisreel-v1201-title-typography']
+    branches: ['feature/addisreel-v1221-welcome-posters', 'feature/addisreel-v1220-city-lights', 'feature/addisreel-v1211-browse-stability', 'feature/addisreel-v1210-cinematic-origin', 'feature/addisreel-v980-cinema-diamond', 'feature/addisreel-v1200-cinema-signature', 'feature/addisreel-v1201-title-typography']
     paths: ['app/**', '.github/workflows/diamond-device-qa.yml', '.github/scripts/diamond-device-qa.py']
   workflow_dispatch:
 permissions:

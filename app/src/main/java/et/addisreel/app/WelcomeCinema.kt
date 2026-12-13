@@ -59,24 +59,31 @@ private val am=listOf(
     BoxWithConstraints(Modifier.fillMaxSize().background(ink)){
         val tight=maxHeight<640.dp || LocalDensity.current.fontScale>1.26f
         val wide=maxWidth>maxHeight
-        val viewportHeight=maxHeight
-        val art=painterResource(R.drawable.addis_dusk)
-        val veil=if(wide||tight).26f else .05f
-        Image(art,null,contentScale=ContentScale.Crop,alignment=Alignment.Center,
-            modifier=Modifier.fillMaxWidth().fillMaxHeight(if(wide)1f else .76f).graphicsLayer{
-                if(!reduced){
-                    val t=(pager.currentPage+pager.currentPageOffsetFraction).coerceIn(0f,4f)
-                    scaleX=1.05f+.033f*t
-                    scaleY=scaleX
-                    translationX=size.width*.013f*(t-1f)
-                }
-            })
+        val posters=remember { intArrayOf(R.drawable.addis_dusk,R.drawable.welcome_2,
+            R.drawable.welcome_3,R.drawable.welcome_4,R.drawable.welcome_5) }
+        val veil=if(wide||tight).38f else .04f
+        androidx.compose.animation.Crossfade(targetState=page,animationSpec=tween(if(reduced)0 else 280),
+            modifier=Modifier.fillMaxWidth().fillMaxHeight(if(wide)1f else .78f),label="Welcome poster"){slide->
+            Image(painterResource(posters[slide]),null,contentScale=ContentScale.Crop,
+                alignment=Alignment.Center,modifier=Modifier.fillMaxSize().graphicsLayer{
+                    if(!reduced){
+                        val shift=(pager.currentPage-slide+pager.currentPageOffsetFraction).coerceIn(-1f,1f)
+                        scaleX=1.012f+.042f*kotlin.math.abs(shift)
+                        scaleY=scaleX
+                        translationX=-size.width*.02f*shift
+                    }
+                })
+        }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to ink.copy(alpha=.8f),.21f to ink.copy(alpha=veil),
-            (if(tight).34f else .435f) to ink.copy(alpha=veil),
-            (if(tight).49f else .58f) to ink.copy(alpha=.88f),.75f to ink,1f to ink)))
-        Column(Modifier.align(Alignment.Center).widthIn(max=600.dp).fillMaxSize().safeDrawingPadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=10.dp)){
+            0f to ink.copy(alpha=.92f),.23f to ink.copy(alpha=veil),
+            (if(tight).31f else if(account==null).49f else .40f) to ink.copy(alpha=veil),
+            (if(tight).45f else if(account==null).65f else .56f) to ink.copy(alpha=.91f),.77f to ink,1f to ink)))
+        BoxWithConstraints(Modifier.align(Alignment.Center).widthIn(max=600.dp).fillMaxSize().safeDrawingPadding()){
+            val safeHeight=maxHeight
+            // The header and footer share all spare space. Oversized type can still scroll.
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=safeHeight)
+                .padding(start=22.dp,end=22.dp,top=10.dp,bottom=if(tight)10.dp else 22.dp),
+                verticalArrangement=Arrangement.SpaceBetween){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 OriginRibbon(Modifier.size(32.dp),1f)
                 Text("AddisReel",fontWeight=FontWeight.Bold,fontSize=19.sp,color=Color.White,letterSpacing=(-.65).sp,modifier=Modifier.weight(1f))
@@ -84,7 +91,7 @@ private val am=listOf(
                     Text(if(local)"English" else "አማርኛ",color=Color.White,fontSize=13.sp)
                 }
             }
-            Spacer(Modifier.height(if(wide)20.dp else viewportHeight*(if(tight).22f else .34f)))
+            Column(Modifier.fillMaxWidth().padding(top=16.dp)){
             HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){i->
                 Column(Modifier.fillMaxWidth().padding(end=6.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -130,6 +137,8 @@ private val am=listOf(
             }
             TextButton(onClick=exit,modifier=Modifier.fillMaxWidth()){
                 Text(if(account==null){if(local)"ዝጋ" else "Close tour"} else if(local)"እንደ እንግዳ ቀጥል" else "Continue as guest",color=Color(0xffd0d0dc))
+            }
+            }
             }
         }
     }
