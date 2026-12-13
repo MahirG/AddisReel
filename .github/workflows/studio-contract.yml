@@ -10,6 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git ls-files backend | grep -Ei 'studio|creator|command|hyper|rights|wrangler|index\.|worker\.' | head -100
-          git ls-files app/src/main/java | grep -Ei 'account|creator|studio|auth'
-          git ls-files .github/workflows | grep -Ei 'studio|creator|backend|catalog'
+          git ls-files app/src/main/res | grep -E 'welcome|dusk|font/'
+          git ls-files app/src/test | grep -Ei 'studio|creator|gateway|account'
+          for url in viewer/creator creator/studio; do
+            curl -s --max-time 12 -w "$url %{http_code}\\n" -o /dev/null "https://addisreel-catalog.eddieaman475.workers.dev/v1/$url" || true
+          done
