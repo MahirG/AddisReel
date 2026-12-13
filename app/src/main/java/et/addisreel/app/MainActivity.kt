@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
         launchSplash.setOnExitAnimationListener { it.remove() }
         incomingWatch=watchTarget(intent)
         appLock=ViewerAppLock(this){setInfinityEligible(false)}
-        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate(watch=incomingWatch!=null,recreated=savedInstanceState!=null) { UpdateSignatureGate { ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey){incomingWatch=null} } } } } } }
+        setContent { AddisReelTheme { ViewerLockGate(appLock) { AddisOriginGate(watch=incomingWatch!=null,recreated=savedInstanceState!=null) { UpdateSignatureGate { val studioRoute=remember { mutableStateOf(false) }; ScopedViewerLibrary { accountKey->AddisReelApp(this@MainActivity,incomingWatch,accountKey,studioRoute){incomingWatch=null} } } } } } }
     }
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
@@ -388,7 +388,7 @@ private fun ScopedViewerLibrary(content:@Composable (String?)->Unit){
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=null,accountKey:String?=null,onWatchConsumed:()->Unit={}) {
+private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=null,accountKey:String?=null,studioRoute:MutableState<Boolean>,onWatchConsumed:()->Unit={}) {
     val context = LocalContext.current
     val preferences = remember(context,accountKey) {
         val namespace=accountKey?.let{key->java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
@@ -499,7 +499,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     var premiumSection by remember { mutableIntStateOf(0) }
     var premiumRequest by remember { mutableIntStateOf(0) }
     var settingsDestination by remember { mutableStateOf("home") }
-    var showCreatorGateway by remember { mutableStateOf(false) }
+    var showCreatorGateway by studioRoute
     var showProfile by remember { mutableStateOf(false) }
     var showAccountSignature by remember { mutableStateOf(false) }
     var identityPrompt by remember { mutableStateOf(false) }
@@ -989,7 +989,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     }
     Box { // All screens and dialogs now inherit the single root AddisReelTheme.
         if(showCreatorGateway){
-            CreatorGateway(onClose={showCreatorGateway=false},onSignIn={showCreatorGateway=false;accountMode="signin";showAccountSignature=true})
+            CreatorGateway(onClose={showCreatorGateway=false},onOwnerSignedIn={ownerAuthorized=true;showCreatorGateway=false;context.startActivity(Intent(context,CreatorStudioActivity::class.java))})
         }
         if(identityPrompt){
             ModalBottomSheet(onDismissRequest={identityPrompt=false},containerColor=AddisColors.background,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
@@ -1666,7 +1666,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     libraryCompletionRevision += 1
                                 }, onEpisodeCompleted = {
                                     nextPublishedEpisode()?.let{selectEpisode(it)}
-                                }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile||identityPrompt, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, sleepDeadline=sleepDeadline,onSleepExpired={sleepDeadline=0L}, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
+                                }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showCreatorGateway||showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile||identityPrompt, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, sleepDeadline=sleepDeadline,onSleepExpired={sleepDeadline=0L}, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
                                     val nextStory=remember(catalog,selected.id,selected.genre,episode,ended,libraryCompletionRevision,personalizedDiscovery,remoteCatalogAvailable){
                                         if(!ended||nextPublishedEpisode()!=null||!remoteCatalogAvailable)null else {
                                             val candidates=catalog.filter{it.id.isNotBlank()&&it.id!=selected.id&&it.episodes>0}

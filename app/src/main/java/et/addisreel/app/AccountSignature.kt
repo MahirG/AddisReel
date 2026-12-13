@@ -44,7 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@Composable internal fun AccountSignature(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,onViewerChanged:()->Unit,onGuest:()->Unit,initialMode:String="signin",onAuthenticated:()->Unit={},tight:Boolean=false,keyboardOpen:Boolean=false){
+@Composable internal fun AccountSignature(ownerAuthorized:Boolean,onOwnerChanged:(Boolean)->Unit,onViewerChanged:()->Unit,onGuest:()->Unit,initialMode:String="signin",onAuthenticated:()->Unit={},tight:Boolean=false,keyboardOpen:Boolean=false,studio:Boolean=false){
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     val focus=LocalFocusManager.current
@@ -119,7 +119,8 @@ import kotlinx.coroutines.launch
                     challenge!=null -> "Check your email"
                     recovery -> "Recover your account"
                     mode=="create" -> "Create your account"
-                    else -> "Welcome back"
+                    studio -> "Sign in to Studio"
+                else -> "Welcome back"
                 }
                 Text(heading,style=if(tight)AddisType.subtitle else AddisType.headline,color=AddisColors.textPrimary)
                 if(!tight&&challenge==null)Text(when {
@@ -127,7 +128,8 @@ import kotlinx.coroutines.launch
                     signedIn -> viewerEmail.orEmpty()
                     recovery -> "We’ll send a code to your account email."
                     mode=="create" -> "Your cinema name appears on comments."
-                    else -> "Sign in to sync your library and progress."
+                    studio -> "Use your AddisReel account to apply or open your workspace."
+                else -> "Sign in to sync your library and progress."
                 },style=AddisType.caption,color=AddisColors.textSecondary)
             }
             if(signedIn){
@@ -240,7 +242,7 @@ import kotlinx.coroutines.launch
                 if(restoreSession)Button(enabled=!busy&&!checking,onClick={action("Restoring your session…"){
                     if(EmailAccountApi.renew(context)){restoreSession=false;onViewerChanged();onAuthenticated()}else{messageError=true;val state=EmailAccountApi.accessState(context);if(state=="guest"){restoreSession=false;mode="signin";clearChallenge();password="";confirmation="";message="Your session expired. Sign in with your password."}else message="Could not restore session. Check your connection and try again."}
                 }},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=controlShape,colors=primaryColors){Text("Restore sign-in")}
-                if(!keyboardOpen&&challenge==null)TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Continue as guest",color=AddisColors.textPrimary)}
+                if(!keyboardOpen&&challenge==null)TextButton(enabled=!busy,onClick={password="";clearChallenge();onGuest()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(studio)"Back to AddisReel" else "Continue as guest",color=AddisColors.textPrimary)}
             }
             if(message.isNotBlank()&&challenge==null)Text(message,style=AddisType.caption,color=if(messageError)Color(0xFFFF9CA2) else AddisColors.textSecondary,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
         }

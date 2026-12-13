@@ -56,13 +56,14 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     }finally{conn.disconnect()}
 }
 
-@Composable internal fun CreatorGateway(onClose:()->Unit,onSignIn:()->Unit){
+@Composable internal fun CreatorGateway(onClose:()->Unit,onOwnerSignedIn:()->Unit){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val palette=AddisColors.current
     val focus=LocalFocusManager.current
     val reduced=AddisMotion.isReduced()
-    val session=remember{runCatching{ViewerAccountApi.emailSession(context)}.getOrNull()}
+    var loginRevision by remember{mutableIntStateOf(0)}
+    val session=remember(loginRevision){runCatching{ViewerAccountApi.emailSession(context)}.getOrNull()}
     var step by remember{mutableIntStateOf(0)}
     var status by remember{mutableStateOf(if(session==null)"guest" else "loading")}
     var name by remember{mutableStateOf("")}
@@ -90,11 +91,32 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
     val valid=when(step){0->true;1->kind in listOf("filmmaker","studio");2->identityValid;3->rightsValid;else->identityValid&&rightsValid&&kind in listOf("filmmaker","studio")&&consent&&password.isNotBlank()}
     fun back(){if(busy)return;focus.clearFocus();notice="";if(status=="not_applied"&&step>0){password="";step--}else onClose()}
     fun close(){if(busy)return;if(status=="not_applied"&&(step>0||name.isNotBlank()))confirmExit=true else onClose()}
-    if(studioOpen){CreatorPlatinum(onClose={studioOpen=false;refresh++});return}
+    if(studioOpen){CreatorPlatinum(onClose=onClose);return}
+    if(session==null){
+        Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn,decorFitsSystemWindows=false)){
+            val typing=WindowInsets.ime.getBottom(LocalDensity.current)>0
+            Surface(Modifier.fillMaxSize(),color=palette.background){
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())){
+                    if(!typing)StudioBanner("Creator Studio","ADDISREEL   /   FILMMAKERS",0,onClose)
+                    AccountSignature(false,{if(it)onOwnerSignedIn()},{loginRevision++},onClose,
+                        onAuthenticated={loginRevision++},keyboardOpen=typing,studio=true)
+                }
+            }
+        }
+        return
+    }
+    val owner=androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner){
+        val watcher=androidx.lifecycle.LifecycleEventObserver{_,event->
+            if(event==androidx.lifecycle.Lifecycle.Event.ON_RESUME && status in listOf("pending","needs_info","rejected") && !busy)refresh++
+        }
+        owner.lifecycle.addObserver(watcher)
+        onDispose{owner.lifecycle.removeObserver(watcher)}
+    }
     LaunchedEffect(session,refresh){
         if(session!=null){
             status="loading";notice=""
-            try{val result=creatorStatus(context);status=result.optString("status","unavailable");approved=result.optBoolean("verified")}
+            try{val result=creatorStatus(context);status=result.optString("status","unavailable");approved=result.optBoolean("verified");studioOpen=status=="verified"&&approved}
             catch(e:CancellationException){throw e}catch(_:Exception){status="unavailable";notice="Unable to check your creator status. Please try again."}
         }
     }
@@ -103,9 +125,9 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
             // Own the dialog's system/IME insets instead of letting the window hide its action rail.
             val keyboardOpen=WindowInsets.ime.getBottom(LocalDensity.current)>0
             Column(Modifier.fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures))
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
-                .padding(horizontal=20.dp)){
+                .padding(horizontal=14.dp)){
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={back()},enabled=!busy){Icon(Icons.Outlined.ArrowBack,"Back",tint=palette.textPrimary)}
                     Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
@@ -127,10 +149,9 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                 Crossfade(targetState=if(status=="not_applied")"step-$step" else status,modifier=Modifier.weight(1f).fillMaxWidth(),animationSpec=tween(AddisMotion.duration(180,reduced)),label="creator-step"){screen->
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=18.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
                         when(screen){
-                            "guest"->{CreatorHero();CreatorHeading("Your stories belong on screen.","Sign in or create your free account to begin your private creator application.");CreatorBenefit(Icons.Outlined.Shield,"Verified access","Protect your creator identity")}
                             "loading"->{Spacer(Modifier.height(32.dp));Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){Box(Modifier.size(82.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.fillMaxSize(),color=CreatorCrimson,strokeWidth=2.dp);OriginRibbon(Modifier.size(48.dp),1f)}};CreatorHeading("Opening Creator Studio","Checking your secure account…")}
                             "unavailable"->{CreatorStatusArt(Icons.Outlined.CloudOff,palette.warning);CreatorHeading("Connection interrupted","We couldn't check your creator status. Your application remains private.")}
-                            "step-0"->{CreatorHero();CreatorHeading("Become a creator","Your talent. Your identity. Your premiere.");Text("A private workspace for independent filmmakers and production studios.",style=AddisType.description,color=palette.textSecondary)
+                            "step-0"->{StudioBanner("Become a creator","01   /   CREATOR ACCESS",1);Text("Apply once. After admin approval you can upload films and episodes from this account.",style=AddisType.description,color=palette.textSecondary)
                                 CreatorBenefit(Icons.Outlined.Movie,"Manage productions","Create and organize your episodes")
                                 CreatorBenefit(Icons.Outlined.CloudUpload,"Upload with confidence","Track private uploads and encoding")
                                 CreatorBenefit(Icons.Outlined.DateRange,"Plan your premiere","Request a release after approval")
@@ -192,7 +213,7 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                 HorizontalDivider(color=palette.border.copy(alpha=.18f))
                 // Reserve the action rail outside the scrolling form; lift it well above
                 // system navigation and the viewer dock, with less extra space while typing.
-                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=if(keyboardOpen)8.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=if(keyboardOpen)8.dp else 8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     when(status){
                         "not_applied"->{
                             CreatorPrimary(if(step==0)"Start application" else if(step==4)"Submit for verification" else "Continue",valid&&!busy,busy){
@@ -211,7 +232,6 @@ private suspend fun creatorStatus(context:android.content.Context):JSONObject=wi
                             }
                             TextButton(onClick={if(step==0)close() else if(step==4){password="";refresh++}else back()},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=40.dp)){Text(if(step==0)"Maybe later" else if(step==4)"Check existing application" else "Back",color=palette.textSecondary)}
                         }
-                        "guest"->CreatorPrimary("Sign in / create account",true,false,onSignIn)
                         "loading"->Text("Securing your session",style=AddisType.caption,color=palette.textMuted,modifier=Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
                         else->{CreatorPrimary(if(status=="verified"&&approved)"Open Creator Studio" else "Refresh status",!busy,false){if(status=="verified"&&approved)studioOpen=true else refresh++}
                             if(status=="verified"&&approved)TextButton(onClick={refresh++},modifier=Modifier.fillMaxWidth()){Text("Refresh application status",color=palette.textSecondary)}}

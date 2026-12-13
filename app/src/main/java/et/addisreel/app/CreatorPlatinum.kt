@@ -1,5 +1,9 @@
 package et.addisreel.app
-
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -98,7 +102,18 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     var synopsis by remember{mutableStateOf("")}
     var number by remember{mutableStateOf("")}
     var requestId by remember{mutableStateOf(UUID.randomUUID().toString())}
-    var target by remember{mutableStateOf("")}
+    var target by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
+    val prefs=remember(context){CinemaProfileStore.preferences(context,ViewerAccountApi.emailSession(context)?.key)}
+    var art by remember{mutableIntStateOf(prefs.getInt("studio_art",0).coerceIn(0,2))}
+    var compactHome by remember{mutableStateOf(prefs.getBoolean("studio_compact",false))}
+    var pendingPicker by remember{mutableStateOf("")}
+    var commandError by remember{mutableStateOf(false)}
+    LaunchedEffect(data){
+        command=null;commandError=false
+        if(data!=null)try{command=studioRequest(context,"/command")}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){commandError=true}
+    }
     var confirm by remember{mutableStateOf("")}
     var transfer by remember{mutableStateOf<HyperTransfer?>(null)}
     var uploadJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
@@ -113,9 +128,8 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     suspend fun reload(confirmed:String=""){
         try {
             val snapshot=studioRequest(context)
-            val workflow=studioRequest(context,"/command")
-            data=snapshot
-            command=workflow
+        data=snapshot
+
             message=confirmed
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
@@ -167,6 +181,16 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
             }
         }
     }
+    fun chooseVideo(id:String){
+        target=id
+        try{picker.launch(arrayOf("video/mp4"))}catch(_:android.content.ActivityNotFoundException){message="Install a file picker to select your MP4."}
+    }
+    LaunchedEffect(busy,pendingPicker){
+        if(!busy&&pendingPicker.isNotBlank()){
+            val id=pendingPicker;pendingPicker=""
+            if(data!=null)chooseVideo(id)
+        }
+    }
     val coverPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null&&!busy&&project.isNotBlank()){
             val id=project;busy=true;message=""
@@ -190,11 +214,9 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
         val keyboardOpen=WindowInsets.ime.getBottom(density)>0
         Surface(Modifier.fillMaxSize(),color=palette.background){
             Column(Modifier.fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.safeGestures))
-                .imePadding()
-                // Insets above already reserve the system navigation area.
-                .padding(bottom=if(keyboardOpen)0.dp else with(density){(36.dp-WindowInsets.safeDrawing.getBottom(density).toDp()).coerceAtLeast(8.dp)})){
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=18.dp)){
+            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()){
+            Column(Modifier.weight(1f).fillMaxWidth()){
+
                 Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(onClick={back()},enabled=!busy){Icon(Icons.Outlined.ArrowBack,"Back")}
                     OriginRibbon(Modifier.size(28.dp),1f);Spacer(Modifier.width(8.dp))
@@ -225,7 +247,13 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                 val scroll=rememberScrollState()
                 LaunchedEffect(section){scroll.scrollTo(0)}
                 LaunchedEffect(message){if(message.isNotBlank())scroll.scrollTo(0)}
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top=12.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                val reduced=AddisMotion.isReduced()
+                val entrance=remember(section){androidx.compose.animation.core.Animatable(if(reduced)1f else 0f)}
+                LaunchedEffect(section){entrance.animateTo(1f,androidx.compose.animation.core.tween(if(reduced)0 else 220))}
+                Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer{alpha=entrance.value;translationY=(1f-alpha)*10.dp.toPx()}.verticalScroll(scroll).padding(start=14.dp,end=14.dp,top=4.dp,bottom=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    if(data!=null&&commandError){
+                        StudioNotice(Icons.Outlined.CloudOff,"Review updates unavailable","Refresh to retry. Your private uploads are still available.")
+                    }
                     if(message.isNotBlank()){
                         Surface(color=palette.surface,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()){
                             Row(Modifier.padding(start=14.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
@@ -237,25 +265,45 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                     if(data==null){
                         StudioEmpty(if(busy)Icons.Outlined.Movie else Icons.Outlined.CloudOff,if(busy)"Opening your studio" else "Studio unavailable",if(busy)"Checking your verified creator session." else "Reconnect to load your private workspace.")
                         if(!busy)StudioAction("Try again",Icons.Outlined.Refresh,true){load()}
+                    }else if(command==null&&section in listOf("review","activity","processing","premieres","rights","readiness")){
+                        if(commandError)StudioAction("Retry",Icons.Outlined.Refresh,!busy){load()} else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }else when(section){
                         "home"->{
-                            StudioOverview(data?.optString("displayName").orEmpty(),projects.size,episodes,monitored,!busy,
-                                onNew={newProduction()},onOpen={section=it})
-                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                StudioTile("Productions",projects.size.toString(),Icons.Outlined.Movie,Modifier.weight(1f),!busy){section="content"}
-                                StudioTile("Submitted",episodes.count{it.optString("status")=="submitted"}.toString(),Icons.Outlined.FactCheck,Modifier.weight(1f),!busy){section="review"}
+                            StudioBanner(data?.optString("displayName").orEmpty().ifBlank{"My studio"},"VERIFIED CREATOR",art,action={if(projects.isEmpty())newProduction() else section="upload"},enabled=!busy)
+                            if(projects.isEmpty()){
+                                StudioNotice(Icons.Outlined.Movie,"Your first film","Enter a title, genre and synopsis. Choose your video, then confirm rights to submit it for review.")
+                            }else{
+                                val changes=monitored.count{it.optString("review_state")=="changes_required"}
+                                val failed=monitored.count{it.optString("processing_state")=="failed"}
+                                if(changes>0)StudioAccountLink(Icons.Outlined.Edit,"Changes requested","$changes awaiting your response",!busy){section="review"}
+                                if(failed>0)StudioAccountLink(Icons.Outlined.Memory,"Processing failed","$failed need attention",!busy){section="processing"}
+                                if(!compactHome)StudioProgress(episodes,!busy){section=it}
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Text("Productions · "+projects.size,style=AddisType.subtitle,color=palette.textPrimary,modifier=Modifier.weight(1f))
+                                    TextButton(enabled=!busy,onClick={section="content"}){Text("View all")}
+                                }
+                                projects.take(3).forEach{p->StudioProject(p,!busy){project=p.optString("id");section="project"}}
                             }
-                            StudioHeading("Release activity","Processing and scheduled premieres")
-                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                StudioTile("Processing",monitored.count{it.optString("processing_state") in listOf("queued","processing")}.toString()+" active",Icons.Outlined.Memory,Modifier.weight(1f),!busy){section="processing"}
-                                StudioTile("Premieres",monitored.count{it.optString("premiere_state")=="scheduled"||it.optString("release_state")=="scheduled"}.toString()+" scheduled",Icons.Outlined.DateRange,Modifier.weight(1f),!busy){section="premieres"}
+                            StudioPanel{
+                                StudioAccountLink(Icons.Outlined.BarChart,"Analytics","Engagement by episode",!busy){section="analytics"}
+                                StudioAccountLink(Icons.Outlined.NotificationsNone,"Activity","Updates from your reviewers",!busy){section="activity"}
+                                StudioAccountLink(Icons.Outlined.VerifiedUser,"Rights & licensing","Check release requirements",!busy){section="rights"}
                             }
-                            StudioPanel{StudioAccountLink(Icons.Outlined.VerifiedUser,"Rights & licensing","Publication requirements",!busy){section="rights"}}
-                            StudioPanel{StudioAccountLink(Icons.Outlined.BarChart,"Creator analytics","Recorded episode engagement",!busy){section="analytics"};StudioAccountLink(Icons.Outlined.NotificationsNone,"Notifications","Review events and processing status",!busy){section="activity"};StudioAccountLink(Icons.Outlined.AccountBalanceWallet,"Revenue","Settlement configuration",!busy){section="revenue"}}
-                            StudioHeading("Recent productions","Open a project to edit episodes and covers.")
-                            if(projects.isEmpty())StudioEmpty(Icons.Outlined.Movie,"Your first production awaits","Create a private draft to begin.")
-                            projects.take(5).forEach{p->StudioProject(p,!busy){project=p.optString("id");section="project"}}
                         }
+                        "upload"->{
+                            StudioHeading("Upload movie","Start a new film or select a production to add or resume an episode.")
+                            StudioAction("New production",Icons.Outlined.Add,!busy){newProduction()}
+                            episodes.filter{it.optLong("source_bytes")==0L&&it.optString("status")=="draft"}.forEach{e->
+                                val id=e.optString("project_id")
+                                val film=projects.firstOrNull{it.optString("id")==id}?.optString("title").orEmpty()
+                                StudioAccountLink(Icons.Outlined.CloudUpload,film+" · "+e.optInt("number"),"Upload or resume · "+e.optString("title"),!busy){
+                                    project=id;section="project";chooseVideo(e.optString("id"))
+                                }
+                            }
+                            Text("Existing productions",style=AddisType.subtitle,color=palette.textPrimary)
+                            projects.forEach{p->StudioProject(p,!busy){project=p.optString("id");section="project"}}
+                        }
+
                         "content"->{
                             StudioHeading("My productions","Organize your films and series privately.")
                             StudioAction("New production",Icons.Outlined.Add,!busy){newProduction()}
@@ -280,14 +328,14 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                                     Text(selected.optString("title"),style=AddisType.title,color=palette.textPrimary)
                                     Text(selected.optString("genre"),style=AddisType.caption,color=palette.textMuted)
                                     Text(selected.optString("synopsis"),style=AddisType.description,color=palette.textSecondary)
-                                    StudioStatus("private draft")
+                                StudioStatus(if(selected.optInt("locked")==1)"submitted" else "private draft")
                                 }
                                 StudioAction("Cover & premiere preview",Icons.Outlined.Image,!busy){section="preview"}
                                 if(selected.optInt("locked")==0){
                                     OutlinedButton(onClick={editProject=true;title=selected.optString("title");genre=selected.optString("genre");synopsis=selected.optString("synopsis");section="new"},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Edit production details")}
                                     if(parts.isEmpty())TextButton(onClick={deletePath="/projects/"+project},enabled=!busy){Text("Delete empty production",color=palette.error)}
                                 }
-                                StudioAction("Add episode",Icons.Outlined.Add,!busy){editEpisode="";title="";number="";requestId=UUID.randomUUID().toString();section="episode"}
+                                StudioAction("Add episode",Icons.Outlined.Add,!busy){editEpisode="";title="";number=((parts.maxOfOrNull{it.optInt("number")}?:0)+1).toString();requestId=UUID.randomUUID().toString();section="episode"}
                                 StudioHeading("Episodes",parts.size.toString()+" in this production")
                                 if(parts.isEmpty())StudioEmpty(Icons.Outlined.VideoLibrary,"No episodes yet","Add the first episode to upload a source.")
                                 parts.forEach{e->
@@ -305,7 +353,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                                                 TextButton(onClick={editEpisode=e.optString("id");title=e.optString("title");number=e.optInt("number").toString();section="episode"},enabled=!busy){Text("Edit draft")}
                                                 TextButton(onClick={deletePath="/episodes/"+e.optString("id")},enabled=!busy){Text("Delete",color=palette.error)}
                                             }
-                                            StudioAction("Upload / resume MP4",Icons.Outlined.CloudUpload,!busy){target=e.optString("id");picker.launch(arrayOf("video/mp4"))}
+                                            StudioAction("Upload / resume MP4",Icons.Outlined.CloudUpload,!busy){chooseVideo(e.optString("id"))}
                                             TextButton(onClick={restartTarget=e.optString("id")},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Reset interrupted upload")}
                                         }
                                         if(!sent&&uploaded)StudioAction("Submit for review",Icons.Outlined.FactCheck,!busy){confirm=e.optString("id")}
@@ -423,7 +471,23 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                                 }
                             }}
                         }
-                        "account"->StudioCreatorAccount(data?.optString("displayName").orEmpty(),projects.size,episodes.count{it.optString("status")=="submitted"},monitored.count{it.optString("review_state")=="approved"},busy,{section=it},onClose)
+                        "account"->{
+                            StudioPanel{
+                                Text("Customize Studio",style=AddisType.subtitle,color=palette.textPrimary)
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth().selectableGroup()){
+                                    studioArt.forEachIndexed{i,res->
+                                        Surface(Modifier.weight(1f).height(84.dp).selectable(selected=art==i,role=Role.RadioButton,onClick={art=i;prefs.edit().putInt("studio_art",i).apply()}),shape=RoundedCornerShape(12.dp),border=if(art==i)BorderStroke(3.dp,red)else null){
+                                            Image(androidx.compose.ui.res.painterResource(res),"Cover "+(i+1),contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                                        }
+                                    }
+                                }
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Text("Compact dashboard",modifier=Modifier.weight(1f),style=AddisType.action,color=palette.textPrimary)
+                                    Switch(checked=compactHome,onCheckedChange={compactHome=it;prefs.edit().putBoolean("studio_compact",it).apply()})
+                                }
+                            }
+                            StudioCreatorAccount(data?.optString("displayName").orEmpty(),projects.size,episodes.count{it.optString("status")=="submitted"},monitored.count{it.optString("review_state")=="approved"},busy,{section=it},onClose)
+                        }
                         "rights"->{
                             StudioHeading("Rights & licensing","Publication eligibility and distribution requirements.")
                             StudioNotice(Icons.Outlined.VerifiedUser,"Identity is verified","Creator verification is separate from title-specific distribution rights.")
@@ -443,17 +507,17 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                 }
                 }
                 if(data!=null&&(section=="new"||section=="episode")){
-                    Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=8.dp)){
-                        if(section=="new")StudioAction(if(editProject)"Save changes" else "Save private draft",Icons.Outlined.Check,!busy&&title.trim().length>=2&&genre.trim().length>=2&&synopsis.trim().length>=2){
-                            focus.clearFocus();if(editProject)act("/projects/"+project,"PATCH",JSONObject().put("title",title).put("genre",genre).put("synopsis",synopsis)){editProject=false;section="project"} else act("/projects","POST",JSONObject().put("id",requestId).put("title",title).put("genre",genre).put("synopsis",synopsis)){project=requestId;section="project"}
-                        }else StudioAction(if(editEpisode.isNotBlank())"Save changes" else "Save episode draft",Icons.Outlined.Check,!busy&&(number.toIntOrNull()?:0) in 1..10000&&title.isNotBlank()){
-                            focus.clearFocus();if(editEpisode.isNotBlank())act("/episodes/"+editEpisode,"PATCH",JSONObject().put("number",number.toInt()).put("title",title)){editEpisode="";section="project"} else act("/projects/"+project+"/episodes","POST",JSONObject().put("id",requestId).put("number",number.toInt()).put("title",title)){section="project"}
+                    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp)){
+                        if(section=="new")StudioAction(if(editProject)"Save changes" else "Continue to episode",Icons.Outlined.Check,!busy&&title.trim().length>=2&&genre.trim().length>=2&&synopsis.trim().length>=2){
+                            focus.clearFocus();if(editProject)act("/projects/"+project,"PATCH",JSONObject().put("title",title).put("genre",genre).put("synopsis",synopsis)){editProject=false;section="project"} else act("/projects","POST",JSONObject().put("id",requestId).put("title",title).put("genre",genre).put("synopsis",synopsis)){project=requestId;requestId=UUID.randomUUID().toString();editEpisode="";number="1";section="episode"}
+                        }else StudioAction(if(editEpisode.isNotBlank())"Save changes" else "Save & choose MP4",Icons.Outlined.Check,!busy&&(number.toIntOrNull()?:0) in 1..10000&&title.isNotBlank()){
+                            focus.clearFocus();if(editEpisode.isNotBlank())act("/episodes/"+editEpisode,"PATCH",JSONObject().put("number",number.toInt()).put("title",title)){editEpisode="";section="project"} else act("/projects/"+project+"/episodes","POST",JSONObject().put("id",requestId).put("number",number.toInt()).put("title",title)){pendingPicker=requestId;section="project"}
                         }
                     }
                 }
                 // Separate custom dock: icons and labels have their own measurable row,
                 // never depend on Material NavigationBar defaults or a 64dp clipped slot.
-                if(!keyboardOpen)StudioSignatureDock(section,busy,data!=null){destination->
+                if(!keyboardOpen&&section!="new"&&section!="episode")StudioSignatureDock(section,busy,data!=null){destination->
                     focus.clearFocus()
                     section=destination
                 }
@@ -472,17 +536,17 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     val selectedColor=if(p.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B)
     val destinations=listOf(
         Triple("home","Studio",Icons.Outlined.Home),
-        Triple("content","Content",Icons.Outlined.Movie),
+        Triple("content","Films",Icons.Outlined.Movie),
         Triple("processing","Queue",Icons.Outlined.Memory),
-        Triple("premieres","Premieres",Icons.Outlined.DateRange),
-        Triple("account","Account",Icons.Outlined.PersonOutline)
+        Triple("premieres","Dates",Icons.Outlined.DateRange),
+        Triple("account","Profile",Icons.Outlined.PersonOutline)
     )
     val active=when(section){
-        "new","project","episode","preview","readiness","review","rights"->"content"
+        "upload","new","project","episode","preview","readiness","review","rights"->"content"
         "activity","revenue","analytics"->"account"
         else->section
     }
-    val compact=LocalDensity.current.fontScale>1.12f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<370
+    val compact=LocalDensity.current.fontScale>1.12f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<315
     Surface(
         modifier=Modifier.fillMaxWidth(),color=p.navigation
     ){
@@ -502,7 +566,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                     Box(Modifier.size(width=42.dp,height=30.dp).background(if(selected)selectedColor.copy(alpha=.13f)else Color.Transparent,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
                         Icon(icon,contentDescription=if(compact)label else null,tint=if(enabled)tint else p.textMuted,modifier=Modifier.size(24.dp))
                     }
-                    if(!compact)Text(label,style=AddisType.caption,color=if(selected)tint else p.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(!compact)Text(label,fontSize=11.sp,letterSpacing=0.sp,style=AddisType.caption,color=if(selected)tint else p.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
         }
@@ -532,8 +596,8 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
         }
     }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        StudioAccountMetric("Productions",productions,Modifier.weight(1f))
-        StudioAccountMetric("Submitted",submissions,Modifier.weight(1f))
+        StudioAccountMetric("Films",productions,Modifier.weight(1f))
+        StudioAccountMetric("Sent",submissions,Modifier.weight(1f))
         StudioAccountMetric("Approved",approved,Modifier.weight(1f))
     }
     Text("Workspace",style=AddisType.subtitle,color=p.textPrimary)
@@ -563,7 +627,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
     Surface(modifier=modifier,shape=RoundedCornerShape(14.dp),color=p.surface){
         Column(Modifier.padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(count.toString(),style=AddisType.statistics,color=p.textPrimary)
-            Text(label,style=AddisType.caption,color=p.textMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(label,style=AddisType.caption,color=p.textMuted)
         }
     }
 }
@@ -626,18 +690,13 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
         Text(state.replaceFirstChar{it.uppercaseChar()},style=AddisType.metadata,color=tone,modifier=Modifier.padding(horizontal=9.dp,vertical=4.dp))
     }
 }
-@Composable private fun StudioTile(label:String,detail:String,icon:androidx.compose.ui.graphics.vector.ImageVector,modifier:Modifier,enabled:Boolean,onClick:()->Unit){
-    val p=AddisColors.current
-    Surface(onClick=onClick,enabled=enabled,modifier=modifier,shape=RoundedCornerShape(18.dp),color=p.surface,border=BorderStroke(1.dp,p.border.copy(alpha=.15f))){
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){StudioGlyph(icon);Text(label,style=AddisType.action,color=p.textPrimary);Text(detail,style=AddisType.description,color=p.textSecondary)}
-    }
-}
+
 @Composable private fun StudioProject(project:JSONObject,enabled:Boolean,onClick:()->Unit){
     val p=AddisColors.current
     Surface(onClick=onClick,enabled=enabled,color=p.surface,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,p.border.copy(alpha=.15f))){
         Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             StudioGlyph(Icons.Outlined.Movie)
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(project.optString("title"),style=AddisType.subtitle,color=p.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis);Text(project.optString("genre"),style=AddisType.caption,color=p.textMuted);StudioStatus("private draft")}
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(project.optString("title"),style=AddisType.subtitle,color=p.textPrimary,maxLines=2,overflow=TextOverflow.Ellipsis);Text(project.optString("genre"),style=AddisType.caption,color=p.textMuted);StudioStatus(if(project.optInt("locked")==1)"submitted" else "private draft")}
             Icon(Icons.Outlined.ChevronRight,null,tint=p.textMuted)
         }
     }
@@ -683,26 +742,49 @@ private fun studioCoverJpeg(context:Context,uri:Uri):String{
     }
 }
 
-@Composable private fun StudioOverview(name:String,count:Int,episodes:List<JSONObject>,jobs:List<JSONObject>,
-    enabled:Boolean,onNew:()->Unit,onOpen:(String)->Unit){
-    val p=AddisColors.current
-    val revisions=jobs.count{it.optString("review_state")=="changes_required"}
-    val failed=jobs.count{it.optString("processing_state")=="failed"}
-    val ready=episodes.count{it.optLong("source_bytes")>0 && it.optString("status")=="draft"}
-    val drafts=episodes.count{it.optString("status")=="draft"}
-    val next=when {
-        revisions>0 -> Triple("Review feedback","$revisions awaiting changes","review")
-        failed>0 -> Triple("Check processing","$failed failed jobs","processing")
-        ready>0 -> Triple("Review uploads","$ready drafts with video","content")
-        drafts>0 -> Triple("Continue editing","$drafts draft episodes","content")
-        else -> null
+private val studioArt=listOf(R.drawable.addis_dusk,R.drawable.welcome_3,R.drawable.welcome_5)
+
+@Composable internal fun StudioBanner(title:String,eyebrow:String,art:Int,close:(()->Unit)?=null,action:(()->Unit)?=null,enabled:Boolean=true){
+    val reduced=AddisMotion.isReduced()
+    val reveal=remember(art){androidx.compose.animation.core.Animatable(if(reduced)1f else 0f)}
+    LaunchedEffect(art){reveal.animateTo(1f,androidx.compose.animation.core.tween(if(reduced)0 else 440))}
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(close==null)22.dp else 0.dp)).background(Color(0xFF15141C))){
+        Image(androidx.compose.ui.res.painterResource(studioArt[art]),null,Modifier.matchParentSize().graphicsLayer{
+            scaleX=1f+.035f*(1f-reveal.value);scaleY=scaleX
+        },alignment=androidx.compose.ui.BiasAlignment(0f,-.55f),contentScale=ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x22000000),Color(0x3312101A),Color(0xFA100D15)))))
+        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(close!=null)IconButton(onClick=close,modifier=Modifier.background(Color.Black.copy(alpha=.42f),CircleShape)){Icon(Icons.Outlined.ArrowBack,"Back",tint=Color.White)}
+            Spacer(Modifier.height(if(close!=null)68.dp else 48.dp))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                if(action!=null)Icon(Icons.Outlined.Verified,null,tint=Color(0xFF93EDCF),modifier=Modifier.size(17.dp)) else OriginRibbon(Modifier.size(22.dp),1f)
+                Text(eyebrow,fontSize=11.sp,letterSpacing=1.4.sp,fontWeight=FontWeight.Bold,color=Color.White)
+            }
+            Text(title,style=AddisScript.titleStyle(title,AddisType.headline),fontWeight=FontWeight.ExtraBold,fontSize=30.sp,lineHeight=36.sp,letterSpacing=(-.6).sp,color=Color.White)
+            if(action!=null)StudioAction("Upload movie",Icons.Outlined.CloudUpload,enabled,action)
+        }
     }
-    Column(Modifier.fillMaxWidth().background(originPanelBrush(),RoundedCornerShape(AddisRadius.card)).padding(16.dp),
-        verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text(name.ifBlank{"Your workspace"},style=AddisScript.titleStyle(name,AddisType.headline),color=p.textPrimary)
-        Text("$count "+(if(count==1)"production" else "productions")+"  ·  "+DiscoveryLayout.episodeCount(episodes.size),
-            style=AddisType.description,color=p.textSecondary)
-        if(next!=null)StudioAccountLink(Icons.Outlined.FactCheck,next.first,next.second,enabled){onOpen(next.third)}
-        StudioAction("New production",Icons.Outlined.Add,enabled,onNew)
+}
+
+@Composable private fun StudioProgress(episodes:List<JSONObject>,enabled:Boolean,onOpen:(String)->Unit){
+    val p=AddisColors.current
+    val submitted=episodes.count{it.optString("status")=="submitted"}
+    val uploaded=episodes.count{it.optString("status")=="draft"&&it.optLong("source_bytes")>0}
+    val drafts=episodes.size-submitted-uploaded
+    val counts=listOf(drafts,uploaded,submitted)
+    val tones=listOf(Color(0xFFFF6473),Color(0xFFFFBE65),Color(0xFF41CDA4))
+    StudioPanel{
+        Text("Episode progress",style=AddisType.subtitle,color=p.textPrimary)
+        Row(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(p.elevated),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            counts.forEachIndexed{i,n->if(n>0)Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(tones[i]))}
+        }
+        listOf("Awaiting video","Ready for review","Submitted").forEachIndexed{i,label->
+            Row(Modifier.fillMaxWidth().clickable(enabled=enabled){onOpen(if(i==2)"review" else "content")}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Box(Modifier.size(9.dp).background(tones[i],CircleShape))
+                Text(label,style=AddisType.description,color=p.textSecondary,modifier=Modifier.weight(1f))
+                Text(counts[i].toString(),style=AddisType.subtitle,color=p.textPrimary)
+                Icon(Icons.Outlined.ChevronRight,null,tint=p.textMuted,modifier=Modifier.size(17.dp))
+            }
+        }
     }
 }

@@ -160,6 +160,13 @@ class CreatorStudioActivity : ComponentActivity() {
         retry=control(R.string.studio_refresh){visibilityRetry(false);web.reload()}.apply{visibility=View.GONE;setTextColor(Color.WHITE);background=GradientDrawable().apply{setColor(Color.rgb(201,29,43));cornerRadius=px(14).toFloat()}}
         frame.addView(retry,FrameLayout.LayoutParams(px(140),px(48),android.view.Gravity.CENTER))
         layout.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(layout){v,insets->
+            val types=androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout() or androidx.core.view.WindowInsetsCompat.Type.ime()
+            val safe=insets.getInsets(types)
+            v.setPadding(safe.left,safe.top,safe.right,safe.bottom)
+            androidx.core.view.WindowInsetsCompat.CONSUMED
+        }
         setContentView(layout)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = back()
@@ -205,7 +212,9 @@ class CreatorStudioActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         return WebView(this).apply {
             setBackgroundColor(Color.rgb(13, 12, 17))
-            settings.javaScriptEnabled = true
+            settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             // Required for explicitly user-selected Android Storage Access Framework upload URIs.
