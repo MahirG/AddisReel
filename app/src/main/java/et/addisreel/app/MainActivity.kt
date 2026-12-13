@@ -1870,6 +1870,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }.clip(RoundedCornerShape(24.dp)).background(Color(0xFF15171C))
                 .clickable(interactionSource=buttonSources[3],indication=null,onClickLabel="View ${drama.title} details"){onDetails(drama)}){
                 // Leave the upper portrait area free even when a title wraps or text is enlarged.
+                val showSynopsis=maxWidth>=340.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale<1.25f
                 val clearArt=(maxWidth*.59f).coerceIn(134.dp,310.dp)
                 val artHeight=(maxWidth*1.23f).coerceIn(322.dp,532.dp)
                 Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF4C1829),Color(0xFF22182F),Color(0xFF080910))))){
@@ -1900,7 +1901,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         Spacer(Modifier.height(6.dp))
                         Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString("   ·   "),
                             style=AddisType.action,color=Color.White.copy(alpha=.86f),textAlign=TextAlign.Start,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        if(drama.description.isNotBlank() && maxWidth>=340.dp){
+                        if(drama.description.isNotBlank() && showSynopsis){
                             Spacer(Modifier.height(6.dp))
                             Text(drama.description,style=AddisType.description,color=Color(0xFFE4E4EA),maxLines=2,overflow=TextOverflow.Ellipsis)
                         }

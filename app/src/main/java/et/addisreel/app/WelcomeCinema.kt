@@ -59,6 +59,7 @@ private val am=listOf(
     BoxWithConstraints(Modifier.fillMaxSize().background(ink)){
         val tight=maxHeight<640.dp || LocalDensity.current.fontScale>1.26f
         val wide=maxWidth>maxHeight
+        val viewportHeight=maxHeight
         val art=painterResource(R.drawable.addis_dusk)
         val veil=if(wide||tight).26f else .05f
         Image(art,null,contentScale=ContentScale.Crop,alignment=Alignment.Center,
@@ -83,7 +84,7 @@ private val am=listOf(
                     Text(if(local)"English" else "አማርኛ",color=Color.White,fontSize=13.sp)
                 }
             }
-            Spacer(Modifier.height(if(wide)20.dp else maxHeight*(if(tight).22f else .34f)))
+            Spacer(Modifier.height(if(wide)20.dp else viewportHeight*(if(tight).22f else .34f)))
             HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){i->
                 Column(Modifier.fillMaxWidth().padding(end=6.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
