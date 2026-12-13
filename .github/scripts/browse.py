@@ -103,8 +103,10 @@ try:
         for x,y in [(605,95),(98,605)]:
             adb("shell","input","swipe",str(x),"555",str(y),"555","210")
         for start,end in [(1060,340),(1060,280),(340,1120),(330,1160)]:
-            adb("shell","input","swipe","380",str(start),"380",str(end),"210")
+            adb("shell","input","swipe","14",str(start),"14",str(end),"210")
+        time.sleep(1)
         check("scroll "+str(i))
+        capture("scroll-"+str(i))
         for tab in ("Discover","My List","Profile","Home"):
             tap(tab)
             check(tab)
