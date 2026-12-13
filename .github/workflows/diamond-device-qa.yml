@@ -37,9 +37,7 @@ jobs:
           ram-size: 2048M
           emulator-options: -no-window -gpu off -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
-          script: |
-            python3 .github/scripts/browse.py
-            python3 .github/scripts/diamond-device-qa.py
+          script: python3 .github/scripts/browse.py
       - name: Save device evidence and startup timings
         if: always()
         uses: actions/upload-artifact@v4

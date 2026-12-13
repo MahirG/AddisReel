@@ -16,7 +16,7 @@ private val paletteCache=java.util.WeakHashMap<Bitmap,Pair<Int,Int>>()
 /** No second download or full-size bitmap allocation. Software poster decode is opt-in. */
 internal fun posterPalette(drawable:Drawable):Pair<Int,Int> {
     val bitmap=(drawable as? BitmapDrawable)?.bitmap ?: return PosterGradientPolicy.fallback
-    if(bitmap.isRecycled || bitmap.config==Bitmap.Config.HARDWARE || bitmap.width<1 || bitmap.height<1)return PosterGradientPolicy.fallback
+    if(bitmap.isRecycled || (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config==Bitmap.Config.HARDWARE) || bitmap.width<1 || bitmap.height<1)return PosterGradientPolicy.fallback
     synchronized(paletteCache){paletteCache[bitmap]?.let{return it}}
     val result=runCatching {
         val pixels=IntArray(144){i->
