@@ -29,7 +29,7 @@ function fixture(){
   const req=new Request(url,{method,headers,...(payload===undefined?{}:{body:payload instanceof Uint8Array?payload:JSON.stringify(payload)})});
   const res=await handleCreatorStudio(req,env,url);return {status:res.status,body:await res.json()};
  }
- return {call,db,objects};
+ return {call,db,objects,env,tokens};
 }
 test("creator access is denied to guests and pending applicants; private drafts are isolated",async()=>{
  const {call}=fixture();
@@ -118,3 +118,33 @@ test("draft management stays isolated and submitted metadata remains locked",asy
  assert.equal((await call(path+"/cover","PUT",{jpeg})).status,409);
  assert.equal((await call("/episodes/"+episode,"DELETE")).status,409);
 });
+
+import {handleCreatorAdmin} from "../creators.js";
+import {handleCreatorGateway} from "../creator-gateway.js";
+test("same signed-in creator moves from pending to approved, uploads privately and loses access after revocation",async()=>{
+ const {call,env,tokens,objects}=fixture()
+ env.DB.batch=async stmts=>Promise.all(stmts.map(s=>s.run()))
+ const url=new URL("https://example.test/v1/admin/creators/00000000-0000-4000-8000-000000000002/review")
+ const getStatus=async()=> (await handleCreatorGateway(new Request("https://example.test/v1/viewer/creator",{headers:{Authorization:"Bearer ar1."+tokens[2]}}),env)).json()
+ const review=(authorityConfirmed,status="verified")=>handleCreatorAdmin(new Request(url,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({identityConfirmed:true,authorityConfirmed,status,note:"Isolated review of identity and production authority"})}),env,url)
+ const createFilm=()=>call("/projects","POST",{id:project,title:"A film",genre:"Drama",synopsis:"A story"},2)
+ assert.equal((await getStatus()).status,"pending")
+ assert.equal((await createFilm()).status,403)
+ assert.equal((await review(false)).status,400)
+ assert.equal((await getStatus()).verified,false)
+ assert.equal((await review(true)).status,200)
+ assert.equal((await getStatus()).verified,true)
+ assert.equal((await createFilm()).status,201)
+ assert.equal((await call("/projects/"+project+"/episodes","POST",{id:episode,number:1,title:"First"},2)).status,201)
+ const bytes=new Uint8Array(4096);bytes.set([0,0,0,12,102,116,121,112,0,0,0,0])
+ const meta={size:bytes.length,fileSha:createHash("sha256").update(bytes).digest("hex")}
+ const upload="/episodes/"+episode+"/upload?action="
+ assert.equal((await call(upload+"start","POST",meta,2)).body.state,"open")
+ assert.equal((await call(upload+"part&part=1","PUT",bytes,2)).status,200)
+ assert.equal((await call(upload+"complete","POST",{},2)).body.state,"complete")
+ assert.ok([...objects.keys()][0].startsWith("private/creator-studio/"))
+ assert.equal((await call("","GET",undefined,2)).body.episodes[0].status,"draft")
+ assert.equal((await review(false,"rejected")).status,200)
+ assert.equal((await getStatus()).verified,false)
+ assert.equal((await call(upload+"start","POST",meta,2)).status,403)
+})
