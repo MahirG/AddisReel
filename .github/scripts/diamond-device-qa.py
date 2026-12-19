@@ -110,7 +110,7 @@ try:
     initial=(OUT/"initial-home.xml").read_text()
     def button_bounds(label):
         for n in ET.fromstring(initial).iter("node"):
-            if n.get("clickable")=="true" and any(child.get("text")==label for child in n.iter()):
+            if n.get("content-desc")==label or (n.get("clickable")=="true" and any(child.get("text")==label for child in n.iter())):
                 return [int(x) for x in re.findall(r"\d+",n.get("bounds"))]
         raise AssertionError("Missing button "+label)
     if "Next title" in initial:
