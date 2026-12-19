@@ -108,6 +108,7 @@ try:
     time.sleep(2)
     capture("initial-home")
     initial=(OUT/"initial-home.xml").read_text()
+    assert 'content-desc="Menu"' not in initial and 'content-desc="Subtitle language"' not in initial
     def button_bounds(label):
         for n in ET.fromstring(initial).iter("node"):
             if n.get("content-desc")==label or (n.get("clickable")=="true" and any(child.get("text")==label for child in n.iter())):
@@ -178,6 +179,19 @@ try:
     capture("returning-home")
     for tab in ("Discover", "Premium", "Profile", "Home"):
         tap(tab)
+        if tab=="Profile":
+            wait_node("Notifications")
+            wait_node("Viewing history")
+            tap("Notifications")
+            adb("shell","input","keyevent","4")
+            time.sleep(1)
+            wait_node("My profile")
+            adb("shell","input","swipe","350","1080","350","240","410")
+            time.sleep(1)
+            capture("profile-actions")
+            wait_node("Administrator sign in")
+            wait_node("Check for updates")
+            assert "Creator applications" not in tree()[0]
     for width, height, theme in [(412,892,"no"),(360,800,"yes")]:
         adb("shell", "wm", "size", f"{width}x{height}")
         adb("shell", "wm", "density", "160")
