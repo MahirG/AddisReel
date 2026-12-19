@@ -1,0 +1,110 @@
+name: Publish certified AddisReel 15.0.0
+on:
+  push:
+    branches: ['release/studio-50509863989']
+    paths: ['.github/workflows/publish-certified-15.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: addisreel-r2-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: production-updates
+    timeout-minutes: 15
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.ADDISREEL_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.ADDISREEL_R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      R2_ENDPOINT: https://8cd3c74c816b359895b11913b51da3e4.r2.cloudflarestorage.com
+      R2_BUCKET: addisreel-android-releases
+      APK_HASH: 00d4c02909b333a5d1e0271a09779f7c9d1734d72113c8da71298bd3a7e8e83b
+      UPDATE_ROOT: https://addisreel-updates.eddieaman475.workers.dev
+      APK_KEY: releases/15.0.0/AddisReel.apk
+    steps:
+      - name: Download exact certified production APK
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50509863989
+          name: AddisReel-signed-release-apk
+          path: candidate
+      - name: Check certified digest, package, version and current production signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          mapfile -t apks < <(find candidate -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" candidate.apk
+          echo "$APK_HASH  candidate.apk" | sha256sum -c
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$SDK/apksigner" ]; then sdkmanager 'build-tools;35.0.0'; fi
+          "$SDK/apksigner" verify --verbose --print-certs candidate.apk > evidence/candidate-signature.txt
+          "$SDK/aapt" dump badging candidate.apk > evidence/candidate-package.txt
+          grep -F "package: name='et.addisreel.app' versionCode='168' versionName='15.0.0'" evidence/candidate-package.txt
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp "s3://$R2_BUCKET/releases/latest.json" evidence/previous-manifest.json
+          python3 - <<'PY'
+          import json,re
+          x=json.load(open('evidence/previous-manifest.json'))
+          assert type(x['versionCode']) is int and x['versionCode']<168, 'Existing version is not older; refusing duplicate or downgrade'
+          assert re.fullmatch(r'releases/[0-9]+\.[0-9]+\.[0-9]+/AddisReel\.apk',x['objectKey'])
+          assert re.fullmatch(r'[a-f0-9]{64}',x['sha256'])
+          PY
+          PREVIOUS_KEY=$(python3 -c 'import json;print(json.load(open("evidence/previous-manifest.json"))["objectKey"])')
+          PREVIOUS_SHA=$(python3 -c 'import json;print(json.load(open("evidence/previous-manifest.json"))["sha256"])')
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp "s3://$R2_BUCKET/$PREVIOUS_KEY" previous.apk
+          echo "$PREVIOUS_SHA  previous.apk" | sha256sum -c
+          "$SDK/apksigner" verify --verbose --print-certs previous.apk > evidence/previous-signature.txt
+          for role in previous candidate; do
+            grep -E 'Signer #[0-9]+ certificate SHA-256 digest:' "evidence/$role-signature.txt" | sort > "evidence/$role-signers.txt"
+            test -s "evidence/$role-signers.txt"
+          done
+          diff -u evidence/previous-signers.txt evidence/candidate-signers.txt
+      - name: Upload immutable verified artifact and read back before promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Conditional create prevents overwriting an existing release even on retries.
+          aws --endpoint-url "$R2_ENDPOINT" s3api put-object --bucket "$R2_BUCKET" --key "$APK_KEY" --body candidate.apk --content-type application/vnd.android.package-archive --if-none-match '*'
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp "s3://$R2_BUCKET/$APK_KEY" verified.apk
+          echo "$APK_HASH  verified.apk" | sha256sum -c
+          cmp candidate.apk verified.apk
+          python3 - <<'PY'
+          import json,os
+          data=dict(version='15.0.0',versionCode=168,notes='Creator Studio now supports background uploads, audience insights, polls, premiere planning, account protection, earnings reports and AI drafts.',objectKey=os.environ['APK_KEY'],sha256=os.environ['APK_HASH'])
+          open('evidence/latest.json','w').write(json.dumps(data,separators=(',',':'))+'\n')
+          PY
+          # Refuse concurrent changes to the current production manifest.
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp "s3://$R2_BUCKET/releases/latest.json" current.json
+          cmp evidence/previous-manifest.json current.json
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp evidence/latest.json "s3://$R2_BUCKET/releases/latest.json" --content-type application/json --cache-control no-store
+      - name: Verify public updater and downloaded APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsS -H 'Cache-Control: no-cache' "$UPDATE_ROOT/v1/latest" -o evidence/live-manifest.json
+          python3 - <<'PY'
+          import json,os,urllib.parse
+          x=json.load(open('evidence/live-manifest.json'))
+          assert x['version']=='15.0.0' and x['versionCode']==168 and x['sha256']==os.environ['APK_HASH']
+          u=urllib.parse.urlsplit(x['apkUrl'])
+          assert u.scheme=='https' and u.netloc==urllib.parse.urlsplit(os.environ['UPDATE_ROOT']).netloc and u.path.startswith('/v1/apk/') and '..' not in u.path
+          assert x['versionCode']>167 and x['versionCode']>155
+          open('apk-url.txt','w').write(x['apkUrl'])
+          PY
+          curl --retry 3 -fsS "$(cat apk-url.txt)" -o delivered.apk
+          echo "$APK_HASH  delivered.apk" | sha256sum -c
+          cmp candidate.apk delivered.apk
+          echo 'Verified 15.0.0 / 168 production manifest and downloaded certified APK.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Save publication evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AddisReel-15-publication-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
