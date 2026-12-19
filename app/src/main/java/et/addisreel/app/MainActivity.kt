@@ -1895,6 +1895,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         val availableHeight=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
         val w=maxWidth.coerceAtMost((availableHeight*.5f).coerceIn(285.dp,530.dp))
         val card=w*.405f
+        val gutter=((maxWidth-card)/2).coerceAtLeast(0.dp)
         val short=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<760
         val stage=w*(if(short) .69f else .81f)
         androidx.compose.animation.Crossfade(targetState=drama.posterUrl,animationSpec=tween(if(reduced)0 else 420),label="Backdrop"){url->
@@ -1942,7 +1943,6 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
                 // A poster-width swipe advances one film. Adjacent pages
                 // remain tappable and the parent list still owns vertical drags.
-                val gutter=((maxWidth-card)/2).coerceAtLeast(0.dp)
                 androidx.compose.foundation.pager.HorizontalPager(
                     state=pager,modifier=Modifier.matchParentSize(),
                     contentPadding=PaddingValues(horizontal=gutter)
