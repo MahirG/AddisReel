@@ -58,10 +58,8 @@ import androidx.compose.ui.unit.sp
 ){
     val calm=AddisMotion.isReduced()
     val p=AddisColors.current
-    val names=listOf(R.string.nav_home,R.string.nav_discover,R.string.nav_reels,R.string.nav_my_list,R.string.nav_profile)
-    val inactive=listOf(R.drawable.nav_signature_home,R.drawable.nav_signature_compass,R.drawable.nav_signature_reels,R.drawable.nav_signature_library,R.drawable.nav_signature_profile)
-    val selected=listOf(R.drawable.nav_signature_home_active,R.drawable.nav_signature_compass_active,R.drawable.nav_signature_reels_active,R.drawable.nav_signature_library_active,R.drawable.nav_signature_profile_active)
-    val brand=if(p.isDark)Color(0xFFFF343B)else Color(0xFFC91D2B)
+    val names=listOf("Home","Discover","Premium","Profile")
+    val symbols=listOf(Icons.Outlined.Home,Icons.Outlined.Explore,Icons.Outlined.ShoppingBag,Icons.Outlined.Person)
     AnimatedVisibility(visible,
         enter=fadeIn(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+expandVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),expandFrom=Alignment.Bottom)+slideInVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5},
         exit=fadeOut(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing))+shrinkVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing),shrinkTowards=Alignment.Bottom)+slideOutVertically(tween(AddisMotion.duration(LiquidCinemaPolicy.DOCK_MS,calm),easing=TitaniumMotionSpec.easing)){it/5}){
@@ -71,17 +69,19 @@ import androidx.compose.ui.unit.sp
             Row(Modifier.widthIn(max=600.dp).fillMaxWidth().heightIn(min=52.dp).selectableGroup(),
                 verticalAlignment=Alignment.CenterVertically){
                 names.forEachIndexed { index,res ->
-                    val name=stringResource(res)
+                    val name=res
                     val active=route==index
                     val source=remember{MutableInteractionSource()}
-                    Box(Modifier.weight(1f).height(56.dp)
+                    Box(Modifier.weight(1f).heightIn(min=64.dp)
                         .semantics{contentDescription=name}
                         .selectable(selected=active,interactionSource=source,indication=LocalIndication.current,
                             onClick={onNavigate(index)},role=Role.Tab),
                         contentAlignment=Alignment.Center){
-                        Icon(painter=painterResource(if(active)selected[index] else inactive[index]),contentDescription=null,
-                            tint=if(active)brand else p.textSecondary,
-                            modifier=Modifier.size(26.dp).then(rememberCinemaPress(source)))
+                        val tint=if(active)p.textPrimary else p.textMuted
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Icon(symbols[index],null,tint=tint,modifier=Modifier.size(24.dp).then(rememberCinemaPress(source)))
+                            Text(name,fontSize=11.sp,color=tint,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                        }
                     }
                 }
             }
@@ -114,44 +114,60 @@ import androidx.compose.ui.unit.sp
 @Composable internal fun TitaniumViewerHeader(
     searching:Boolean,onSearch:()->Unit,onPremieres:()->Unit,
     onHome:()->Unit,onLibrary:()->Unit,onStudio:()->Unit,onSettings:()->Unit,onUpdates:()->Unit,ownerAuthorized:Boolean=false,
-    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={},onAdminAccess:()->Unit={},onMenuChanged:(Boolean)->Unit={}
+    profileName:String="",accountConnected:Boolean=false,unread:Int=0,onProfile:()->Unit=onLibrary,onCollection:(String)->Unit={onLibrary()},onAccount:()->Unit=onSettings,onAppearance:()->Unit=onSettings,onPrivacy:()->Unit=onSettings,onAbout:()->Unit=onSettings,onPremium:()->Unit=onPremieres,compactMotion:Boolean=false,profileAvatar:String="",profilePhoto:java.io.File?=null,profilePhotoRevision:Int=0,onBecomeCreator:()->Unit={},onAdminAccess:()->Unit={},onLanguage:(String)->Unit={},onMenuChanged:(Boolean)->Unit={}
 ){
     var menu by remember{mutableStateOf(false)}
     val notify by rememberUpdatedState(onMenuChanged)
-    LaunchedEffect(menu){notify(menu)}
+    var languages by remember{mutableStateOf(false)}
+    LaunchedEffect(menu,languages){notify(menu||languages)}
     DisposableEffect(Unit){onDispose{notify(false)}}
     val context=LocalContext.current
     val version=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull().orEmpty()}
     val p=AddisColors.current
-    val brandRed=if(p.isDark)Color(0xFFFF343B) else Color(0xFFC91D2B)
+    val brandRed=if(p.isDark)Color(0xFFFF174F) else Color(0xFFC91D2B)
     Row(Modifier.fillMaxWidth().background(p.background)
         .padding(start=12.dp,end=4.dp).heightIn(min=56.dp),
         verticalAlignment=Alignment.CenterVertically){
-        TitaniumArrivalMark(Modifier.size(32.dp))
-        Spacer(Modifier.width(5.dp))
-        Column(Modifier.weight(1f)){
-            Text(buildAnnotatedString{
-                append("Addis")
-                withStyle(SpanStyle(color=brandRed)){append("Reel")}
-            },letterSpacing=(-.65).sp,fontSize=21.sp,fontWeight=FontWeight.Bold,color=p.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
-        }
-        AddisIconAction(onClick=onSearch,modifier=Modifier.size(48.dp)){
-            Icon(painterResource(if(searching)R.drawable.header_signature_close else R.drawable.nav_signature_search),
-                stringResource(if(searching)R.string.nav_home else R.string.search_dramas),
-                tint=p.textPrimary,modifier=Modifier.size(24.dp))
-        }
-        AddisIconAction(onClick=onPremieres,modifier=Modifier.size(48.dp)){
-            Box(Modifier.size(24.dp)){
-                Icon(painterResource(R.drawable.header_signature_bell),
-                    if(unread>0)"Notifications ($unread unread)" else "Notifications",
-                    tint=p.textPrimary,modifier=Modifier.matchParentSize())
-                if(unread>0)Box(Modifier.align(Alignment.TopEnd).size(7.dp)
-                    .background(brandRed,CircleShape).border(1.dp,p.background,CircleShape))
+        val prefs=remember(context){context.getSharedPreferences("addisreel_playback",android.content.Context.MODE_PRIVATE)}
+        var lang by remember{mutableStateOf(prefs.getString("cinema_caption_language","").orEmpty())}
+        val narrow=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<360 || androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f
+        Box(Modifier.weight(1f)){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                TitaniumArrivalMark(Modifier.size(29.dp))
+                if(!narrow)Text(buildAnnotatedString{
+                    append("Addis")
+                    withStyle(SpanStyle(color=brandRed)){append("Reel")}
+                },letterSpacing=(-.65).sp,fontSize=19.sp,fontWeight=FontWeight.ExtraBold,color=p.textPrimary,maxLines=1)
             }
         }
-        AddisIconAction(onClick={menu=true},modifier=Modifier.size(48.dp)){
-            Icon(painterResource(R.drawable.header_signature_menu),stringResource(R.string.studio_menu),
-                tint=p.textPrimary,modifier=Modifier.size(24.dp))
+        Box{
+            TextButton(onClick={languages=true},contentPadding=PaddingValues(horizontal=6.dp)){
+                Row(Modifier.background(p.textPrimary.copy(alpha=.08f),CircleShape).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    Icon(Icons.Outlined.Language,"Subtitle language",tint=p.textPrimary,modifier=Modifier.size(18.dp))
+                    if(lang.isNotEmpty())Text(" "+lang.uppercase().take(2),color=p.textPrimary,fontSize=11.sp)
+                }
+            }
+            DropdownMenu(expanded=languages,onDismissRequest={languages=false}){
+                Text("Subtitle preference",Modifier.padding(14.dp),style=AddisType.caption)
+                listOf("" to "Automatic","en" to "English","am" to "አማርኛ","om" to "Afaan Oromoo").forEach{(code,title)->
+                    DropdownMenuItem(text={Text(title+if(lang==code)"  ✓" else "")},onClick={lang=code;onLanguage(code);languages=false})
+                }
+            }
+        }
+        IconButton(onClick=onSearch){
+            Icon(painterResource(if(searching)R.drawable.header_signature_close else R.drawable.nav_signature_search),
+                stringResource(if(searching)R.string.nav_home else R.string.search_dramas),
+                tint=p.textPrimary,modifier=Modifier.size(36.dp).background(p.textPrimary.copy(alpha=.08f),CircleShape).padding(8.dp))
+        }
+        Button(onClick=onPremium,contentPadding=PaddingValues(horizontal=12.dp),colors=ButtonDefaults.buttonColors(containerColor=brandRed,contentColor=Color.White)){
+            Icon(Icons.Outlined.Diamond,"Premium membership",Modifier.size(18.dp))
+            if(!narrow)Text(" Plus",fontSize=12.sp,fontWeight=FontWeight.Bold)
+        }
+        IconButton(onClick={menu=true}){
+            Box{
+                Icon(painterResource(R.drawable.header_signature_menu),stringResource(R.string.studio_menu),tint=p.textPrimary,modifier=Modifier.size(24.dp))
+                if(unread>0)Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Color(0xFFF5C76B),CircleShape))
+            }
         }
     }
     if(menu){
@@ -241,3 +257,4 @@ import androidx.compose.ui.unit.sp
         }
     }
 }
+

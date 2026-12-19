@@ -27,6 +27,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.snap
@@ -148,7 +152,8 @@ private val MovieTitleTitanium: Color
     @Composable get() = if(AddisColors.background.luminance()>.5f) Color(0xFF303742) else Color(0xFFE5E8EF)
 private val Gold: Color
     @Composable get() = AddisColors.accent
-private data class Drama(val title:String, val genre:String, val episodes:Int, val description:String, val url:String? = null, val id:String = "", val posterUrl:String? = null)
+private data class Drama(val title:String, val genre:String, val episodes:Int, val description:String, val url:String? = null, val id:String = "", val posterUrl:String? = null,
+    val free:Int?=null, val trend:Long=0, val views:Long=0, val released:String="", val original:Boolean=false)
 private const val CATALOG_API = "https://addisreel-catalog.eddieaman475.workers.dev"
 private val noSelection = Drama("", "", 1, "")
 
@@ -198,6 +203,9 @@ private fun parsePublicTitles(array: JSONArray): List<Drama> {
                 !seen.add(id)) continue
             add(Drama(
                 title = title, genre = genre, episodes = count, description = description,
+                free=item.optInt("free_episodes",item.optInt("freeEpisodes",-1)).takeIf{it>=0}?.coerceAtMost(count),
+                trend=item.optLong("weekly_views",0L), views=item.optLong("views",0L),
+                released=item.optString("published_at",""), original=item.optBoolean("is_ethiopian_original",false),
                 id = id, posterUrl = CATALOG_API + "/v1/posters/" + id
             ))
         }
@@ -237,7 +245,9 @@ private fun rememberPublicTitles(prefs: SharedPreferences, titles: List<Drama>, 
         array.put(JSONObject()
             .put("id", item.id).put("title", item.title)
             .put("genre", item.genre).put("description", item.description)
-            .put("episodes", item.episodes))
+            .put("episodes", item.episodes).put("free_episodes",item.free?:-1)
+            .put("weekly_views",item.trend).put("views",item.views)
+            .put("published_at",item.released).put("is_ethiopian_original",item.original))
     }
     val raw = array.toString()
     if (raw.length > CatalogCachePolicy.MAX_PAYLOAD_CHARS) return
@@ -1202,6 +1212,11 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                     TitaniumViewerHeader(
                         onMenuChanged={viewerMenu=it},
+                        onLanguage={language->
+                            subtitlesEnabled=true
+                            preferences.edit().putBoolean("cinema_subtitles",true).apply()
+                            context.getSharedPreferences("addisreel_playback",Context.MODE_PRIVATE).edit().putString("cinema_caption_language",language).apply()
+                        },
                         searching=tab==1 && homeSearchExpanded,
                         compactMotion=tab==1&&!homeSearchExpanded&&!dockVisible&&!keepDock,
                         onSearch={
@@ -1215,7 +1230,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         profileName=personalName,profileAvatar=avatarChoice,profilePhoto=profilePhoto,profilePhotoRevision=avatarRevision,accountConnected=accountKey!=null,unread=inbox.count{!it.read},onProfile={tab=4;cinemaMode=false;dockVisible=true},onCollection={navigateLibrary(it)},onAccount={openSettings("account")},onAppearance={openSettings("appearance")},onPrivacy={openSettings("privacy")},onAbout={openSettings("about")},onPremium={navigatePremium(0)}
                     )
                     // Shared Origin Titanium content navigation, independent of the search UI.
-                    androidx.compose.animation.AnimatedVisibility(visible=tab==1&&!keyboardVisible&&!homeSearchExpanded&&(dockVisible||keepDock)){
+                    androidx.compose.animation.AnimatedVisibility(visible=tab==1&&(discoverBrowse||selectedTab!="Home")&&!keyboardVisible&&!homeSearchExpanded&&(dockVisible||keepDock)){
                         Row(Modifier.fillMaxWidth().background(AddisColors.background).horizontalScroll(rememberScrollState())
                             .padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),
                             verticalAlignment=Alignment.CenterVertically){
@@ -1228,16 +1243,15 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }
         }, bottomBar={
             if (!pipMode && !(tab==0 && cinemaMode)) TitaniumViewerDock(
-                route=when(tab){0->2;1->if(homeSearchExpanded||discoverBrowse)1 else 0;2->3;else->4},
+                route=when(tab){0->2;1->if(homeSearchExpanded||discoverBrowse||selectedTab!="Home")1 else 0;3->if(premiumSection==0)2 else 3;else->3},
                 visible=(dockVisible||keepDock||tab==0||tab==3||tab==4)&&!keyboardVisible,
                 onNavigate={route->
                     cinemaMode=false;dockVisible=true
                     when(route){
                         0->{tab=1;clearDiscovery();discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
                         1->{tab=1;clearDiscovery();discoverBrowse=true;discoverGenre="All";discoverSort="Featured";discoverOnlySaved=false;discoverOnlyUnwatched=false}
-                        2->{if(selected.id.isNotBlank())expandMini() else {tab=1;clearDiscovery();if(catalogStatus!="loading")refreshCatalog()}}
-                        3->navigateLibrary(libraryFilter)
-                        4->{tab=4;showProfile=false}
+                        2->navigatePremium(0)
+                        3->{tab=4;showProfile=false}
                     }
                 }
             )
@@ -1299,7 +1313,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         val personalized = remember(catalog,recommendationOrder){catalog.sortedBy { drama ->
                             recommendationOrder[drama.id.ifBlank { drama.title }] ?: Int.MAX_VALUE
                         }}
-                        val featuredTitles = remember(personalized){ImmersiveDiscoverPolicy.featuredIds(personalized.map{it.id}).mapNotNull{id->personalized.firstOrNull{it.id==id}}}
+                        val featuredTitles = remember(personalized){personalized.take(10)}
                         val filtered = remember(matches,discoverSort,recommendationOrder,historyIndices,discoverQuery){when (discoverSort) {
                             "A–Z" -> matches.sortedBy { it.title }
                             "Most episodes" -> matches.sortedByDescending { it.episodes }
@@ -1372,12 +1386,35 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                             if(selectedTab=="Rankings")Text("Ranked by episode count",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp))
                             val gridColumns=if(LocalDensity.current.fontScale>=1.3f||androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<340)2 else if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>=600)4 else 2
                             val editorial=DiscoveryLayout.isHome(selectedTab,discoverSort,discoverBrowse,homeSearchExpanded,discoverQuery,discoverOnlySaved,discoverOnlyUnwatched)
-                            val morePicks=remember(personalized,featuredTitles,unfinishedHistory){
-                                val ids=SignaturePolicy.recommendedIds(personalized.map{it.id},featuredTitles.map{it.id}.toSet(),unfinishedHistory.take(3).map{it.id}.toSet())
-                                personalized.filter{it.id in ids}
+                            val shelves=remember(catalog,personalized,personalizedDiscovery){
+                                linkedMapOf(
+                                    "Trending Now" to catalog.filter{it.trend>0}.sortedByDescending{it.trend},
+                                    "New Releases" to catalog.filter{it.released.isNotBlank()}.sortedByDescending{it.released},
+                                    "Most Popular" to catalog.filter{it.views>0}.sortedByDescending{it.views},
+                                    "Ethiopian Originals" to catalog.filter{it.original},
+                                    (if(personalizedDiscovery)"Recommended For You" else "Explore the catalog") to personalized,
+                                    "Free to Watch" to catalog.filter{it.free==it.episodes},
+                                    "Romance" to catalog.filter{it.genre.contains("roman",true)},
+                                    "Thriller & Suspense" to catalog.filter{it.genre.contains("thrill",true)||it.genre.contains("suspense",true)},
+                                    "Comedy" to catalog.filter{it.genre.contains("comedy",true)}
+                                ).filterValues{it.isNotEmpty()}
+                            }
+                            var shelf by remember{mutableStateOf("")}
+                            if(editorial && shelf in shelves){
+                                ModalBottomSheet(onDismissRequest={shelf=""},containerColor=AddisColors.background){
+                                    LazyColumn(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                                        item{AddisSectionTitle(shelf)}
+                                        items(shelves.getValue(shelf).chunked(gridColumns)){row->
+                                            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                                row.forEach{film->SignaturePosterTile(film,null,Modifier.weight(1f),compact=true,bookmarked=film.title in saved){shelf="";detailDrama=film}}
+                                                repeat(gridColumns-row.size){Spacer(Modifier.weight(1f))}
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             val ranks=remember(filtered,discoverSort){if(discoverSort=="Most episodes")filtered.mapIndexed{i,d->d.id to i+1}.toMap() else emptyMap()}
-                            val discoveryRows=remember(filtered,gridColumns,editorial){if(editorial&&filtered.size==1&&featuredTitles.isNotEmpty()) emptyList() else filtered.chunked(gridColumns)}
+                            val discoveryRows=remember(filtered,gridColumns,editorial){if(editorial) emptyList() else filtered.chunked(gridColumns)}
                             val revealedHomeItems=remember{mutableSetOf<String>()}
                             val revealHome=!homeSearchExpanded&&accountForeground
                             val finishedIds=remember(viewingHistory,catalogByTitle,libraryCompletionRevision,publishedEpisodeMap){
@@ -1397,7 +1434,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 if(editorial && featuredTitles.isNotEmpty()){
                                     item(key="featured-hero",contentType="featured") {
                                     key(featuredTitles.map { it.id }) {
-                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,finished=finishedIds,locks=accessNeeded,autoRotate=!viewerMenu&&!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
+                                        ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,finished=finishedIds,locks=accessNeeded,autoRotate=shelf.isEmpty()&&mainState.firstVisibleItemIndex==0&&!mainState.isScrollInProgress&&!viewerMenu&&!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
                                             onWatch={drama->selectDrama(drama);tab=0},
                                             onDetails={detailDrama=it},
                                             onSave={drama->requestSaved(drama,drama.title !in saved,savedResumeEpisode(drama))})
@@ -1444,20 +1481,16 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                         }
                                     }
                                 }
-                                if(editorial && morePicks.isNotEmpty()){
-                                    item(key="recommended-rail") {
-                                        Column(rememberLiquidReveal(homeListState,"recommended-rail",revealedHomeItems,revealHome),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                if(editorial)shelves.forEach{(label,films)->
+                                    item(key="shelf-"+label){
+                                        Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                                             Row(verticalAlignment=Alignment.CenterVertically){
-                                                AddisSectionTitle(if(personalizedDiscovery)"Picked for You" else "Explore the catalog",Modifier.weight(1f))
-                                                AddisTextButton(onClick={selectDiscoveryTab("For You")}){Text("See all")}
+                                                AddisSectionTitle(label,Modifier.weight(1f))
+                                                TextButton(onClick={shelf=label}){Text("View all  ›",color=AddisColors.textSecondary)}
                                             }
-                                            Row(verticalAlignment=Alignment.CenterVertically){Text(if(!personalizedDiscovery)"Personalization is off" else if(viewingHistory.isEmpty())"Discover your next story" else "Inspired by your viewing history",style=AddisType.caption,color=AddisColors.textSecondary,modifier=Modifier.weight(1f));TextButton(onClick={personalizedDiscovery=!personalizedDiscovery;preferences.edit().putBoolean("personalized_discovery",personalizedDiscovery).apply()}){Text(if(personalizedDiscovery)"Turn off" else "Turn on")}}
                                             LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                                items(morePicks,key={it.id.ifBlank{it.title}}){drama->
-                                                    Column(Modifier.width(144.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                                        SignaturePosterTile(drama,null,Modifier.fillMaxWidth()){detailDrama=drama}
-                                                        Text(CinemaIntelligence.reason(drama.genre,drama.title in saved,PlaybackPolicy.isFullyWatched(preferences.getStringSet("watched_"+drama.title,emptySet())?.toSet().orEmpty(),numbersFor(drama)),favoriteGenres,personalizedDiscovery),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                                    }
+                                                items(films.take(12),key={it.id}){film->
+                                                    SignaturePosterTile(film,resumeByTitle[film.title],Modifier.width(126.dp),compact=true,bookmarked=film.title in saved){detailDrama=film}
                                                 }
                                             }
                                         }
@@ -1820,16 +1853,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
 
 /** Immersive Glass: real published posters, restrained crimson branding and functional actions. */
 @Composable private fun ImmersiveDiscoverHero(titles:List<Drama>,saved:Set<String>,pending:Set<String>,resumes:Map<String,Int>,finished:Set<String>,locks:Map<String,Int>,autoRotate:Boolean,onWatch:(Drama)->Unit,onDetails:(Drama)->Unit,onSave:(Drama)->Unit){
-    if(titles.isEmpty())return
-    val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={titles.size})
+    val count=titles.size
+    if(count==0)return
+    val start=if(count==1)0 else 10000*count
+    val pager=androidx.compose.foundation.pager.rememberPagerState(initialPage=start,pageCount={if(count==1)1 else start*2})
+    val scope=rememberCoroutineScope()
     val exploring=rememberExploration()
     val reduced=AddisMotion.isReduced()||exploring
-    val red=OriginBrightRed
-    var soloOffset by remember(titles.size){mutableFloatStateOf(0f)}
-    var soloDragging by remember(titles.size){mutableStateOf(false)}
-    var heroWidth by remember{mutableFloatStateOf(0f)}
-    val soloAnimated by animateFloatAsState(if(reduced)0f else soloOffset,animationSpec=if(soloDragging||reduced)snap() else tween(320,easing=TitaniumMotionSpec.easing),label="Single story cinematic drag")
-    val singleDrag=rememberDraggableState{delta->soloOffset=LiquidCinemaPolicy.soloDrag(soloOffset,delta,heroWidth)}
     val owner=LocalLifecycleOwner.current
     var foreground by remember(owner){mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     DisposableEffect(owner){
@@ -1837,104 +1867,118 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         owner.lifecycle.addObserver(observer)
         onDispose{owner.lifecycle.removeObserver(observer)}
     }
-    LaunchedEffect(foreground,reduced,titles.size){if(!foreground||reduced||titles.size!=1){soloDragging=false;soloOffset=0f}}
     val dragged by pager.interactionSource.collectIsDraggedAsState()
-    val sources=remember(titles.map{it.id.ifBlank{it.title}}){List(titles.size){List(4){MutableInteractionSource()}}}
-    val pressStates=sources.flatten().map{it.collectIsPressedAsState()}
-    val touching=pressStates.any{it.value}
-    // Restart the interval on manual scrolling and never advance while backgrounded.
-    LaunchedEffect(dragged,touching,foreground,reduced,titles.size,autoRotate){
-        if(!ImmersiveDiscoverPolicy.canRotate(titles.size,foreground&&autoRotate,reduced,dragged||touching))return@LaunchedEffect
-        while(true){
-            snapshotFlow{!pager.isScrollInProgress && pager.layoutInfo.visiblePagesInfo.isNotEmpty()}.first{it}
-            delay(ImmersiveDiscoverPolicy.SLIDE_INTERVAL_MS)
-            if(!pager.isScrollInProgress && pager.layoutInfo.visiblePagesInfo.isNotEmpty()){
-                pager.animateScrollToPage(ImmersiveDiscoverPolicy.nextSlide(pager.settledPage,titles.size),animationSpec=tween(LiquidCinemaPolicy.HERO_MS,easing=TitaniumMotionSpec.easing))
-            }
+    val presses=remember{MutableInteractionSource()}
+    val held by presses.collectIsPressedAsState()
+    val current=pager.currentPage
+    val index=current%count
+    val drama=titles[index]
+    val bg=AddisColors.background
+    val ink=AddisColors.current.textPrimary
+    val muted=AddisColors.textSecondary
+    val moving=pager.isScrollInProgress
+    suspend fun move(step:Int){
+        val target=(pager.currentPage+step).coerceIn(0,pager.pageCount-1)
+        if(reduced)pager.scrollToPage(target)
+        else pager.animateScrollToPage(target,animationSpec=androidx.compose.animation.core.spring(dampingRatio=.91f,stiffness=145f))
+    }
+    LaunchedEffect(current,moving,dragged,held,foreground,reduced,autoRotate,count){
+        if(count>1 && !moving && !dragged && !held && foreground && !reduced && autoRotate){
+            delay(5000)
+            move(1)
         }
     }
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        androidx.compose.foundation.pager.HorizontalPager(state=pager,pageSpacing=10.dp,userScrollEnabled=titles.size>1,key={titles[it].id.ifBlank{titles[it].title}}){index->
-            val drama=titles[index]
-            var palette by remember(drama.posterUrl){mutableStateOf(PosterGradientPolicy.fallback)}
-            val buttonSources=sources[index]
-            val resume=resumes[drama.title]
-            val locked=locks[drama.id]==(resume?:1)
-            val cta=SignaturePolicy.spotlight(resume,drama.id in finished,locked)
-            val motionOffset:()->Float={if(reduced)0f else if(titles.size==1)soloAnimated else LiquidCinemaPolicy.offset(pager.currentPage,index,pager.currentPageOffsetFraction,false)}
-            val dragModifier=if(titles.size==1&&!reduced&&foreground)Modifier.draggable(state=singleDrag,orientation=Orientation.Horizontal,onDragStarted={soloDragging=true},onDragStopped={soloDragging=false;soloOffset=0f}) else Modifier
-            BoxWithConstraints(Modifier.fillMaxWidth().onSizeChanged{heroWidth=it.width.toFloat()}.then(dragModifier).graphicsLayer{
-                val offset=motionOffset()
-                val scale=LiquidCinemaPolicy.cardScale(offset)
-                scaleX=scale;scaleY=scale
-            }.clip(RoundedCornerShape(24.dp)).background(Color(0xFF15171C))
-                .clickable(interactionSource=buttonSources[3],indication=null,onClickLabel="View ${drama.title} details"){onDetails(drama)}){
-                // Leave the upper portrait area free even when a title wraps or text is enlarged.
-                val showSynopsis=maxWidth>=340.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale<1.25f
-                val clearArt=(maxWidth*.59f).coerceIn(134.dp,310.dp)
-                val artHeight=(maxWidth*1.23f).coerceIn(322.dp,532.dp)
-                Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0xFF4C1829),Color(0xFF22182F),Color(0xFF080910))))){
-                    OriginRibbon(Modifier.align(Alignment.TopCenter).padding(top=66.dp).size(78.dp).graphicsLayer{alpha=.38f},1f)
-                    if(drama.posterUrl!=null)AsyncImage(model=posterModel(drama.posterUrl,640,960,samplePalette=true),contentDescription=null,
-                        onSuccess={palette=posterPalette(it.result.drawable)},
-                        contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,modifier=Modifier.matchParentSize().graphicsLayer{
-                            val offset=motionOffset()
-                            translationX=size.width*LiquidCinemaPolicy.artShift(offset)
-                            scaleX=LiquidCinemaPolicy.artScale(offset);scaleY=scaleX
-                        })
-                    ChromaticPosterOverlay(palette,Modifier.matchParentSize(),hero=true)
-                }
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to Color(0x4404070C),.30f to Color.Transparent,.61f to Color(0x9307090F),1f to Color(0xFC07090F))))
-                Row(Modifier.align(Alignment.TopStart).padding(14.dp).background(Color(0xAA07090D),RoundedCornerShape(50)).padding(horizontal=11.dp,vertical=7.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                    Box(Modifier.size(6.dp).background(Color(0xFFFF385D),RoundedCornerShape(50)))
-                    Text("SPOTLIGHT",fontSize=10.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold,color=Color.White)
-                }
-                if(titles.size>1) Text("0"+(index+1)+"  /  0"+titles.size,color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold,
-                    modifier=Modifier.align(Alignment.TopEnd).padding(14.dp).background(Color(0xAA07090D),RoundedCornerShape(50)).padding(horizontal=10.dp,vertical=7.dp))
-                Column(Modifier.fillMaxWidth().heightIn(min=artHeight).padding(start=16.dp,end=16.dp,bottom=16.dp,top=clearArt),
-                    verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.Start){
-                    Column(Modifier.fillMaxWidth().graphicsLayer{translationX=size.width*LiquidCinemaPolicy.textShift(motionOffset())},
-                        horizontalAlignment=Alignment.Start){
-                        PosterHeading(drama.title,centered=false)
-                        Spacer(Modifier.height(6.dp))
-                        Text(listOf(drama.genre,DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString("   ·   "),
-                            style=AddisType.action,color=Color.White.copy(alpha=.86f),textAlign=TextAlign.Start,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        if(drama.description.isNotBlank() && showSynopsis){
-                            Spacer(Modifier.height(6.dp))
-                            Text(drama.description,style=AddisType.description,color=Color(0xFFE4E4EA),maxLines=2,overflow=TextOverflow.Ellipsis)
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val w=maxWidth.coerceAtMost(530.dp)
+        val card=w*.405f
+        val stage=w*.79f
+        androidx.compose.animation.Crossfade(targetState=drama.posterUrl,animationSpec=tween(if(reduced)0 else 420),label="Backdrop"){url->
+            Box(Modifier.fillMaxWidth().height(stage+180.dp)){
+                AsyncImage(model=posterModel(url,480,720),contentDescription=null,contentScale=ContentScale.Crop,
+                    modifier=Modifier.matchParentSize().graphicsLayer{alpha=.32f;scaleX=1.16f;scaleY=1.16f})
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(bg,bg.copy(alpha=.22f),bg.copy(alpha=.68f),bg))))
+            }
+        }
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+            Box(Modifier.fillMaxWidth().height(stage).clipToBounds(),contentAlignment=Alignment.Center){
+                // A bounded set of artwork layers follows a single native horizontal pager.
+                titles.forEachIndexed{i,film->
+                    var slot=(i-index+count)%count
+                    if(slot>count/2)slot-=count
+                    if(kotlin.math.abs(slot)<=4)key(film.id){
+                        val distance=kotlin.math.abs(slot)
+                        Box(Modifier.width(card).height(card*1.35f).zIndex(5f-distance)
+                            .graphicsLayer{
+                                val x=slot-pager.currentPageOffsetFraction
+                                val d=kotlin.math.abs(x)
+                                translationX=size.width*x*.365f
+                                translationY=size.height*(.04f*d+.013f*d*d)
+                                rotationZ=x*7.5f
+                                rotationY=-x*4f
+                                cameraDistance=16f*density
+                                scaleX=1f-.1f*d
+                                scaleY=scaleX
+                                alpha=(1f-.125f*d)*(4f-d).coerceIn(0f,1f)
+                                shape=RoundedCornerShape(14.dp)
+                                shadowElevation=12.dp.toPx()
+                                clip=true
+                            }.background(Color(0xFF271D28)),contentAlignment=Alignment.Center){
+                            Text(film.title,Modifier.padding(10.dp),color=Color.White,style=AddisType.subtitle,maxLines=3)
+                            AsyncImage(model=posterModel(film.posterUrl,480,720),contentDescription=null,
+                                contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth().widthIn(max=460.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                        Button(onClick={onWatch(drama)},interactionSource=buttonSources[1],modifier=Modifier.weight(1f).heightIn(min=50.dp).then(rememberCinemaPress(buttonSources[1])),
-                            shape=RoundedCornerShape(50),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color(0xFF101116)),
-                            contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp)){
-                            Icon(if(locked)Icons.Default.Lock else if(drama.id in finished)Icons.Default.Replay else Icons.Default.PlayArrow,null,modifier=Modifier.size(22.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(cta,style=AddisType.action,textAlign=TextAlign.Center)
+                }
+                androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.matchParentSize()){page->
+                    Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.Center){
+                        if(count>1)Spacer(Modifier.weight(1f).fillMaxHeight().clickable(presses,null){scope.launch{move(-1)}})
+                        Box(Modifier.width(card).fillMaxHeight().semantics{contentDescription="Movie details"}.clickable(presses,null,onClickLabel="Movie details"){
+                            onDetails(titles[page%count])
+                        },contentAlignment=Alignment.Center){
+
                         }
-                        val buttons=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White.copy(alpha=.21f),contentColor=Color.White)
-                        FilledIconButton(onClick={onSave(drama)},enabled=drama.title !in pending,
-                            modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[0])),
-                            shape=RoundedCornerShape(50),colors=buttons,interactionSource=buttonSources[0]){
-                            if(drama.title in pending)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp,color=Color.White)
-                            else Icon(if(drama.title in saved)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                if(drama.title in saved)"Remove from My List" else "Add to My List")
-                        }
-                        FilledIconButton(onClick={onDetails(drama)},interactionSource=buttonSources[2],colors=buttons,
-                            modifier=Modifier.size(50.dp).then(rememberCinemaPress(buttonSources[2])),shape=RoundedCornerShape(50)){
-                            Icon(Icons.Default.Info,"Movie details")
-                        }
+                        if(count>1)Spacer(Modifier.weight(1f).fillMaxHeight().clickable(presses,null){scope.launch{move(1)}})
                     }
                 }
             }
-        }
-        if(titles.size>1)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center){
-            repeat(titles.size){index->
-                val width by animateDpAsState(if(index==pager.currentPage)32.dp else 12.dp,animationSpec=if(reduced)snap() else tween(220,easing=TitaniumMotionSpec.easing),label="Discover hero indicator")
-                Box(Modifier.padding(horizontal=3.dp).width(width).height(3.dp).background(if(index==pager.currentPage)red else AddisColors.textMuted,RoundedCornerShape(4.dp)))
+            if(count>1)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                for(step in listOf(-1,1)){
+                    IconButton(onClick={scope.launch{move(step)}},interactionSource=presses,modifier=Modifier.size(48.dp).padding(3.dp)
+                        .background(ink.copy(alpha=.075f),RoundedCornerShape(50))){
+                        Icon(if(step<0)Icons.Default.ChevronLeft else Icons.Default.ChevronRight,if(step<0)"Previous title" else "Next title",tint=ink)
+                    }
+                    if(step<0)repeat(count){i->
+                        val length by animateDpAsState(if(i==index)19.dp else 5.dp,tween(if(reduced)0 else 190),label="Page")
+                        Box(Modifier.width(length).height(5.dp).background(if(i==index)ink else ink.copy(alpha=.24f),RoundedCornerShape(50)))
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                Text("NOW STREAMING  ·",color=muted,fontWeight=FontWeight.Bold,fontSize=11.sp,letterSpacing=2.sp)
+                Column(Modifier.clickable{onDetails(drama)}){
+                    Text(drama.title,style=AddisType.headline,color=ink,fontSize=30.sp,lineHeight=37.sp,fontWeight=FontWeight.ExtraBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    if(drama.description.isNotBlank()){
+                        Spacer(Modifier.height(8.dp))
+                        Text(drama.description,style=AddisType.description,color=muted,fontSize=15.sp,lineHeight=22.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                val resume=resumes[drama.title]
+                val locked=locks[drama.id]==(resume?:1)
+                val bookmarked=drama.title in saved
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Button(onClick={if(locked)onDetails(drama) else onWatch(drama)},interactionSource=presses,
+                        modifier=Modifier.widthIn(min=108.dp).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=15.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=ink,contentColor=bg)){
+                        Icon(if(locked)Icons.Default.Lock else Icons.Default.PlayArrow,null)
+                        Text(when{locked->"Access";drama.id in finished->"Replay";resume!=null->"Resume";else->"Play"},fontWeight=FontWeight.Bold)
+                    }
+                    OutlinedIconButton(onClick={onSave(drama)},enabled=drama.title !in pending,interactionSource=presses,
+                        modifier=Modifier.size(48.dp),border=BorderStroke(1.dp,ink.copy(alpha=.4f))){
+                        Icon(if(bookmarked)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(bookmarked)"Remove from watchlist" else "Save to watchlist",tint=if(bookmarked)Color(0xFFFF174F) else ink)
+                    }
+                    Text(DiscoveryLayout.episodeCount(drama.episodes)+(drama.free?.let{" · $it free"}?:""),Modifier.weight(1f),color=muted,style=AddisType.caption)
+                }
             }
         }
     }

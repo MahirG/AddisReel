@@ -130,7 +130,7 @@ try:
         launch("return-" + str(i))
         wait_node("Home")
     capture("returning-home")
-    for tab in ("Discover", "My List", "Profile", "Home"):
+    for tab in ("Discover", "Premium", "Profile", "Home"):
         tap(tab)
     for width, height, theme in [(412,892,"no"),(360,800,"yes")]:
         adb("shell", "wm", "size", f"{width}x{height}")
@@ -148,7 +148,7 @@ try:
     launch("compact")
     wait_node("Home")
     capture("compact-large-text")
-    for tab in ("Profile","My List","Discover","Home"):
+    for tab in ("Profile","Premium","Discover","Home"):
         tap(tab)
     adb("shell","svc","wifi","enable")
     adb("shell","svc","data","enable")
@@ -175,3 +175,4 @@ finally:
             adb(*args)
         except Exception:
             pass
+
