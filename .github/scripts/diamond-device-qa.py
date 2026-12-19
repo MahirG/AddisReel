@@ -119,6 +119,18 @@ try:
         adb("shell","wm","size","720x1600")
         time.sleep(3)
         capture("cinema-home")
+        # Capture live poster motion during a single deliberate slow drag.
+        frames=OUT/"motion"
+        frames.mkdir(exist_ok=True)
+        def sample():
+            (frames/f"{time.monotonic_ns()}.png").write_bytes(adb("exec-out","screencap","-p",binary=True))
+        sample()
+        swipe=subprocess.Popen(["adb","shell","input","swipe","540","450","245","450","1800"])
+        while swipe.poll() is None:
+            sample()
+        sample()
+        time.sleep(.8)
+        capture("swipe-settled")
         adb("shell","wm","size","720x1440")
     adb("shell","am","force-stop",PKG)
     adb("shell","svc","wifi","disable")
@@ -147,6 +159,14 @@ try:
     launch("carousel")
     wait_node("Next title")
     capture("seven-titles")
+    def active_title():
+        return [n.get("text") for n in tree()[1].iter("node") if n.get("text","").startswith("Title ")][-1]
+    first_title=active_title()
+    for attempt in range(6):
+        time.sleep(1)
+        if active_title()!=first_title: break
+    else: raise AssertionError("Idle carousel did not advance")
+    capture("automatic-advance")
     tap("Next title")
     tap("Previous title")
     adb("shell","input","swipe","560","450","120","450","340")

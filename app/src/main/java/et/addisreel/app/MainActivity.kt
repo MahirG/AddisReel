@@ -1876,16 +1876,19 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     val bg=AddisColors.background
     val ink=AddisColors.current.textPrimary
     val muted=AddisColors.textSecondary
-    val moving=pager.isScrollInProgress
     suspend fun move(step:Int){
         val target=(pager.currentPage+step).coerceIn(0,pager.pageCount-1)
         if(reduced)pager.scrollToPage(target)
-        else pager.animateScrollToPage(target,animationSpec=androidx.compose.animation.core.spring(dampingRatio=.91f,stiffness=145f))
+        else pager.animateScrollToPage(target,animationSpec=tween(560,easing=FastOutSlowInEasing))
     }
-    LaunchedEffect(current,moving,dragged,held,foreground,reduced,autoRotate,count){
-        if(count>1 && !moving && !dragged && !held && foreground && !reduced && autoRotate){
+    // Only user/lifecycle events cancel the timer. The pager changes its own
+    // currentPage and isScrollInProgress during every animated transition.
+    LaunchedEffect(pager,dragged,held,foreground,reduced,autoRotate,count){
+        if(count<=1 || dragged || held || !foreground || reduced || !autoRotate)return@LaunchedEffect
+        while(true){
+            snapshotFlow{pager.isScrollInProgress}.first{!it}
             delay(5000)
-            move(1)
+            if(!pager.isScrollInProgress)move(1)
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()){
@@ -1904,24 +1907,29 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
             Box(Modifier.fillMaxWidth().height(stage).clipToBounds(),contentAlignment=Alignment.Center){
-                // A bounded set of artwork layers follows a single native horizontal pager.
-                titles.forEachIndexed{i,film->
-                    var slot=(i-index+count)%count
-                    if(slot>count/2)slot-=count
-                    if(kotlin.math.abs(slot)<=4)key(film.id){
-                        val distance=kotlin.math.abs(slot)
-                        Box(Modifier.width(card).height(card*1.35f).zIndex(5f-distance)
+                // Follow absolute pages across the loop boundary. A wrapping
+                // layer fades out on its old side before entering on the other.
+                val radius=minOf(4,(count+1)/2)
+                val edge=minOf(4f,(count+1)*.5f)
+                for(slot in -radius..radius){
+                    val absolute=current+slot
+                    if(count==1 && slot!=0)continue
+                    val film=titles[Math.floorMod(absolute,count)]
+                    key(absolute){
+                        Box(Modifier.width(card).height(card*1.35f).zIndex(5f-kotlin.math.abs(slot))
                             .graphicsLayer{
-                                val x=slot-pager.currentPageOffsetFraction
+                                val x=(absolute-pager.currentPage)-pager.currentPageOffsetFraction
                                 val d=kotlin.math.abs(x)
-                                translationX=size.width*x*.365f
-                                translationY=size.height*(.04f*d+.013f*d*d)
-                                rotationZ=x*7.5f
-                                rotationY=-x*4f
+                                // Open up the fan as the two leading posters pass.
+                                val sweep=if(reduced)0f else (1f-kotlin.math.abs(1f-2f*d)).coerceIn(0f,1f)
+                                translationX=size.width*(x*.38f+kotlin.math.sign(x)*.17f*sweep)
+                                translationY=size.height*(.04f*d+.013f*d*d+.035f*sweep)
+                                rotationZ=x*7.5f+x*8f*sweep
+                                rotationY=-x*5f
                                 cameraDistance=16f*density
                                 scaleX=1f-.1f*d
                                 scaleY=scaleX
-                                alpha=(1f-.125f*d)*(4f-d).coerceIn(0f,1f)
+                                alpha=(1f-.125f*d)*(edge-d).coerceIn(0f,1f)
                                 shape=RoundedCornerShape(14.dp)
                                 shadowElevation=12.dp.toPx()
                                 clip=true
@@ -1932,16 +1940,20 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         }
                     }
                 }
-                androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.matchParentSize()){page->
-                    Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.Center){
-                        if(count>1)Spacer(Modifier.weight(1f).fillMaxHeight().clickable(presses,null){scope.launch{move(-1)}})
-                        Box(Modifier.width(card).fillMaxHeight().semantics{contentDescription="Movie details"}.clickable(presses,null,onClickLabel="Movie details"){
-                            onDetails(titles[page%count])
-                        },contentAlignment=Alignment.Center){
-
-                        }
-                        if(count>1)Spacer(Modifier.weight(1f).fillMaxHeight().clickable(presses,null){scope.launch{move(1)}})
-                    }
+                // A poster-width swipe advances one film. Adjacent pages
+                // remain tappable and the parent list still owns vertical drags.
+                val gutter=((maxWidth-card)/2).coerceAtLeast(0.dp)
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state=pager,modifier=Modifier.matchParentSize(),
+                    contentPadding=PaddingValues(horizontal=gutter)
+                ){page->
+                    val step=(page-current).coerceIn(-1,1)
+                    Box(Modifier.fillMaxSize().semantics{
+                        contentDescription=if(step==0)"Movie details" else titles[page%count].title
+                    }.clickable(presses,null){
+                        if(page==pager.currentPage)onDetails(titles[page%count])
+                        else scope.launch{move(if(page<pager.currentPage)-1 else 1)}
+                    })
                 }
             }
             if(count>1)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
