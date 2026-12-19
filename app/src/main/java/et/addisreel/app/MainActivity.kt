@@ -1879,7 +1879,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
     suspend fun move(step:Int){
         val target=(pager.currentPage+step).coerceIn(0,pager.pageCount-1)
         if(reduced)pager.scrollToPage(target)
-        else pager.animateScrollToPage(target,animationSpec=tween(560,easing=FastOutSlowInEasing))
+        else pager.animateScrollToPage(target,animationSpec=tween(450,easing=FastOutSlowInEasing))
     }
     // Only user/lifecycle events cancel the timer. The pager changes its own
     // currentPage and isScrollInProgress during every animated transition.
@@ -1887,7 +1887,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         if(count<=1 || dragged || held || !foreground || reduced || !autoRotate)return@LaunchedEffect
         while(true){
             snapshotFlow{pager.isScrollInProgress}.first{!it}
-            delay(5000)
+            delay(4200)
             if(!pager.isScrollInProgress)move(1)
         }
     }
@@ -1898,7 +1898,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         val gutter=((maxWidth-card)/2).coerceAtLeast(0.dp)
         val short=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<760
         val stage=w*(if(short) .69f else .81f)
-        androidx.compose.animation.Crossfade(targetState=drama.posterUrl,animationSpec=tween(if(reduced)0 else 420),label="Backdrop"){url->
+        androidx.compose.animation.Crossfade(targetState=drama.posterUrl,animationSpec=tween(if(reduced)0 else 340),label="Backdrop"){url->
             Box(Modifier.fillMaxWidth().height(stage+180.dp)){
                 AsyncImage(model=posterModel(url,480,720),contentDescription=null,contentScale=ContentScale.Crop,
                     modifier=Modifier.matchParentSize().graphicsLayer{alpha=.32f;scaleX=1.16f;scaleY=1.16f})
@@ -1945,7 +1945,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 // remain tappable and the parent list still owns vertical drags.
                 androidx.compose.foundation.pager.HorizontalPager(
                     state=pager,modifier=Modifier.matchParentSize(),
-                    contentPadding=PaddingValues(horizontal=gutter)
+                    contentPadding=PaddingValues(horizontal=gutter),
+                    flingBehavior=androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                        state=pager, snapAnimationSpec=tween(if(reduced)0 else 240,easing=FastOutSlowInEasing)
+                    )
                 ){page->
                     val step=(page-current).coerceIn(-1,1)
                     Box(Modifier.fillMaxSize().semantics{
