@@ -1827,7 +1827,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.subtitle),color=MovieTitleTitanium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(drama.title,fontFamily=cinemaFamily(drama.title),style=AddisScript.titleStyle(drama.title,AddisType.subtitle),color=MovieTitleTitanium,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Text(listOf(drama.genre,PlaybackPolicy.episodeCountLabel(publishedCount)).filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=AddisColors.textSecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(started){
                     val remaining=ImmersiveDiscoverPolicy.remaining(position,duration)
@@ -1888,10 +1888,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             move(1)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()){
+    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()){
         val w=maxWidth.coerceAtMost(530.dp)
         val card=w*.405f
-        val stage=w*.79f
+        val stage=w*.81f
         androidx.compose.animation.Crossfade(targetState=drama.posterUrl,animationSpec=tween(if(reduced)0 else 420),label="Backdrop"){url->
             Box(Modifier.fillMaxWidth().height(stage+180.dp)){
                 AsyncImage(model=posterModel(url,480,720),contentDescription=null,contentScale=ContentScale.Crop,
@@ -1923,7 +1923,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 shadowElevation=12.dp.toPx()
                                 clip=true
                             }.background(Color(0xFF271D28)),contentAlignment=Alignment.Center){
-                            Text(film.title,Modifier.padding(10.dp),color=Color.White,style=AddisType.subtitle,maxLines=3)
+                            Text(film.title,Modifier.padding(10.dp),color=Color.White,style=AddisType.subtitle,fontFamily=cinemaFamily(film.title),maxLines=3)
                             AsyncImage(model=posterModel(film.posterUrl,480,720),contentDescription=null,
                                 contentScale=ContentScale.Crop,modifier=Modifier.matchParentSize())
                         }
@@ -1954,12 +1954,12 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-                Text("NOW STREAMING  ·",color=muted,fontWeight=FontWeight.Bold,fontSize=11.sp,letterSpacing=2.sp)
+                Text("NOW STREAMING  ·",color=muted,fontFamily=CinemaLatin,fontWeight=FontWeight.Bold,fontSize=11.sp,letterSpacing=2.sp)
                 Column(Modifier.clickable{onDetails(drama)}){
-                    Text(drama.title,style=AddisType.headline,color=ink,fontSize=30.sp,lineHeight=37.sp,fontWeight=FontWeight.ExtraBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(drama.title,style=AddisType.headline,fontFamily=cinemaFamily(drama.title),color=ink,fontSize=30.sp,lineHeight=37.sp,fontWeight=FontWeight.ExtraBold,maxLines=2,overflow=TextOverflow.Ellipsis)
                     if(drama.description.isNotBlank()){
                         Spacer(Modifier.height(8.dp))
-                        Text(drama.description,style=AddisType.description,color=muted,fontSize=15.sp,lineHeight=22.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+                        Text(drama.description,style=AddisType.description,fontFamily=cinemaFamily(drama.description),color=muted,fontSize=15.sp,lineHeight=22.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(2.dp))
@@ -1971,13 +1971,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                         modifier=Modifier.widthIn(min=108.dp).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=15.dp),
                         colors=ButtonDefaults.buttonColors(containerColor=ink,contentColor=bg)){
                         Icon(if(locked)Icons.Default.Lock else Icons.Default.PlayArrow,null)
-                        Text(when{locked->"Access";drama.id in finished->"Replay";resume!=null->"Resume";else->"Play"},fontWeight=FontWeight.Bold)
+                        Text(when{locked->"Access";drama.id in finished->"Replay";resume!=null->"Resume";else->"Play"},fontFamily=CinemaLatin,fontWeight=FontWeight.Bold)
                     }
                     OutlinedIconButton(onClick={onSave(drama)},enabled=drama.title !in pending,interactionSource=presses,
                         modifier=Modifier.size(48.dp),border=BorderStroke(1.dp,ink.copy(alpha=.4f))){
                         Icon(if(bookmarked)Icons.Default.Bookmark else Icons.Default.BookmarkBorder,if(bookmarked)"Remove from watchlist" else "Save to watchlist",tint=if(bookmarked)Color(0xFFFF174F) else ink)
                     }
-                    Text(DiscoveryLayout.episodeCount(drama.episodes)+(drama.free?.let{" · $it free"}?:""),Modifier.weight(1f),color=muted,style=AddisType.caption)
+                    Text(DiscoveryLayout.episodeCount(drama.episodes)+(drama.free?.let{" · $it free"}?:""),Modifier.weight(1f),color=muted,style=AddisType.caption,fontFamily=CinemaLatin)
                 }
             }
         }
@@ -1996,7 +1996,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                 Icon(Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(30.dp))
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Text(drama.title,style=AddisScript.titleStyle(drama.title,AddisType.subtitle),color=MovieTitleTitanium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(drama.title,fontFamily=cinemaFamily(drama.title),style=AddisScript.titleStyle(drama.title,AddisType.subtitle),color=MovieTitleTitanium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text("Episode $episode"+if(remaining!=null && remaining>0)" · "+PrestigePolicy.timeLabel(remaining)+" left" else "",style=AddisType.caption,color=AddisColors.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
                 LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp),color=Color(0xFFFF343B),trackColor=AddisColors.border)
             }
@@ -2027,7 +2027,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
             }
         }
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(lerp(Color(0xff0e1016),Color(palette.first),.50f),Color(0xff0e1016)))).padding(if(compact)10.dp else AddisSpacing.small),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(drama.title,style=AddisScript.titleStyle(drama.title,if(compact)AddisType.description else AddisType.subtitle),fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
+            Text(drama.title,fontFamily=cinemaFamily(drama.title),style=AddisScript.titleStyle(drama.title,if(compact)AddisType.description else AddisType.subtitle),fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=2,minLines=if(compact)2 else 1,overflow=TextOverflow.Ellipsis)
             Text(listOf(drama.genre, resumeEpisode?.let{"Ep $it"}?:DiscoveryLayout.episodeCount(drama.episodes)).filter{it.isNotBlank()}.joinToString(" · "),style=AddisType.caption,color=Color(0xFFB8BDC9),maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }

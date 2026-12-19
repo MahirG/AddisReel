@@ -80,7 +80,7 @@ import androidx.compose.ui.unit.sp
                         val tint=if(active)p.textPrimary else p.textMuted
                         Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                             Icon(symbols[index],null,tint=tint,modifier=Modifier.size(24.dp).then(rememberCinemaPress(source)))
-                            Text(name,fontSize=11.sp,color=tint,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                            Text(name,fontFamily=CinemaLatin,fontSize=11.sp,color=tint,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
@@ -137,7 +137,7 @@ import androidx.compose.ui.unit.sp
                 if(!narrow)Text(buildAnnotatedString{
                     append("Addis")
                     withStyle(SpanStyle(color=brandRed)){append("Reel")}
-                },letterSpacing=(-.65).sp,fontSize=19.sp,fontWeight=FontWeight.ExtraBold,color=p.textPrimary,maxLines=1)
+                },fontFamily=CinemaLatin,letterSpacing=(-.65).sp,fontSize=19.sp,fontWeight=FontWeight.ExtraBold,color=p.textPrimary,maxLines=1)
             }
         }
         Box{
@@ -161,7 +161,7 @@ import androidx.compose.ui.unit.sp
         }
         Button(onClick=onPremium,contentPadding=PaddingValues(horizontal=12.dp),colors=ButtonDefaults.buttonColors(containerColor=brandRed,contentColor=Color.White)){
             Icon(Icons.Outlined.Diamond,"Premium membership",Modifier.size(18.dp))
-            if(!narrow)Text(" Plus",fontSize=12.sp,fontWeight=FontWeight.Bold)
+            if(!narrow)Text(" Plus",fontFamily=CinemaLatin,fontSize=12.sp,fontWeight=FontWeight.Bold)
         }
         IconButton(onClick={menu=true}){
             Box{
