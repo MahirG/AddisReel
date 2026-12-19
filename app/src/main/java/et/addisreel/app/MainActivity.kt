@@ -1889,14 +1889,17 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()){
-        val w=maxWidth.coerceAtMost(530.dp)
+        val availableHeight=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        val w=maxWidth.coerceAtMost((availableHeight*.5f).coerceIn(285.dp,530.dp))
         val card=w*.405f
-        val stage=w*.81f
+        val short=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<760
+        val stage=w*(if(short) .69f else .81f)
         androidx.compose.animation.Crossfade(targetState=drama.posterUrl,animationSpec=tween(if(reduced)0 else 420),label="Backdrop"){url->
             Box(Modifier.fillMaxWidth().height(stage+180.dp)){
                 AsyncImage(model=posterModel(url,480,720),contentDescription=null,contentScale=ContentScale.Crop,
                     modifier=Modifier.matchParentSize().graphicsLayer{alpha=.32f;scaleX=1.16f;scaleY=1.16f})
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(bg,bg.copy(alpha=.22f),bg.copy(alpha=.68f),bg))))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to bg,.18f to Color.Transparent,.82f to Color.Transparent,1f to bg)))
             }
         }
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
@@ -1953,13 +1956,13 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=if(short)6.dp else 12.dp),verticalArrangement=Arrangement.spacedBy(if(short)6.dp else 9.dp)){
                 Text("NOW STREAMING  ·",color=muted,fontFamily=CinemaLatin,fontWeight=FontWeight.Bold,fontSize=11.sp,letterSpacing=2.sp)
                 Column(Modifier.clickable{onDetails(drama)}){
-                    Text(drama.title,style=AddisType.headline,fontFamily=cinemaFamily(drama.title),color=ink,fontSize=30.sp,lineHeight=37.sp,fontWeight=FontWeight.ExtraBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(drama.title,style=AddisType.headline,fontFamily=cinemaFamily(drama.title),color=ink,fontSize=if(short)26.sp else 30.sp,lineHeight=if(short)32.sp else 37.sp,fontWeight=FontWeight.ExtraBold,maxLines=2,overflow=TextOverflow.Ellipsis)
                     if(drama.description.isNotBlank()){
                         Spacer(Modifier.height(8.dp))
-                        Text(drama.description,style=AddisType.description,fontFamily=cinemaFamily(drama.description),color=muted,fontSize=15.sp,lineHeight=22.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+                        Text(drama.description,style=AddisType.description,fontFamily=cinemaFamily(drama.description),color=muted,fontSize=15.sp,lineHeight=21.sp,maxLines=if(short)2 else 3,overflow=TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(2.dp))

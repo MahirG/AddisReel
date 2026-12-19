@@ -105,7 +105,21 @@ try:
     # A signed upgrade is tested separately. Isolate the local migration with a 11.1.0 snapshot.
     tap("Continue as guest")
     wait_node("Home")
+    time.sleep(2)
     capture("initial-home")
+    initial=(OUT/"initial-home.xml").read_text()
+    def button_bounds(label):
+        for n in ET.fromstring(initial).iter("node"):
+            if n.get("clickable")=="true" and any(child.get("text")==label for child in n.iter()):
+                return [int(x) for x in re.findall(r"\d+",n.get("bounds"))]
+        raise AssertionError("Missing button "+label)
+    if "Next title" in initial:
+        play=button_bounds("Play")
+        assert play[3]<=button_bounds("Home")[1] and play[3]-play[1]>=90, "Play clipped"
+        adb("shell","wm","size","720x1600")
+        time.sleep(3)
+        capture("cinema-home")
+        adb("shell","wm","size","720x1440")
     adb("shell","am","force-stop",PKG)
     adb("shell","svc","wifi","disable")
     adb("shell","svc","data","disable")
