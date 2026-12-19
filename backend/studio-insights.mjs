@@ -54,9 +54,22 @@ async function audience(req,env,path){
    const board=await getBoard()
    if(!board?.question||input.id!==board.poll)return response({error:'Refresh this poll'},409)
    await run('INSERT INTO studio_votes VALUES(?,?,?) ON CONFLICT(poll,viewer_id) DO UPDATE SET choice=excluded.choice',board.poll,uid,input.choice)
-  }else if(['pin','poll'].includes(input.action)){
+  }else if(['pin','poll','inbox','block'].includes(input.action)){
    const creator=await one('SELECT 1 AS ok FROM creator_viewer_applications a JOIN viewer_supabase_identities i ON i.viewer_id=a.viewer_id WHERE a.viewer_id=? AND a.creator_id=?',uid,owner.id)
    if(!creator)return response({error:'Verified creator required'},403)
+   if(input.action==='inbox'){
+    if(!Array.isArray(input.ids)||input.ids.length>20||input.ids.some(id=>typeof id!=='string'||id.length>80))return response({error:'Invalid page'},400)
+    const result=await one(`SELECT json_group_array(c.id) AS ids FROM viewer_comments c JOIN studio_inbox_blocks b ON c.viewer_id=b.author_id
+      WHERE b.creator_id=? AND c.series_id=? AND c.episode_number=? AND c.status='visible' AND c.id IN (SELECT value FROM json_each(?))`,owner.id,series,Number(number),JSON.stringify(input.ids))
+    return response({blocked:JSON.parse(result.ids)})
+   }
+   if(input.action==='block'){
+    if(typeof input.active!=='boolean'||typeof input.id!=='string')return response({error:'Invalid request'},400)
+    const target=await one("SELECT viewer_id FROM viewer_comments WHERE id=? AND series_id=? AND episode_number=? AND status='visible'",input.id,series,Number(number))
+    if(!target||target.viewer_id===uid)return response({error:'Comment unavailable'},404)
+    await run(input.active?'INSERT OR IGNORE INTO studio_inbox_blocks VALUES(?,?)':'DELETE FROM studio_inbox_blocks WHERE creator_id=? AND author_id=?',owner.id,target.viewer_id)
+    return response({ok:true})
+   }
    const field=input.action==='pin'?'pinned':'poll'
    if(input.id!==null){
     const comment=await one("SELECT viewer_id FROM viewer_comments WHERE id=? AND series_id=? AND episode_number=? AND status='visible'",input.id,series,Number(number))

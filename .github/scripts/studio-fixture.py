@@ -19,7 +19,7 @@ routes={
  'path==""':dict(displayName='Selam Films',projects=[dict(id='p',title='Letters from Addis',genre='Drama',synopsis='A story of family and second chances.',locked=1)],episodes=eps),
  'path=="/command"':dict(episodes=eps,activity=[]),
  'path=="/intelligence"':dict(episodes=[dict(title=ep['title'],likes=216,comments=35,tracked_viewers=864,completed_viewers=648)]),
- 'path.startsWith("/insights")':dict(start=1797195600,current=[dict(id='unique',tracked=354),dict(id='likes',tracked=73),dict(id='comments',tracked=12)]+[dict(id='day-2026-12-'+str(14+i),tracked=v) for i,v in enumerate([20,48,65,38,55,86,94])],previous=[dict(id='unique',tracked=295)]),
+ 'path.startsWith("/insights")':dict(start=1797109200,current=[dict(id='unique',tracked=354),dict(id='likes',tracked=73),dict(id='comments',tracked=12)]+[dict(id='day-2026-12-'+str(13+i),tracked=v) for i,v in enumerate([20,48,65,38,55,86,94])],previous=[dict(id='unique',tracked=295)]),
  'path.startsWith("/audience")':dict(creator='Selam Films',followers=180),
  'path.startsWith("/social")':dict(comments=[dict(id='sample',body='That last scene stayed with me. When is the next episode?',author='Hana',likes=8)])
 }

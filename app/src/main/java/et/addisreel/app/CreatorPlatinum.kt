@@ -86,7 +86,7 @@ private fun studioLocalToUtc(value:String):String?=runCatching{
     studioDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'","UTC").format(date)
 }.getOrNull()
 private fun studioUtcToLocal(value:String):String=runCatching{
-    val d=studioDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'","UTC").parse(value)?:error("Invalid date")
+    val d=java.util.Date(releaseMillis(value)?:error("Invalid date"))
     studioDateFormat("dd MMM yyyy · HH:mm","Africa/Addis_Ababa").format(d)+" EAT"
 }.getOrDefault(value)
 private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSONArray(key)?:return emptyList();return (0 until a.length()).mapNotNull{a.optJSONObject(it)}}
@@ -627,7 +627,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
         Triple("community","Audience",Icons.Outlined.Forum)
     )
     val active=when(section){
-        "new","project","episode","preview","readiness","review","rights"->"content"
+        "new","project","episode","preview","brief","readiness","review","rights"->"content"
         "activity","revenue","processing","premieres","account"->"home"
         else->section
     }
@@ -1086,9 +1086,28 @@ private fun validRelease(value:String):Boolean{
         var hideWords by remember{mutableStateOf(prefs.getString("studio_muted_terms","").orEmpty())}
         var filters by remember{mutableStateOf(false)}
         var pins by remember{mutableStateOf(prefs.getStringSet(pinsKey,emptySet()).orEmpty().toSet())}
+        val inboxPath=path.removeSuffix("/comments").replaceFirst("/social/","/audience/")
+        var blocked by remember{mutableStateOf(emptySet<String>())}
+        fun blockAuthor(id:String,active:Boolean){
+            if(working)return
+            working=true
+            scope.launch{
+                try{
+                    studioRequest(c,inboxPath,"POST",JSONObject().put("action","block").put("active",active).put("id",id))
+                    revision++
+                }catch(e:CancellationException){throw e}catch(_:Exception){error="Could not change this inbox block. Try again."}
+                finally{working=false}
+            }
+        }
         LaunchedEffect(offset,sort,revision){
             result=null;error=""
-            try{result=studioRequest(c,path+"?offset=$offset&sort="+if(sort=="Top")"top" else "latest")}
+            try{
+                val page=studioRequest(c,path+"?offset=$offset&sort="+if(sort=="Top")"top" else "latest")
+                val ids=studioRows(page,"comments").map{it.getString("id")}
+                val hidden=if(ids.isEmpty())null else studioRequest(c,inboxPath,"POST",JSONObject().put("action","inbox").put("ids",JSONArray(ids))).optJSONArray("blocked")
+                blocked=if(hidden==null)emptySet() else (0 until hidden.length()).map{hidden.getString(it)}.toSet()
+                result=page
+            }
             catch(e:CancellationException){throw e}catch(_:Exception){error="Could not load this discussion. Refresh to retry."}
         }
         fun post(suffix:String,method:String,body:JSONObject){
@@ -1117,6 +1136,13 @@ private fun validRelease(value:String):Boolean{
             if(list.isEmpty())StudioEmpty(Icons.Outlined.Forum,"No comments here","Try another episode or clear your search.")
             list.forEach{comment->
                 val cid=comment.optString("id")
+                if(cid in blocked){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("Blocked in Studio",modifier=Modifier.weight(1f))
+                        TextButton(enabled=!working,onClick={blockAuthor(cid,false)}){Text("Unblock author")}
+                    }
+                    return@forEach
+                }
                 val liked=comment.optInt("liked")==1
                 StudioPanel{
                     Row(verticalAlignment=Alignment.CenterVertically){
@@ -1135,6 +1161,7 @@ private fun validRelease(value:String):Boolean{
                         TextButton(enabled=!working,onClick={publish=JSONObject().put("action","pin").put("id",cid)}){Text("Highlight")}
                         if(comment.optInt("own")==1)TextButton(enabled=!working,onClick={publish=JSONObject().put("action","poll").put("id",cid)}){Text("Make poll")}
                         if(comment.optInt("own")!=1)TextButton(enabled=!working,onClick={reporting=true;reply=comment;text=""}){Text("Report")}
+                        if(comment.optInt("own")!=1)TextButton(enabled=!working,onClick={blockAuthor(cid,true)}){Text("Block in Studio")}
                     }
                 }
             }
@@ -1142,7 +1169,7 @@ private fun validRelease(value:String):Boolean{
                 TextButton(enabled=offset>0&&!working,onClick={offset=(offset-20).coerceAtLeast(0)}){Text("Previous")}
                 TextButton(enabled=!j.isNull("next")&&offset<1000&&!working,onClick={offset=j.optInt("next")}){Text("Next")}
             }
-            Text("Pins are private to this page on your device. Reports go to moderation.",style=AddisType.caption,color=palette.textSecondary)
+            Text("Blocks hide an author across your Studio inbox. Public comments stay visible. Reports go to moderation.",style=AddisType.caption,color=palette.textSecondary)
         }
         reply?.let{item->
             val cid=item.optString("id")

@@ -95,6 +95,8 @@ try:
         wait_node("My productions")
         tap("Letters from Addis")
         wait_node("Upload multiple episodes")
+        tap("Release plan & attachments")
+        wait_node("Release plan")
         tap("Upload")
         wait_node("New production")
         tap("Insights")
