@@ -126,6 +126,18 @@ try:
     wait_node("Close story details")
     capture("story-details")
     tap("Close story details")
+    # Exercise the stacked carousel with seven offline titles, separately from live capture.
+    adb("shell","am","force-stop",PKG)
+    cards=[dict(id="cinema-"+suffix,title="Title "+suffix,genre="Drama",description="Offline carousel test",episodes=7,free_episodes=3) for suffix in ("one","two","three","four","five","six","seven")]
+    seed_pref("addisreel_library",f'<map><string name="published_catalog_v1">{json.dumps(cards)}</string><long name="published_catalog_at_v1" value="{now}"/></map>')
+    launch("carousel")
+    wait_node("Next title")
+    capture("seven-titles")
+    tap("Next title")
+    tap("Previous title")
+    adb("shell","input","swipe","560","450","120","450","340")
+    time.sleep(1)
+    capture("after-swipe")
     for i in range(3):
         launch("return-" + str(i))
         wait_node("Home")

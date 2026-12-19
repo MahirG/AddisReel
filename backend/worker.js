@@ -81,12 +81,48 @@ function textField(v, max, required = true) {
 async function publicSeries(env) {
   const rows = await env.DB.prepare(
     "SELECT s.id,s.title,s.genre,s.description,s.sort_order, " +
+    "datetime(COALESCE((SELECT ps.premiere_at FROM premiere_schedules ps WHERE ps.series_id=s.id),s.created_at)) AS published_at, " +
     "(SELECT COUNT(*) FROM episodes e WHERE e.series_id=s.id AND e.status='published' AND e.licensed=1 AND e.media_prefix IS NOT NULL AND " + episodeGate("e") + ") AS episodes " +
     "FROM series s WHERE s.status='published' AND s.licensed=1 AND " + rightsPredicate("s") + " AND " + premiereGate("s") + " " +
     "AND EXISTS(SELECT 1 FROM episodes e WHERE e.series_id=s.id AND e.status='published' AND e.licensed=1 AND e.media_prefix IS NOT NULL AND " + episodeGate("e") + ") " +
     "ORDER BY s.sort_order ASC, s.created_at DESC"
   ).all();
-  return rows.results;
+  // Keep aggregate counts separate from entitlement checks. Never send viewer IDs.
+  const titles = rows.results;
+  if (!titles.length) return titles;
+  const bySeries = new Map(titles.map(title => [title.id,title]));
+  const visible = "e.status='published' AND e.licensed=1 AND e.media_prefix IS NOT NULL AND " + episodeGate("e");
+  if (!accessEnabled(env)) {
+    for (const title of titles) title.free_episodes = title.episodes;
+  } else {
+    try {
+      // Same precedence as isEpisodeLocked: free prefix, override, then policy default.
+      const counts = await env.DB.prepare(
+        "SELECT e.series_id, SUM(CASE WHEN e.number<=p.free_episodes_count THEN 1 " +
+        "WHEN o.is_locked IS NOT NULL THEN 1-o.is_locked WHEN p.free_episodes_count IS NULL THEN 1 ELSE 0 END) AS free " +
+        "FROM episodes e LEFT JOIN series_access_policy p ON p.series_id=e.series_id " +
+        "LEFT JOIN episode_access_override o ON o.series_id=e.series_id AND o.episode_number=e.number " +
+        "WHERE " + visible + " GROUP BY e.series_id"
+      ).all();
+      for (const row of counts.results) {
+        const title = bySeries.get(row.series_id);
+        if (title) title.free_episodes = row.free;
+      }
+    } catch { /* An unavailable policy must not be advertised as free. */ }
+  }
+  try {
+    const social = await env.DB.prepare(
+      "SELECT e.series_id, COUNT(*) AS likes, SUM(datetime(l.created_at)>=datetime('now','-7 days')) AS recent " +
+      "FROM episode_likes l JOIN episodes e ON e.series_id=l.series_id AND e.number=l.episode_number " +
+      "WHERE " + visible + " GROUP BY e.series_id"
+    ).all();
+    for (const row of social.results) {
+      const title = bySeries.get(row.series_id);
+      if (title) Object.assign(title,{likes:row.likes,weekly_likes:row.recent});
+    }
+  } catch { /* Older databases may not have social tables. */ }
+  return titles;
+
 }
 // Public catalog metadata can be conditionally reused for fast startup. Playback
 // and poster access still check live license/publication rules on every request.

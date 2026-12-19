@@ -153,7 +153,7 @@ private val MovieTitleTitanium: Color
 private val Gold: Color
     @Composable get() = AddisColors.accent
 private data class Drama(val title:String, val genre:String, val episodes:Int, val description:String, val url:String? = null, val id:String = "", val posterUrl:String? = null,
-    val free:Int?=null, val trend:Long=0, val views:Long=0, val released:String="", val original:Boolean=false)
+    val free:Int?=null, val trend:Long=0, val likes:Long=0, val released:String="", val original:Boolean=false)
 private const val CATALOG_API = "https://addisreel-catalog.eddieaman475.workers.dev"
 private val noSelection = Drama("", "", 1, "")
 
@@ -204,7 +204,7 @@ private fun parsePublicTitles(array: JSONArray): List<Drama> {
             add(Drama(
                 title = title, genre = genre, episodes = count, description = description,
                 free=item.optInt("free_episodes",item.optInt("freeEpisodes",-1)).takeIf{it>=0}?.coerceAtMost(count),
-                trend=item.optLong("weekly_views",0L), views=item.optLong("views",0L),
+                trend=item.optLong("weekly_likes",0L), likes=item.optLong("likes",0L),
                 released=item.optString("published_at",""), original=item.optBoolean("is_ethiopian_original",false),
                 id = id, posterUrl = CATALOG_API + "/v1/posters/" + id
             ))
@@ -246,7 +246,7 @@ private fun rememberPublicTitles(prefs: SharedPreferences, titles: List<Drama>, 
             .put("id", item.id).put("title", item.title)
             .put("genre", item.genre).put("description", item.description)
             .put("episodes", item.episodes).put("free_episodes",item.free?:-1)
-            .put("weekly_views",item.trend).put("views",item.views)
+            .put("weekly_likes",item.trend).put("likes",item.likes)
             .put("published_at",item.released).put("is_ethiopian_original",item.original))
     }
     val raw = array.toString()
@@ -1390,7 +1390,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 linkedMapOf(
                                     "Trending Now" to catalog.filter{it.trend>0}.sortedByDescending{it.trend},
                                     "New Releases" to catalog.filter{it.released.isNotBlank()}.sortedByDescending{it.released},
-                                    "Most Popular" to catalog.filter{it.views>0}.sortedByDescending{it.views},
+                                    "Most Popular" to catalog.filter{it.likes>0}.sortedByDescending{it.likes},
                                     "Ethiopian Originals" to catalog.filter{it.original},
                                     (if(personalizedDiscovery)"Recommended For You" else "Explore the catalog") to personalized,
                                     "Free to Watch" to catalog.filter{it.free==it.episodes},
@@ -1435,7 +1435,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                     item(key="featured-hero",contentType="featured") {
                                     key(featuredTitles.map { it.id }) {
                                         ImmersiveDiscoverHero(featuredTitles,saved,pendingSaved,resumes=resumeByTitle,finished=finishedIds,locks=accessNeeded,autoRotate=shelf.isEmpty()&&mainState.firstVisibleItemIndex==0&&!mainState.isScrollInProgress&&!viewerMenu&&!showCreatorGateway&&!miniPlayback&&detailDrama==null&&!showNotifications&&!showProfile&&!showAccountSignature,
-                                            onWatch={drama->selectDrama(drama);tab=0},
+                                            onWatch={drama->selectDrama(drama);if(drama.id in finishedIds)selectEpisode(publishedEpisodeMap[drama.id]?.firstOrNull()?:1);tab=0},
                                             onDetails={detailDrama=it},
                                             onSave={drama->requestSaved(drama,drama.title !in saved,savedResumeEpisode(drama))})
                                     }
