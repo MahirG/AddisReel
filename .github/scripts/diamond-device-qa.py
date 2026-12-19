@@ -86,7 +86,7 @@ try:
     adb("shell","wm","dismiss-keyguard")
     adb("shell","wm","size","720x1440")
     adb("shell","wm","density","320")
-    if __import__("os").environ.get("GITHUB_REF","").endswith("/addisreel-v1450-studio"):
+    if __import__("os").environ.get("GITHUB_REF","").endswith("/addisreel-v1500-studio"):
         adb("shell","wm","size","720x1600")
         launch("studio")
         wait_node("Upload movie")
@@ -124,6 +124,13 @@ try:
         time.sleep(1)
         tap("Creator account")
         wait_node("Customize Studio")
+        tap("Creator tools")
+        wait_node("Set up authenticator")
+        capture("security")
+        tap("Earnings")
+        wait_node("Withdrawals")
+        tap("AI drafts")
+        wait_node("Creative assistant")
         adb("shell","wm","size","640x1280")
         adb("shell","settings","put","system","font_scale","1.3")
         time.sleep(2)

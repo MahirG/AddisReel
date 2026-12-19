@@ -16,6 +16,7 @@ ep=dict(id='film1',project_id='p',number=1,title='A Letter at Dawn',status='subm
 later=dict(id='film2',project_id='p',number=2,title='The Promise',status='submitted',source_bytes=14003254,review_state='approved')
 eps=[ep,later,dict(id='draft',number=3,title='The Road Home',status='draft',project_id='p')]
 routes={
+ 'path=="/desk/overview"':dict(name="Selam Films",sessions=2,available=125000,pending=34000,reserved=0,entries=[dict(title="Letters from Addis · EP 1",source="Coins",state="settled",gross=150000,fee=25000,date="2026-12-18",ref="demo")]),
  'path==""':dict(displayName='Selam Films',projects=[dict(id='p',title='Letters from Addis',genre='Drama',synopsis='A story of family and second chances.',locked=1)],episodes=eps),
  'path=="/command"':dict(episodes=eps,activity=[]),
  'path=="/intelligence"':dict(episodes=[dict(title=ep['title'],likes=216,comments=35,tracked_viewers=864,completed_viewers=648)]),

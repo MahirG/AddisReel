@@ -57,6 +57,7 @@ internal suspend fun studioRequest(c:Context,path:String="",method:String="GET",
     val host="https://addisreel-catalog.eddieaman475.workers.dev"
     val endpoint=when{
         path.startsWith("/social/")->host+"/v1"+path
+        path.startsWith("/desk/")->"https://addisreel-studio-desk.eddieaman475.workers.dev/v1"+path
         path.startsWith("/insights?")||path.startsWith("/audience/")->"https://addisreel-studio-insights.eddieaman475.workers.dev/v1"+path
         else->host+"/v1/creator/studio"+path
     }
@@ -348,6 +349,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                             }
                             StudioPanel{
                                 StudioAccountLink(Icons.Outlined.DateRange,"Publishing calendar","Premieres and episode releases",!busy){section="premieres"}
+                                StudioAccountLink(Icons.Outlined.VerifiedUser,"Creator tools","Security, earnings and AI drafts",!busy){section="revenue"}
                                 StudioAccountLink(Icons.Outlined.Memory,"Processing queue","Encoding status and errors",!busy){section="processing"}
                                 StudioAccountLink(Icons.Outlined.BarChart,"Analytics","Engagement by episode",!busy){section="analytics"}
                                 StudioAccountLink(Icons.Outlined.NotificationsNone,"Activity","Updates from your reviewers",!busy){section="activity"}
@@ -484,10 +486,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                         }
                         "analytics"->key(data){StudioReports(metrics,metricsError)}
                         "community"->key(data){CreatorCommunity(monitored,prefs)}
-                        "revenue"->{
-                            StudioHeading("Revenue intelligence","Creator revenue and settlement")
-                            StudioEmpty(Icons.Outlined.AccountBalanceWallet,"Not configured","Earnings require approved revenue-sharing terms, payment attribution and a verified settlement system.")
-                        }
+                        "revenue"->StudioDesk(projects,prefs)
                         "review"->{
                             StudioHeading("Review center","Track submissions and reviewer feedback.")
                             val sent=monitored.filter{it.optString("status")=="submitted"}
@@ -549,6 +548,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
                             }}
                         }
                         "account"->{
+                            StudioAccountLink(Icons.Outlined.VerifiedUser,"Creator tools","Security, earnings and AI drafts",!busy){section="revenue"}
                             StudioPanel{
                                 Text("Customize Studio",style=AddisType.subtitle,color=palette.textPrimary)
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth().selectableGroup()){
@@ -789,7 +789,7 @@ private fun studioRows(j:JSONObject,key:String):List<JSONObject>{val a=j.optJSON
 @Composable private fun StudioInput(label:String,value:String,change:(String)->Unit,max:Int,single:Boolean=true,icon:androidx.compose.ui.graphics.vector.ImageVector=Icons.Outlined.Edit,enabled:Boolean=true,keyboard:androidx.compose.ui.text.input.KeyboardType=androidx.compose.ui.text.input.KeyboardType.Text){
     val p=AddisColors.current
     val red=if(p.isDark)Color(0xFFFFA6AD)else Color(0xFFC91D2B)
-    OutlinedTextField(value,{if(it.length<=max)change(it)},label={Text(label)},leadingIcon={Icon(icon,null,tint=p.textMuted,modifier=Modifier.size(20.dp))},singleLine=single,minLines=if(single)1 else 3,maxLines=if(single)1 else 6,enabled=enabled,textStyle=AddisType.description,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=keyboard),modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(13.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=red,focusedLabelColor=red,unfocusedBorderColor=p.border.copy(alpha=.5f),focusedTextColor=p.textPrimary,unfocusedTextColor=p.textPrimary))
+    OutlinedTextField(value,{if(it.length<=max)change(it)},label={Text(label)},leadingIcon={Icon(icon,null,tint=p.textMuted,modifier=Modifier.size(20.dp))},singleLine=single,minLines=if(single)1 else 3,maxLines=if(single)1 else 6,enabled=enabled,textStyle=AddisType.description,visualTransformation=if(keyboard==androidx.compose.ui.text.input.KeyboardType.NumberPassword)androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=keyboard),modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(13.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=red,focusedLabelColor=red,unfocusedBorderColor=p.border.copy(alpha=.5f),focusedTextColor=p.textPrimary,unfocusedTextColor=p.textPrimary))
 }
 
 private fun studioDecodeCover(value:String):android.graphics.Bitmap?=runCatching{
@@ -1212,6 +1212,10 @@ private fun validRelease(value:String):Boolean{
         Row(verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text(j.optString("creator"),style=AddisType.subtitle,color=p.textPrimary)
+                if(j.optString("handle").isNotBlank()){
+                    Text("@"+j.optString("handle")+"  ✓",style=AddisType.action,color=p.textPrimary)
+                    listOf("company","bio","link").forEach{field->if(j.optString(field).isNotBlank())Text(j.optString(field),style=AddisType.description,color=p.textSecondary)}
+                }
                 Text(j.optInt("followers").toString()+" followers",style=AddisType.caption,color=p.textSecondary)
             }
             if(!creator){
@@ -1322,6 +1326,8 @@ private fun validRelease(value:String):Boolean{
     var captions by remember(key){mutableStateOf<List<Uri>>(emptyList())}
     var status by remember(key){mutableStateOf("")}
     val media=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){if(it!=null)trailer=it}
+    var rightsFile by remember{mutableStateOf<Uri?>(null)}
+    val evidence=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){rightsFile=it}
     val subtitles=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){if(it.isNotEmpty())captions=it.take(20)}
     fun save(){
         prefs.edit().putString(key,JSONObject().put("free",free).put("price",price).put("rating",rating)
@@ -1336,6 +1342,8 @@ private fun validRelease(value:String):Boolean{
     StudioInput("Licensed territories",territories,{territories=it},300)
     StudioInput("Audio and subtitle languages",languages,{languages=it},240)
     StudioInput("Release and licensing notes",notes,{notes=it},1000,false)
+    OutlinedButton(onClick={if(rightsFile==null)evidence.launch(arrayOf("application/pdf")) else rightsFile=null}){Text(if(rightsFile==null)"Attach ownership PDF" else "Remove ownership PDF")}
+    if(rightsFile!=null)Text("Sharing includes your ownership PDF. Only send it to the authorized reviewer.",style=AddisType.caption)
     Text("Name subtitle files by episode and language, for example E01-am.vtt.",style=AddisType.caption)
     OutlinedButton(onClick={subtitles.launch(arrayOf("text/vtt","text/plain","application/x-subrip"))}){Text("Attach subtitles · "+captions.size)}
     OutlinedButton(onClick={media.launch(arrayOf("video/mp4"))}){Text(if(trailer==null)"Attach trailer or teaser" else "Replace attached trailer")}
@@ -1356,7 +1364,7 @@ private fun validRelease(value:String):Boolean{
             appendLine(notes)
             parts.forEach{appendLine("EP "+it.optInt("number")+" — "+it.optString("title"))}
         }
-        val attachments=ArrayList(captions+listOfNotNull(trailer))
+        val attachments=ArrayList(captions+listOfNotNull(trailer,rightsFile))
         val intent=android.content.Intent(if(attachments.isEmpty())android.content.Intent.ACTION_SEND else android.content.Intent.ACTION_SEND_MULTIPLE)
             .setType(if(attachments.isEmpty())"text/plain" else "*/*").putExtra(android.content.Intent.EXTRA_TEXT,text)
         if(attachments.isNotEmpty()){
@@ -1364,5 +1372,159 @@ private fun validRelease(value:String):Boolean{
             intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching{context.startActivity(android.content.Intent.createChooser(intent,"Choose a trusted recipient"))}.onFailure{status="No sharing app available."}
+    }
+}
+
+private fun studioMoney(cents:Long)=String.format(java.util.Locale.US,"%,.2f ETB",cents/100.0)
+@Composable private fun StudioDesk(projects:List<JSONObject>,prefs:android.content.SharedPreferences){
+    val ctx=LocalContext.current
+    val p=AddisColors.current
+    val scope=rememberCoroutineScope()
+    var tab by remember{mutableStateOf("Security")}
+    var info by remember{mutableStateOf<JSONObject?>(null)}
+    var working by remember{mutableStateOf(false)}
+    var notice by remember{mutableStateOf("")}
+    var otp by remember{mutableStateOf("")}
+    var secret by remember{mutableStateOf("")}
+    var draft by remember{mutableStateOf(prefs.getString("desk_draft","").orEmpty())}
+    var requestId by remember{mutableStateOf(UUID.randomUUID().toString())}
+    var confirm by remember{mutableStateOf("")}
+    var amount by remember{mutableStateOf("")}
+    var prompt by remember{mutableStateOf("")}
+    var task by remember{mutableStateOf("Titles")}
+    var language by remember{mutableStateOf("English")}
+    var export by remember{mutableStateOf("")}
+    val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
+        if(uri!=null)scope.launch{
+            val ok=withContext(Dispatchers.IO){runCatching{requireNotNull(ctx.contentResolver.openOutputStream(uri)).bufferedWriter().use{it.write(export)}}.isSuccess}
+            notice=if(ok)"File saved" else "File could not be saved"
+        }
+    }
+    fun send(action:String,body:JSONObject=JSONObject()){
+        if(working)return
+        working=true;notice=""
+        scope.launch{
+            try{
+                val r=studioRequest(ctx,"/desk/"+action,if(action=="overview")"GET" else "POST",if(action=="overview")null else body)
+                when(action){
+                    "generate"->{draft=r.getString("draft");notice="Review the draft below before saving."}
+                    "setup"->{secret=r.getString("secret");notice="Enter this setup key in your authenticator within 10 minutes."}
+                    else->{
+                        info=r;secret="";otp=""
+                        if(action=="withdraw"){amount="";requestId=UUID.randomUUID().toString()}
+                        notice=r.optString("message","")
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(e:Exception){notice=(e.message?:"Check your connection and retry.").take(155)}
+            finally{working=false}
+        }
+    }
+    LaunchedEffect(Unit){send("overview")}
+    StudioHeading("Creator tools","Manage your identity, track income and prepare your next release.")
+    StudioChips(listOf("Security","Earnings","AI drafts"),tab){if(!working){tab=it;otp="";secret="";notice=""}}
+    if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
+    val j=info
+    if(j==null){
+        if(!working){Text(notice);StudioAction("Retry",Icons.Outlined.Refresh,true){send("overview")}}
+        return
+    }
+    val secure=j.optBoolean("secure")
+    val numberKey=androidx.compose.ui.text.input.KeyboardType.NumberPassword
+    if(notice.isNotEmpty())Text(notice,color=p.textPrimary,style=AddisType.description)
+    when(tab){
+        "Security"->{
+            StudioPanel{
+                StudioNotice(Icons.Outlined.VerifiedUser,j.optString("name"),"Identity and production authority verified. Each film still requires rights approval.")
+                Text(if(secure)"Authenticator enabled" else "Protect sensitive actions",style=AddisType.subtitle,color=p.textPrimary)
+                Text("Use an authenticator code for withdrawal requests and account changes. Keep your setup key private.",style=AddisType.description,color=p.textSecondary)
+                if(!secure&&secret.isBlank())StudioAction("Set up authenticator",Icons.Outlined.Lock,!working){send("setup")}
+                if(secret.isNotEmpty())Text(secret.chunked(4).joinToString(" "),style=AddisType.subtitle,color=p.textPrimary)
+                if(secure||secret.isNotEmpty())StudioInput("6-digit code",otp,{otp=it.filter(Char::isDigit)},6,keyboard=numberKey)
+                if(secret.isNotEmpty())StudioAction("Confirm setup",Icons.Outlined.Lock,!working&&otp.length==6){send("enable",JSONObject().put("code",otp))}
+            }
+            StudioPanel{
+                Text("Active app sessions",style=AddisType.subtitle,color=p.textPrimary)
+                Text(j.optInt("sessions").toString()+" signed in · Other apps may reconnect if still signed in with the login provider.",style=AddisType.description,color=p.textSecondary)
+                OutlinedButton(enabled=!working&&j.optInt("sessions")>1&&(!secure||otp.length==6),onClick={confirm="revoke"}){Text("End other app sessions")}
+            }
+            var handle by remember(j){mutableStateOf(j.optString("handle",""))}
+            var company by remember(j){mutableStateOf(j.optString("company",""))}
+            var bio by remember(j){mutableStateOf(j.optString("bio",""))}
+            var link by remember(j){mutableStateOf(j.optString("link",""))}
+            StudioHeading("Creator profile","These details appear with your released films. Keep identity documents private.")
+            StudioInput("Username",handle,{handle=it},24)
+            StudioInput("Production company",company,{company=it},80)
+            StudioInput("Biography",bio,{bio=it},350,false)
+            StudioInput("Website or social link",link,{link=it},180)
+            StudioAction("Save public profile",Icons.Outlined.Edit,!working&&handle.length>=3&&(!secure||otp.length==6)){
+                send("profile",JSONObject().put("handle",handle).put("company",company).put("bio",bio).put("link",link).put("code",otp))
+            }
+        }
+        "Earnings"->{
+            val available=j.optLong("available")
+            Surface(shape=RoundedCornerShape(20.dp),color=Color(0xFF251D32),modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF211D31),Color(0xFF681C37)))).padding(20.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                    Text("Available to request",color=Color.White)
+                    Text(studioMoney(available),style=AddisType.headline,color=Color.White)
+                    Text("Pending  ·  "+studioMoney(j.optLong("pending")),color=Color.White)
+                    Text("Reserved  ·  "+studioMoney(j.optLong("reserved")),color=Color.White)
+                }
+            }
+            val route=j.optString("route","")
+            StudioPanel{
+                Text("Withdrawals",style=AddisType.subtitle,color=p.textPrimary)
+                Text(when{route.isBlank()->"Awaiting approved revenue terms and a verified payout destination.";!secure->"Set up an authenticator in Security first.";else->"Verified destination · "+route},style=AddisType.description,color=p.textSecondary)
+                if(route.isNotBlank()&&secure&&available>0){
+                    StudioInput("ETB amount",amount,{amount=it},12,keyboard=androidx.compose.ui.text.input.KeyboardType.Decimal)
+                    StudioInput("Authenticator code",otp,{otp=it.filter(Char::isDigit)},6,keyboard=numberKey)
+                    val cents=runCatching{amount.toBigDecimal().movePointRight(2).longValueExact()}.getOrDefault(0L)
+                    StudioAction("Review request",Icons.Outlined.AccountBalanceWallet,!working&&otp.length==6&&cents in 1L..available){confirm="withdraw"}
+                }
+            }
+            val rows=studioRows(j,"entries")
+            Text("Transactions",style=AddisType.subtitle,color=p.textPrimary)
+            if(rows.isEmpty())Text("Verified earnings and payout requests will appear here.",color=p.textSecondary)
+            val statement=StringBuilder("Date UTC,Reference,Source,State,Gross ETB,Commission ETB,Net ETB\n")
+            rows.forEach{row->
+                val net=row.optLong("gross")-row.optLong("fee")
+                val label=row.optString("source")+" · "+row.optString("state")
+                StudioPanel{
+                    Text(row.optString("title"),style=AddisType.action,color=p.textPrimary)
+                    Text(label+"  ·  "+studioMoney(net),color=p.textPrimary)
+                    Text(row.optString("date")+" UTC · Commission "+studioMoney(row.optLong("fee")),style=AddisType.caption,color=p.textSecondary)
+                }
+                statement.appendLine(listOf(row.optString("date"),row.optString("ref"),row.optString("source"),row.optString("state"),row.optLong("gross")/100.0,row.optLong("fee")/100.0,net/100.0).joinToString(","))
+            }
+            if(rows.isNotEmpty())StudioAction("Export latest "+rows.size+" entries",Icons.Outlined.Share,true){export=statement.toString();save.launch("AddisReel-statement.csv")}
+        }
+        else->{
+            StudioHeading("Creative assistant","Generate editable suggestions from your notes. You decide what to use.")
+            StudioChips(listOf("Titles","Synopsis","Social post","Subtitles","Thumbnail","Trailer","Release time"),task){task=it}
+            StudioChips(listOf("English","Amharic","Afaan Oromo"),language){language=it}
+            if(projects.isNotEmpty()){
+                Text("Start with a production",style=AddisType.action,color=p.textPrimary)
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    projects.forEach{film->OutlinedButton(onClick={prompt=(film.optString("title")+"\n"+film.optString("synopsis")).take(3000)}){Text(film.optString("title").take(32))}}
+                }
+            }
+            StudioInput(if(task=="Subtitles")"Paste timed WebVTT cues" else "Story, audience or scene notes",prompt,{prompt=it},3000,false)
+            Text("Only the text above, task and language go to Cloudflare Workers AI. Avoid private information. Nothing publishes automatically.",style=AddisType.caption,color=p.textMuted)
+            StudioAction("Generate draft",Icons.Outlined.Edit,!working&&prompt.trim().length>=8){send("generate",JSONObject().put("task",task).put("language",language).put("text",prompt.trim()))}
+            if(draft.isNotBlank()){
+                StudioInput("Review and edit",draft,{draft=it},8000,false)
+                StudioAction("Save on this device",Icons.Outlined.FactCheck,true){prefs.edit().putString("desk_draft",draft).apply();notice="Draft saved privately"}
+                OutlinedButton(onClick={export=draft;save.launch(if(draft.trimStart().startsWith("WEBVTT"))"subtitles.vtt" else "AddisReel-draft.txt")}){Text("Export draft")}
+            }
+        }
+    }
+    if(notice.isNotEmpty())Text(notice,style=AddisType.caption,color=p.textSecondary)
+    if(confirm.isNotEmpty()){
+        val withdraw=confirm=="withdraw"
+        AlertDialog(onDismissRequest={confirm=""},title={Text(if(withdraw)"Request "+amount+" ETB?" else "End other sessions?")},text={Text(if(withdraw)"Reserve funds for manual review to "+j.optString("route")+". No money moves until verified settlement." else "The current app session stays active.")},confirmButton={TextButton(onClick={
+            val action=confirm;confirm=""
+            val body=JSONObject().put("code",otp)
+            if(withdraw)body.put("amount",amount.toBigDecimal().movePointRight(2).longValueExact()).put("id",requestId).put("route",j.optString("route"))
+            send(action,body)
+        }){Text("Confirm")}},dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
     }
 }
