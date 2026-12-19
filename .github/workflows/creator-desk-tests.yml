@@ -1,0 +1,18 @@
+name: Creator services
+on:
+  push:
+    paths: ['backend/studio-*', '.github/workflows/creator-desk-tests.yml']
+  pull_request:
+    paths: ['backend/studio-*', '.github/workflows/creator-desk-tests.yml']
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node backend/studio-insights.test.mjs
+      - run: node backend/studio-desk.test.mjs

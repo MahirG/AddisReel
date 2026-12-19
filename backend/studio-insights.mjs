@@ -79,9 +79,10 @@ async function audience(req,env,path){
   }else return response({error:'Invalid action'},400)
  }
  const board=await getBoard()
+ const card=await one('SELECT handle,bio,company,link FROM studio_public_cards WHERE creator=?',owner.id)
  const counts=await one('SELECT count(*) AS followers, coalesce(max(viewer_id=?),0) AS following FROM studio_followers WHERE creator_id=?',uid,owner.id)
  const poll=board?.question?await one('SELECT count(*) AS votes,coalesce(sum(choice),0) AS yes,max(CASE WHEN viewer_id=? THEN choice END) AS choice FROM studio_votes WHERE poll=?',uid,board.poll):null
- return response({creator:owner.display_name,...counts,highlight:board?.highlight||'',pinned:board?.highlight?board.pinned:'',question:board?.question||'',poll:poll?board.poll:'',...poll})
+ return response({creator:owner.display_name,...card,...counts,highlight:board?.highlight||'',pinned:board?.highlight?board.pinned:'',question:board?.question||'',poll:poll?board.poll:'',...poll})
 }
 // D1 read-only reporting. The existing catalog checks creator verification on every request.
 // No creator or viewer identity is accepted from a query parameter.

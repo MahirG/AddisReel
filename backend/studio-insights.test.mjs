@@ -42,6 +42,7 @@ INSERT INTO creator_viewer_applications VALUES('a','mine');
 INSERT INTO viewer_supabase_identities VALUES('a');
 INSERT INTO viewer_comments VALUES('q','a','movie',1,'Continue?','visible'),('outside','a','movie',2,'Other','visible');`)
 fixture.exec(readFileSync(new URL('./studio-audience.sql',import.meta.url),'utf8'))
+fixture.exec(readFileSync(new URL('./studio-desk.sql',import.meta.url),'utf8'))
 const env={DB:{prepare:sql=>({bind:(...args)=>({first:()=>fixture.prepare(sql).get(...args),run:()=>fixture.prepare(sql).run(...args)})})},CATALOG:{fetch:()=>new Response('{}')}}
 for(const id of ['a','b']){
  const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('addisreel-session-v1:'+id.repeat(64)))).toString('hex')
