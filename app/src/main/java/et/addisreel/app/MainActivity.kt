@@ -651,7 +651,9 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
         libraryCompletionRevision += 1
     }
     var implicitResume by remember{mutableStateOf(false)}
+    var studioSource by remember{mutableStateOf("Player")}
     fun selectDrama(drama: Drama) {
+        studioSource=when(tab){1->if(discoverBrowse||homeSearchExpanded)"Discover" else "Home";2->"Library";0->"Next episode";else->"Player"}
         implicitResume=true
         miniPlayback=false
         awaitingRoute=false
@@ -1091,6 +1093,10 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 Icon(Icons.Default.Share,"Share drama",tint=AddisColors.textPrimary,modifier=Modifier.size(21.dp))
                             }
                         }
+                    }
+                    if(accountKey!=null&&actual.isNotEmpty())item {
+                        val chapter=if(resume in actual)resume else actual.first()
+                        key(drama.id,chapter){StudioAudienceCard(drama.id,chapter)}
                     }
                     if(drama.description.isNotBlank()) item {
                         var expanded by androidx.compose.runtime.saveable.rememberSaveable(drama.id){mutableStateOf(false)}
@@ -1654,6 +1660,7 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 Column{
                                     ProfileActionRow("Settings & preferences",Icons.Default.Settings){openSettings("home")}
                                     ProfileActionRow("Privacy & security",Icons.Default.Lock){openSettings("privacy")}
+                                    if(accountKey!=null)CreatorSamplingSetting(profilePrefs)
                                     ProfileActionRow("Appearance",Icons.Default.Palette){openSettings("appearance")}
                                     ProfileActionRow("Check for updates",Icons.Default.SystemUpdate){openSettings("update")}
                                     ProfileActionRow("About AddisReel",Icons.Default.Info){openSettings("about")}
@@ -1707,6 +1714,8 @@ private fun AddisReelApp(activity:MainActivity,watchTarget:Pair<String,Int>?=nul
                                 }, onEpisodeCompleted = {
                                     nextPublishedEpisode()?.let{selectEpisode(it)}
                                 }, onExitCinema = { cinemaMode = false; tab = 1; closeMini() }, cinemaMode = cinemaMode, externalOverlayOpen=showCreatorGateway||showEpisodes||detailDrama!=null||showNotifications||showAccountSignature||showProfile||identityPrompt, activity=activity, miniMode=!fullPlayer, pipMode=pipMode, miniTitle=selected.title, sleepDeadline=sleepDeadline,onSleepExpired={sleepDeadline=0L}, onMiniReady={miniReady=it}, onExpandMini={expandMini()}, onCloseMini={closeMini()}, onControls = { activePlayer, isLoading, ended, countdown, replay, overlayChanged, subtitleInset ->
+                                    if(accountKey!=null&&selected.id.isNotBlank()&&profilePrefs.getBoolean("creator_samples_v1",false))
+                                        StudioPlaybackSamples(activePlayer,selected.id,episode,studioSource,profilePrefs)
                                     val nextStory=remember(catalog,selected.id,selected.genre,episode,ended,libraryCompletionRevision,personalizedDiscovery,remoteCatalogAvailable){
                                         if(!ended||nextPublishedEpisode()!=null||!remoteCatalogAvailable)null else {
                                             val candidates=catalog.filter{it.id.isNotBlank()&&it.id!=selected.id&&it.episodes>0}

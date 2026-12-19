@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS studio_followers(creator_id TEXT NOT NULL REFERENCES creator_profiles(id),viewer_id TEXT NOT NULL REFERENCES viewer_accounts(viewer_id),PRIMARY KEY(creator_id,viewer_id));
+CREATE TABLE IF NOT EXISTS studio_discussions(episode TEXT PRIMARY KEY REFERENCES creator_studio_episodes(id),pinned TEXT REFERENCES viewer_comments(id),poll TEXT REFERENCES viewer_comments(id));
+CREATE TABLE IF NOT EXISTS studio_votes(poll TEXT NOT NULL REFERENCES viewer_comments(id),viewer_id TEXT NOT NULL REFERENCES viewer_accounts(viewer_id),choice INTEGER NOT NULL CHECK(choice IN (0,1)),PRIMARY KEY(poll,viewer_id));
+CREATE TABLE IF NOT EXISTS studio_watch_buckets(episode TEXT NOT NULL REFERENCES creator_studio_episodes(id),day INTEGER NOT NULL,region TEXT NOT NULL,source TEXT NOT NULL,segment INTEGER NOT NULL,seconds INTEGER NOT NULL DEFAULT 0,starts INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(episode,day,region,source,segment));

@@ -24,7 +24,7 @@ internal object StudioTransfers {
         }
         state.value=StudioTransferState(account,true,HyperTransfer("Starting upload",0,0))
         return runCatching{
-            androidx.core.content.ContextCompat.startForegroundService(c,Intent(c,StudioTransferService::class.java).putExtra("account",account))
+            androidx.core.content.ContextCompat.startForegroundService(c,Intent(c,StudioTransferService::class.java))
             true
         }.getOrElse{state.value=StudioTransferState(account,note="Open Studio to retry.");false}
     }
@@ -45,7 +45,7 @@ class StudioTransferService:Service(){
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action=="pause"){if(job!=null)job?.cancel() else stopSelf();return START_NOT_STICKY}
-        val account=intent?.getStringExtra("account").orEmpty()
+        val account=StudioTransfers.state.value.account
         if(account.isBlank()||job!=null)return START_NOT_STICKY
         val nm=getSystemService(NotificationManager::class.java)
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(NotificationChannel(channel,"Creator uploads",NotificationManager.IMPORTANCE_LOW))

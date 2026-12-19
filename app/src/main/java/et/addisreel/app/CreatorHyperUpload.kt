@@ -17,7 +17,7 @@ private fun hex(b:ByteArray)=b.joinToString(""){"%02x".format(it.toInt() and 255
 private suspend fun hyperRequest(c:Context,account:String,id:String,action:String,method:String,json:JSONObject?=null,part:ByteArray?=null,sha:String?=null,report:(suspend (Int)->Unit)?=null):JSONObject{
     if(!EmailAccountApi.renew(c))throw IllegalStateException("Sign in again to resume.")
     val auth=ViewerAccountApi.authorization(c)?:throw IllegalStateException("Sign in again.")
-    check(ViewerAccountApi.emailSession(c)?.key==account){"Account changed."}
+    check(auth=="Bearer ar1."+account){"Account changed."}
     val conn=URL("https://addisreel-catalog.eddieaman475.workers.dev/v1/creator/studio/episodes/"+id+"/upload?action="+action).openConnection() as HttpURLConnection
     try{
         conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=120000;conn.requestMethod=method
