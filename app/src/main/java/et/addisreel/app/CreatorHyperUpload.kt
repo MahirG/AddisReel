@@ -14,9 +14,10 @@ internal data class HyperTransfer(val label:String,val done:Long,val total:Long,
 private const val CHUNK=8*1024*1024
 private const val MAX_HYPER=512L*1024*1024
 private fun hex(b:ByteArray)=b.joinToString(""){"%02x".format(it.toInt() and 255)}
-private suspend fun hyperRequest(c:Context,id:String,action:String,method:String,json:JSONObject?=null,part:ByteArray?=null,sha:String?=null,report:(suspend (Int)->Unit)?=null):JSONObject{
+private suspend fun hyperRequest(c:Context,account:String,id:String,action:String,method:String,json:JSONObject?=null,part:ByteArray?=null,sha:String?=null,report:(suspend (Int)->Unit)?=null):JSONObject{
     if(!EmailAccountApi.renew(c))throw IllegalStateException("Sign in again to resume.")
     val auth=ViewerAccountApi.authorization(c)?:throw IllegalStateException("Sign in again.")
+    check(ViewerAccountApi.emailSession(c)?.key==account){"Account changed."}
     val conn=URL("https://addisreel-catalog.eddieaman475.workers.dev/v1/creator/studio/episodes/"+id+"/upload?action="+action).openConnection() as HttpURLConnection
     try{
         conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=120000;conn.requestMethod=method
@@ -46,7 +47,7 @@ private suspend fun hyperRequest(c:Context,id:String,action:String,method:String
         return result
     }finally{conn.disconnect()}
 }
-internal suspend fun hyperUpload(c:Context,id:String,uri:Uri,onProgress:(HyperTransfer)->Unit)=withContext(Dispatchers.IO){
+internal suspend fun hyperUpload(c:Context,id:String,uri:Uri,account:String,onProgress:(HyperTransfer)->Unit)=withContext(Dispatchers.IO){
     suspend fun progress(label:String,done:Long,total:Long)=withContext(Dispatchers.Main){onProgress(HyperTransfer(label,done,total))}
     progress("Checking source",0,0)
     val md=MessageDigest.getInstance("SHA-256")
@@ -68,7 +69,7 @@ internal suspend fun hyperUpload(c:Context,id:String,uri:Uri,onProgress:(HyperTr
     }?:throw IllegalArgumentException("Unable to read the selected file.")
     require(total>=12){"Empty or invalid MP4."}
     val fileSha=hex(md.digest())
-    val session=hyperRequest(c,id,"start","POST",JSONObject().put("size",total).put("fileSha",fileSha))
+    val session=hyperRequest(c,account,id,"start","POST",JSONObject().put("size",total).put("fileSha",fileSha))
     if(session.optString("state")=="complete"){
         require(session.optLong("totalBytes")==total && session.optString("fileSha")==fileSha){"A different upload was already completed."}
         progress("Upload complete",total,total)
@@ -89,7 +90,7 @@ internal suspend fun hyperUpload(c:Context,id:String,uri:Uri,onProgress:(HyperTr
             val sha=hex(MessageDigest.getInstance("SHA-256").digest(part))
             require(sha==hashes[i]){"File changed during upload."}
             if(!confirmed.containsKey(i+1)){
-                val receipt=hyperRequest(c,id,"part&part="+(i+1),"PUT",part=part,sha=sha){sent->
+                val receipt=hyperRequest(c,account,id,"part&part="+(i+1),"PUT",part=part,sha=sha){sent->
                     withContext(Dispatchers.Main){
                         onProgress(HyperTransfer("Uploading part ${i+1} of ${hashes.size}",done,total,done+sent))
                     }
@@ -101,7 +102,7 @@ internal suspend fun hyperUpload(c:Context,id:String,uri:Uri,onProgress:(HyperTr
         require(input.read()==-1){"File changed during upload."}
     }?:throw IllegalArgumentException("Unable to reopen selected file.")
     progress("Verifying upload",total,total)
-    val receipt=hyperRequest(c,id,"complete","POST",JSONObject())
+    val receipt=hyperRequest(c,account,id,"complete","POST",JSONObject())
     require(receipt.optString("state")=="complete"&&receipt.optLong("totalBytes")==total){"Refresh to check the upload."}
     progress("Upload complete",total,total)
 }
